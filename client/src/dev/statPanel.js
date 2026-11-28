@@ -160,9 +160,12 @@ export function createStatPanel({ getState, myId, onInput, timeControl, onReset 
   clear.textContent = '효과 모두 제거';
   clear.onclick = () => send({ action: 'clearEffects' });
   const restore = document.createElement('button');
-  restore.textContent = '체력·마나 회복';
+  restore.textContent = '체력·마나 회복 (죽었으면 그 자리 부활)';
   restore.onclick = () => send({ action: 'restore' });
-  grid.append(clear, restore);
+  const revive = document.createElement('button');
+  revive.textContent = '지금 부활 (시작 지점)';
+  revive.onclick = () => send({ action: 'revive' });
+  grid.append(clear, restore, revive);
 
   // 무적·무한 마나 (선택한 대상)
   const flagTitle = document.createElement('h3');

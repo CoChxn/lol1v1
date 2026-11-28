@@ -9,6 +9,7 @@ import { submitCommand, runQueuedCommands } from './commands.js';
 import { tickSummonerCooldowns } from './summoners.js';
 import { updateAttack, updateAttackMove, updateProjectile, computeAttackSpeed } from './attack.js';
 import { tickPassiveGold, rewardMinionKill, rewardTurretKill } from './economy.js';
+import { updateDeaths, tickRespawn } from './death.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits } from './minions.js';
 
@@ -88,6 +89,7 @@ export function update(state, inputs, dt) {
     tickPassive(players[id], dt);
     if (players[id].revealed > 0) players[id].revealed = Math.max(0, players[id].revealed - dt);
     tickPassiveGold(players[id], time + dt, dt);
+    tickRespawn(players[id], state.map, dt, ctx.events); // 죽어 있으면 부활 대기 (death.js)
   }
   for (const id in turrets) tickTurret(turrets[id], time + dt, dt);
 
@@ -157,6 +159,9 @@ export function update(state, inputs, dt) {
     if (proj.kind === 'minion') return updateMinionShot(proj, units, dt, ctx);
     return updateProjectile(proj, units, dt, ctx);
   });
+
+  // 4-0. 체력이 0이 된 챔피언은 사망 (처치 인정·보상, death.js)
+  updateDeaths(players, ctx.events, time + dt);
 
   // 4-1. 체력이 0이 된 미니언은 사라진다 (막타: 이번 틱 마지막으로 피해를 준 유닛)
   for (const id in minions) {

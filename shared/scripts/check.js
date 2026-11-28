@@ -11,6 +11,7 @@ import { armorMultiplier, physicalDamage, mitigate, damageRaw } from '../damage.
 import { TURRET, turretAttackDamage, turretResist, updateTurret } from '../turret.js';
 import { MINIONS, MINION_WAVES, MINION_COMBAT, createWaveState, updateWaves, upgradeCount, minionStat, waveInterval, createMinion, minionPriority } from '../minions.js';
 import { ECONOMY, levelFromXp } from '../economy.js';
+import { DEATH, respawnTimeFor } from '../death.js';
 
 // 대부분의 검사는 같은 맵 코드를 '가로 통로'(각도 0)에서 돌린다: 좌표를 x 방향 거리로 쓰기 쉽게.
 // 실제 게임의 대각선 통로는 아래 '대각선 맵' 검사에서 따로 확인한다.
@@ -1948,6 +1949,125 @@ try {
   console.log(`✓ 골드·경험치 (포탑 파괴 전역 ${ECONOMY.turretReward}, 시작 ${ECONOMY.startingGold}, 막타 골드·CS, 경험치 ${ECONOMY.xpRange} 안·막타 무관, 미니언 막타는 골드 없음, 같은 팀 미니언 경험치 없음, 대포 골드 증가, 레벨업, 자동 골드 ${ECONOMY.passiveGold.startAt}초부터 ${ECONOMY.passiveGold.amount}/${ECONOMY.passiveGold.interval}초)`);
 } catch (e) {
   fail(`골드·경험치: ${e.message}`);
+}
+
+// 사망·부활: 사망 처리, 입력 무시, 부활 시간·위치, 처치 인정·보상
+try {
+  const id = Object.keys(CHAMPIONS)[0];
+  const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+  const two = (opts = {}) => {
+    let q = createGameState(opts);
+    q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+    q = addPlayer(q, createPlayer({ id: 'b', name: 'B', team: 'red', ...laneToWorldTest(3400), championId: id, isDummy: true }));
+    return q;
+  };
+  const patch = (q, pid, p) => ({ ...q, players: { ...q.players, [pid]: { ...q.players[pid], ...p } } });
+  if (respawnTimeFor(1) !== 6 || respawnTimeFor(5) !== 10 || respawnTimeFor(18) !== 52.5 || DEATH.respawnTime.length !== 18) throw new Error('부활 시간표가 다릅니다');
+
+  // 챔피언이 챔피언을 처치: 사망 상태, 보상 300골드 + 1레벨 경험치 42
+  let q = two();
+  q = patch(q, 'b', { hp: 1, effects: [{ kind: 'slow', value: 0.4, remaining: 3 }], passive: { stacks: 2, remaining: 4 } });
+  q = patch(q, 'a', { attackDamage: 500 });
+  const g0 = q.players.a.gold;
+  q = step(q, [{ playerId: 'a', type: 'attack', targetId: 'b' }]);
+  let kill = null;
+  for (let i = 0; i < 60 && !kill; i++) {
+    q = step(q);
+    kill = q.events.find((e) => e.type === 'championKill');
+  }
+  if (!kill || kill.victimId !== 'b' || kill.killerId !== 'a') throw new Error(`챔피언 처치가 기록되지 않았습니다 (${JSON.stringify(kill)})`);
+  const b = q.players.b;
+  if (!b.dead || b.hp !== 0 || b.targetable !== false || b.effects.length || b.passive.stacks || !near(b.respawnTimer, respawnTimeFor(1))) throw new Error('사망 상태 정리가 다릅니다');
+  if (!near(q.players.a.gold - g0, ECONOMY.championKill.gold, 0.5) || q.players.a.xp !== ECONOMY.championKill.xp[0]) throw new Error(`처치 보상 골드 ${q.players.a.gold - g0}, 경험치 ${q.players.a.xp}`);
+  q = step(q);
+  if (q.players.a.attackTargetId) throw new Error('죽은 챔피언을 계속 공격합니다');
+
+  // 죽은 동안: 입력 무시, 쿨타임은 흐름, 몸 충돌 없음
+  {
+    let w = two();
+    w = patch(w, 'a', { hp: 0 });
+    w = step(w);
+    if (!w.players.a.dead) throw new Error('체력 0인데 죽지 않았습니다');
+    w = patch(w, 'a', { skills: { ...w.players.a.skills, Q: { ...w.players.a.skills.Q, cooldown: 2 } } });
+    const pos = { x: w.players.a.x, y: w.players.a.y };
+    const far = laneToWorldTest(3000 - 300);
+    w = step(w, [{ playerId: 'a', type: 'move', x: far.x, y: far.y }]);
+    w = step(w, [{ playerId: 'a', type: 'summoner', slot: 'F', x: far.x, y: far.y }]);
+    w = step(w, [{ playerId: 'a', type: 'cast', skill: 'W', x: far.x, y: far.y }]);
+    w = run3(w, 10);
+    if (w.players.a.x !== pos.x || w.players.a.y !== pos.y || w.players.a.casting || w.players.a.summoners.F.cooldown > 0) throw new Error('죽은 챔피언이 입력대로 움직였습니다');
+    if (!(w.players.a.skills.Q.cooldown < 2 - 0.3)) throw new Error('죽은 동안 쿨타임이 흐르지 않았습니다');
+    // 부활: 1레벨 6초 뒤 시작 지점, 체력·마나 가득
+    while (w.players.a.dead && w.time < 10) w = step(w);
+    const sp = w.map.spawns.blue;
+    if (w.players.a.dead || !near(w.time, 1 / 30 + respawnTimeFor(1), 2 / 30) || w.players.a.hp !== w.players.a.maxHp || w.players.a.mana !== w.players.a.maxMana || !near(w.players.a.x, sp.x) || !near(w.players.a.y, sp.y)) {
+      throw new Error(`부활이 다릅니다 (시각 ${w.time.toFixed(2)}, 위치 ${w.players.a.x.toFixed(0)},${w.players.a.y.toFixed(0)})`);
+    }
+    // 5레벨은 10초
+    let w5 = two();
+    w5 = patch(w5, 'a', { hp: 0, level: 5 });
+    w5 = step(w5);
+    if (!near(w5.players.a.respawnTimer, 10)) throw new Error(`5레벨 부활 대기 ${w5.players.a.respawnTimer}`);
+  }
+
+  // 미니언·포탑이 마지막 일격: 10초 안에 때린 적 챔피언이 처치 인정, 10초가 지나면 아무도 아님
+  for (const [wait, expectKiller] of [[5, 'a'], [11, null]]) {
+    let w = two({ turrets: false });
+    w = patch(w, 'b', { hp: 200, maxHp: 200 });
+    w = patch(w, 'a', { attackDamage: 50 });
+    w = step(w, [{ playerId: 'a', type: 'attack', targetId: 'b' }]);
+    for (let i = 0; i < 60 && w.players.b.hp === 200; i++) w = step(w);
+    w = step(w, [{ playerId: 'a', type: 'stop' }]);
+    w = run3(w, Math.round(wait / TICK_DT));
+    const m = { ...createMinion({ id: 'm', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(3400 - 120), target: null, laneEnd: null, moveSpeed: 0, attackDamage: 9999 };
+    w = { ...w, minions: { m } };
+    let k = null;
+    for (let i = 0; i < 60 && !k; i++) {
+      w = step(w);
+      k = w.events.find((e) => e.type === 'championKill');
+    }
+    if (!k || k.killerId !== expectKiller) throw new Error(`미니언 막타 ${wait}초 전 챔피언 공격: 처치 ${k?.killerId} (예상 ${expectKiller})`);
+  }
+
+  // 허수아비: 놓여 있던 자리에서 부활
+  {
+    let w = two();
+    const anchor = laneToWorldTest(5000, 200);
+    w = step(w, [{ playerId: 'a', type: 'debug', action: 'teleport', targetId: 'b', x: anchor.x, y: anchor.y }]);
+    w = patch(w, 'b', { hp: 0, x: anchor.x + 300 });
+    while (!w.players.b.dead) w = step(w);
+    while (w.players.b.dead) w = step(w);
+    if (!near(w.players.b.x, anchor.x) || !near(w.players.b.y, anchor.y)) throw new Error('허수아비가 놓여 있던 자리에서 부활하지 않았습니다');
+  }
+
+  // 죽은 동안 미니언 경험치 없음, 자동 골드는 들어옴. 무적은 죽지 않음. 회복·지금 부활
+  {
+    let w = two();
+    w = { ...w, time: 100 };
+    w = patch(w, 'a', { hp: 0 });
+    w = step(w);
+    const g = w.players.a.gold;
+    const r = { ...createMinion({ id: 'r', team: 'red', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(3100), target: null, laneEnd: null, hp: 0 };
+    w = step({ ...w, minions: { r } });
+    if (w.players.a.xp !== 0) throw new Error('죽은 동안 미니언 경험치를 받았습니다');
+    if (!(w.players.a.gold > g)) throw new Error('죽은 동안 자동 골드가 멈췄습니다');
+    const dx = w.players.a.x;
+    w = step(w, [{ playerId: 'a', type: 'debug', action: 'restore' }]);
+    if (w.players.a.dead || w.players.a.hp !== w.players.a.maxHp || w.players.a.x !== dx) throw new Error('회복으로 그 자리에서 부활하지 않았습니다');
+    w = patch(w, 'a', { hp: 0 });
+    w = step(w);
+    w = step(w, [{ playerId: 'a', type: 'debug', action: 'revive' }]);
+    if (w.players.a.dead || !near(w.players.a.x, w.map.spawns.blue.x)) throw new Error('지금 부활이 시작 지점에서 되지 않았습니다');
+    let inv = two();
+    inv = patch(inv, 'a', { invulnerable: true });
+    inv = step(inv, [{ playerId: 'a', type: 'debug', action: 'damage' }]);
+    inv = run3(inv, 3);
+    if (inv.players.a.dead) throw new Error('무적인데 죽었습니다');
+  }
+
+  console.log(`✓ 사망·부활 (처치 보상 ${ECONOMY.championKill.gold}골드·경험치, 사망 정리·입력 무시·쿨타임 흐름, 레벨별 부활 ${DEATH.respawnTime[0]}~${DEATH.respawnTime[17]}초·시작 지점, 미니언 막타 ${ECONOMY.championKill.assistWindow}초 처치 인정, 허수아비 제자리 부활, 회복·지금 부활)`);
+} catch (e) {
+  fail(`사망·부활: ${e.message}`);
 }
 
 if (failed) {

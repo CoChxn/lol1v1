@@ -1,6 +1,6 @@
 // 클라이언트 진입점: 렌더링, 입력 수집, 서버 통신을 담당한다.
 import { io } from 'socket.io-client';
-import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, laneToWorld } from '@lol1v1/shared';
+import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData } from '@lol1v1/shared';
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
@@ -30,9 +30,9 @@ function createInitialState() {
   let s = createGameState();
   const spawn = s.map.spawns.blue;
   s = addPlayer(s, createPlayer({ id: MY_ID, name: 'Player', team: 'blue', x: spawn.x, y: spawn.y }));
-  // 연습용 허수아비: 맵 정중앙 (라인 가운데). 개발자 모드에서 행동을 바꿀 수 있다
-  const center = laneToWorld(s.map, s.map.lane.length / 2, 0);
-  s = addPlayer(s, createPlayer({ id: 'dummy', name: 'Dummy', team: 'red', x: center.x, y: center.y, isDummy: true }));
+  // 연습용 허수아비: 빨강 진영 시작 지점 (실제 상대가 나오고 부활하는 자리). 개발자 모드에서 행동·위치를 바꿀 수 있다
+  const red = s.map.spawns.red;
+  s = addPlayer(s, createPlayer({ id: 'dummy', name: 'Dummy', team: 'red', x: red.x, y: red.y, isDummy: true }));
   return s;
 }
 
@@ -137,6 +137,11 @@ startLoop({
       // 내 골드(막타한 미니언 자리)·레벨업
       if (ev.type === 'gold' && ev.targetId === MY_ID) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y - 50 });
       if (ev.type === 'levelUp' && target) renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 60 });
+      // 챔피언 처치: 내가 처치했거나 처치당했을 때 알림
+      if (ev.type === 'championKill') {
+        if (ev.killerId === MY_ID) renderer.banner.show('적 처치!', '#ffd84a');
+        else if (ev.victimId === MY_ID) renderer.banner.show('처치당했습니다', '#ff8080');
+      }
       if (ev.type === 'turretDestroyed') {
         const t = state.turrets?.[ev.turretId];
         const mine = t && t.team === state.players[MY_ID]?.team;

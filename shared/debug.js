@@ -8,6 +8,7 @@ import { cancelAttack } from './attack.js';
 import { DUMMY_MODES } from './dummyAI.js';
 import { skillMaxLevel } from './champions/validate.js';
 import { levelFromXp } from './economy.js';
+import { reviveChampion, respawnPoint } from './death.js';
 
 // 바꿀 수 있는 스탯과 허용 범위
 export const DEBUG_STATS = {
@@ -93,9 +94,22 @@ export function applyDebugInput(players, player, input, map, bodies = players) {
       if (target.isDummy) target.patrolAnchor = { x: target.x, y: target.y };
     }
   }
-  else if (action === 'restore') restoreFull(target);
-  else if (action === 'restoreAll') {
-    for (const id in players) restoreFull(players[id]);
+  // 회복: 죽어 있으면 그 자리에서 부활
+  else if (action === 'restore') {
+    if (target.dead) reviveChampion(target);
+    restoreFull(target);
+  } else if (action === 'restoreAll') {
+    for (const id in players) {
+      if (players[id].dead) reviveChampion(players[id]);
+      restoreFull(players[id]);
+    }
+  }
+  // 지금 부활: 부활 지점에서 (살아 있으면 아무 일도 없음)
+  else if (action === 'revive') {
+    if (target.dead) {
+      const pos = respawnPoint(target, map);
+      reviveChampion(target, pos.x, pos.y);
+    }
   }
   // 숫자 키 단축 (보낸 사람 기준)
   else if (action === 'damage') applyDamage(target, 100);

@@ -101,6 +101,7 @@ export function createRenderer(canvas) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (me) drawSkillBar(ctx, canvas.width, canvas.height, me);
     banner.draw(ctx, canvas.width);
+    if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
     if (ui.devMode) {
       drawInfoPanel(ctx, state, myId, { fps, combatLog });
       drawOverlayLegend(ctx, canvas.width, canvas.height);
@@ -111,4 +112,20 @@ export function createRenderer(canvas) {
   }
 
   return { render, camera, clickMarker, damageNumbers, combatLog, flashEffects, banner };
+}
+
+/** 내가 죽어 있을 때 화면을 어둡게 하고 부활까지 남은 시간을 크게 보여 준다 */
+function drawRespawnCountdown(ctx, width, height, me) {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillRect(0, 0, width, height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillStyle = '#ddd';
+  ctx.fillText('부활까지', width / 2, height / 2 - 40);
+  ctx.font = 'bold 56px sans-serif';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(String(Math.ceil(me.respawnTimer)), width / 2, height / 2 + 10);
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
 }

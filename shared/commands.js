@@ -65,6 +65,8 @@ function handle(players, player, cmd, map, units) {
 /** 새로 들어온 명령 처리 */
 // bodies: 몸 충돌 대상 (챔피언 + 미니언). 점멸·순간이동 뒤 겹침을 밀어낼 때 쓴다. 없으면 players
 export function submitCommand(players, player, cmd, map, ctx, units = players, bodies = players) {
+  // 죽어 있는 동안에는 개발자 입력만 받는다 (death.js)
+  if (player.dead && cmd.type !== 'debug') return;
   if (cmd.type === 'summoner') {
     // 소환사 주문(점멸 등)은 시전 시간이 없어 행동 불가 중에도 바로 쓴다 (진행 중인 스킬 시전은 끊지 않음)
     orderSummoner(player, bodies, cmd.slot, cmd.x, cmd.y, map, ctx);
@@ -93,7 +95,7 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
 
 /** 저장된 선입력 중 이제 실행 가능한 것을 실행한다 (매 틱 입력 처리 전, 그리고 시전이 끝난 직후) */
 export function runQueuedCommands(players, player, map, units = players) {
-  if (isLockedOut(player)) return;
+  if (isLockedOut(player) || player.dead) return;
 
   // ① 행동 불가 중 선입력: 일반 입력처럼 다시 처리 (쿨타임 중인 스킬이면 쿨타임 선입력으로 옮겨질 수 있다)
   if (player.queuedCommand) {

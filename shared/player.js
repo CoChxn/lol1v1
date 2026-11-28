@@ -71,6 +71,9 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     revealed: 0, // 시야가 밝혀진 남은 시간 (초). 시야 기능이 생기면 사용
     passive: { stacks: 0, remaining: 0 }, // 패시브 중첩과 남은 시간 (passive.js)
     infiniteMana: false, // true면 마나가 줄지 않는다
+    dead: false, // 사망 중이면 true (death.js). 행동·대상 지정·몸 충돌 없음
+    respawnTimer: 0, // 부활까지 남은 시간 (초)
+    lastChampionHit: null, // 마지막으로 나에게 피해를 준 적 챔피언 { id, time } (처치 인정용)
     gold: ECONOMY.startingGold, // 골드 (economy.js). 소수점까지 쌓이고 화면에는 정수로
     cs: 0, // 미니언 막타 수
     xp: 0, // 누적 경험치

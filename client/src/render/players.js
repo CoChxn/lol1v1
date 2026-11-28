@@ -37,6 +37,19 @@ export function drawPlayerBars(ctx, prevState, state, alpha, myId, upright = NO_
     const p = state.players[id];
     const { x, y } = lerpPlayerPos(prevState.players[id], p, alpha);
     upright(x, y, (ux, uy) => {
+      if (p.dead) {
+        // 죽어 있으면 체력바 대신 부활까지 남은 시간
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+        const label = `${p.name} · 부활 ${p.respawnTimer.toFixed(1)}`;
+        ctx.strokeText(label, ux, uy - p.gameplayRadius - 12);
+        ctx.fillStyle = '#ddd';
+        ctx.fillText(label, ux, uy - p.gameplayRadius - 12);
+        ctx.textAlign = 'start';
+        return;
+      }
       drawOverhead(ctx, p, ux, uy, id === myId);
       drawMarks(ctx, p, ux, uy);
     });
@@ -58,6 +71,20 @@ function drawBody(ctx, prevState, state, alpha, myId, id, upright) {
     ctx.ellipse(ux, uy + body * 0.6, body * 0.9, body * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
   });
+
+  // 죽어 있으면 회색 반투명
+  if (p.dead) {
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#777';
+    ctx.strokeStyle = '#aaa';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, body, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    return;
+  }
 
   // 몸체
   ctx.fillStyle = color.body;
