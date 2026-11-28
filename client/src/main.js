@@ -243,6 +243,28 @@ const lobbyUI = createLobbyUI({
     connection.joinQueue();
     lobbyUI.showWaiting();
   },
+  // 방 목록 (4-6)
+  onRoomList() {
+    if (!connection.isConnected()) return;
+    mode = 'online';
+    lobbyUI.showRoomList();
+    connection.listRooms();
+  },
+  onBack() {
+    mode = 'menu';
+    lobbyUI.showMenu();
+  },
+  onCreateRoom(name, password) {
+    connection.createRoom(name, password);
+  },
+  onJoinRoom(roomId, password) {
+    connection.joinRoom(roomId, password);
+  },
+  onCloseRoom() {
+    connection.closeRoom();
+    lobbyUI.showRoomList();
+    connection.listRooms();
+  },
   onCancelQueue() {
     connection.leaveQueue();
     mode = 'menu';
@@ -260,6 +282,18 @@ const connection = createConnection({
   onMatchFound(data) {
     if (mode !== 'online') return;
     lobbyUI.showRoom(data);
+  },
+  onRoomList: (data) => lobbyUI.setRooms(data.rooms),
+  onRoomCreated(data) {
+    if (mode !== 'online') return;
+    lobbyUI.showHosting(data.room);
+  },
+  onJoinFailed(data) {
+    const why = { wrongPassword: '비밀번호가 틀렸습니다', playing: '이미 시작된 방입니다', notFound: '없어진 방입니다', busy: '지금은 들어갈 수 없습니다' };
+    lobbyUI.toast(why[data.reason] ?? '방에 들어가지 못했습니다');
+  },
+  onCreateFailed(data) {
+    lobbyUI.toast(data.reason === 'tooMany' ? '열린 방이 너무 많습니다. 잠시 뒤에 다시 해 주세요' : '지금은 방을 만들 수 없습니다');
   },
   onGameStart(data) {
     if (mode !== 'online') return;

@@ -200,6 +200,64 @@ try {
   fail(`인위적 지연: ${err.message}`);
 }
 
+// 방 목록 (4-6): 만들기·목록·비밀번호·들어가기·닫기, 게임 중인 방도 목록에 (회색 표시용)
+try {
+  const lobby = createLobby();
+  const A = lobby.connect().id;
+  const B = lobby.connect().id;
+  const C = lobby.connect().id;
+  const lastList = (msgs, to) => msgs.filter((x) => x.to === to && x.type === 'roomList').pop()?.data.rooms;
+  // A가 비밀번호 방을 만든다 → C의 목록에 보이고 비밀번호는 없다
+  let m = lobby.createRoom(A, { name: '  철수의 방  ', password: 'pw12' });
+  const created = find(m, A, 'roomCreated');
+  if (!created || created.data.room.name !== '철수의 방' || !created.data.room.locked) throw new Error('방 만들기 결과가 다릅니다');
+  const roomId = created.data.room.id;
+  let listC = lastList(m, C);
+  if (!listC || listC.length !== 1 || listC[0].status !== 'open' || listC[0].count !== 1 || listC[0].host !== 'Player 1') throw new Error('다른 사람 목록에 대기 중인 방이 없습니다');
+  if (JSON.stringify(m).includes('pw12')) throw new Error('목록·메시지에 비밀번호가 들어 있습니다');
+  if (JSON.stringify(lobby.snapshot()).includes('pw12')) throw new Error('확인용 상태에 비밀번호가 들어 있습니다');
+  // 방장은 대기열·다른 방 불가
+  if (lobby.joinQueue(A).length) throw new Error('방장이 빠른 대전 대기열에 들어갔습니다');
+  if (!find(lobby.createRoom(A, { name: 'x' }), A, 'createFailed')) throw new Error('방장이 방을 하나 더 만들었습니다');
+  // 틀린 비밀번호·없는 방
+  if (find(lobby.joinRoom(B, { roomId, password: 'nope' }), B, 'joinFailed')?.data.reason !== 'wrongPassword') throw new Error('틀린 비밀번호로 들어갔습니다');
+  if (find(lobby.joinRoom(B, { roomId: 'room999' }), B, 'joinFailed')?.data.reason !== 'notFound') throw new Error('없는 방 처리 오류');
+  // 맞는 비밀번호 → 게임 시작, 방장 파랑·들어온 사람 빨강, 목록에서는 게임 중
+  m = lobby.joinRoom(B, { roomId, password: 'pw12' });
+  const fa = find(m, A, 'matchFound');
+  const fb = find(m, B, 'matchFound');
+  if (!fa || !fb || fa.data.team !== 'blue' || fb.data.team !== 'red' || fa.data.roomId !== roomId) throw new Error('들어간 뒤 게임 시작 정보가 다릅니다');
+  listC = lastList(m, C);
+  if (!listC || listC[0].status !== 'playing' || listC[0].count !== 2) throw new Error('게임 중인 방이 목록에 게임 중으로 보이지 않습니다');
+  if (lastList(m, A)) throw new Error('게임 중인 사람에게도 목록을 보냈습니다');
+  if (lobby.roomOf(A) !== roomId || lobby.roomOf(B) !== roomId) throw new Error('게임 중인 방 연결이 다릅니다');
+  // 꽉 찬 방에는 못 들어감
+  if (find(lobby.joinRoom(C, { roomId, password: 'pw12' }), C, 'joinFailed')?.data.reason !== 'playing') throw new Error('게임 중인 방에 들어갔습니다');
+  // 게임 중 나가기 → 상대 알림, 목록에서 사라짐
+  m = lobby.leaveRoom(B);
+  if (!find(m, A, 'opponentLeft') || lastList(m, C).length !== 0) throw new Error('게임 중 나가기 후 정리가 다릅니다');
+  // 공개 방: 비밀번호 없이 들어감
+  const D = lobby.connect().id;
+  m = lobby.createRoom(C, { name: '' });
+  const open2 = find(m, C, 'roomCreated').data.room;
+  if (open2.locked || open2.name !== 'Player 3의 방') throw new Error('공개 방·기본 이름이 다릅니다');
+  // 방장이 방을 닫으면 목록에서 사라짐
+  m = lobby.closeRoom(C);
+  if (!find(m, C, 'left') || lastList(m, D).length !== 0) throw new Error('방 닫기 후 목록에서 사라지지 않았습니다');
+  // 대기 중인 방장이 접속을 끊으면 방이 없어진다
+  m = lobby.createRoom(D, { name: '긴 이름'.repeat(10) });
+  if (find(m, D, 'roomCreated').data.room.name.length > 20) throw new Error('방 이름이 20자를 넘습니다');
+  m = lobby.disconnect(D);
+  if (lastList(m, C).length !== 0 || lobby.snapshot().rooms.length) throw new Error('방장이 끊겼는데 방이 남았습니다');
+  // 빠른 대전으로 만든 방도 목록에 게임 중으로 보인다
+  lobby.joinQueue(B);
+  m = lobby.joinQueue(C);
+  if (lastList(m, A)?.[0]?.kind !== 'quick' || lastList(m, A)[0].status !== 'playing') throw new Error('빠른 대전 방이 목록에 보이지 않습니다');
+  console.log('✓ 방 목록 (만들기·목록 자동 갱신, 비밀번호 숨김·틀리면 거절, 방장 파랑·들어온 사람 빨강, 게임 중인 방은 목록에 게임 중, 꽉 찬 방 거절, 닫기·방장 끊김 시 사라짐, 이름 20자, 빠른 대전 방도 표시)');
+} catch (err) {
+  fail(`방 목록: ${err.message}`);
+}
+
 if (failed) {
   console.log('\n서버 검사 실패');
   process.exit(1);

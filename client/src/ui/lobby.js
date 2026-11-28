@@ -1,5 +1,8 @@
 // 시작 화면과 온라인 매칭 화면 (HTML 오버레이). 게임 로직과 무관한 화면 UI.
-// 화면: menu(연습 모드 / 온라인 대전) → waiting(매칭 대기) → room(방 배정됨)
+// 화면: menu(연습 모드 / 빠른 대전 / 방 목록)
+//   빠른 대전 → waiting(매칭 대기) → room(방 배정됨)
+//   방 목록 → roomList(목록, 자동 갱신) → createRoom(방 만들기) → hosting(상대 기다림)
+// 사용자가 입력한 글자(방 이름)는 textContent로만 넣는다 (HTML로 해석되지 않게)
 // 게임 중에는 왼쪽 아래(설정 버튼 옆)에 "메뉴로" 버튼만 보인다.
 
 const CSS = `
@@ -18,6 +21,21 @@ const CSS = `
 .lobby button.secondary:hover { background: #353c48; }
 .lobby button:disabled { opacity: 0.45; cursor: default; }
 .lobby .team-blue { color: #6fa8ff; font-weight: bold; }
+.lobby .rooms { max-height: 320px; overflow-y: auto; margin: 6px 0 4px; text-align: left; }
+.lobby .room { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; margin: 6px 0;
+  background: #1f2a3a; border: 1px solid #3a4a5e; border-radius: 6px; cursor: pointer; }
+.lobby .room:hover { background: #29384d; }
+.lobby .room .name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby .room .meta { color: #8fa3bb; font-size: 13px; white-space: nowrap; }
+.lobby .room.playing { opacity: 0.45; cursor: default; background: #1a1f27; }
+.lobby .room.playing:hover { background: #1a1f27; }
+.lobby .empty { color: #8fa3bb; text-align: center; padding: 18px 0; }
+.lobby input.field { width: 100%; box-sizing: border-box; margin: 6px 0; padding: 10px; font: 15px sans-serif; color: #fff;
+  background: #10161f; border: 1px solid #4a5260; border-radius: 6px; }
+.lobby input.field:focus { outline: none; border-color: #6fa8ff; }
+.lobby label.small { display: block; margin-top: 10px; text-align: left; color: #aab4c2; font-size: 13px; }
+.lobby .row { display: flex; gap: 8px; }
+.lobby .row button { margin-top: 6px; }
 .lobby .team-red { color: #ff7070; font-weight: bold; }
 .lobby .dots::after { content: ''; animation: lobby-dots 1.2s steps(4) infinite; }
 @keyframes lobby-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
@@ -74,6 +92,26 @@ export function createLobbyUI(actions) {
     if (cls) e.className = cls;
     return e;
   };
+  /** 사용자가 입력한 글자용 (HTML로 해석하지 않음) */
+  const txt = (tag, text, cls = '') => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  };
+  const input = (placeholder, type = 'text', max = 20) => {
+    const i = document.createElement('input');
+    i.className = 'field';
+    i.type = type;
+    i.placeholder = placeholder;
+    i.maxLength = max;
+    // 입력하는 동안 게임 키(Q, F2 등)가 동작하지 않게
+    i.addEventListener('keydown', (e) => e.stopPropagation());
+    return i;
+  };
+
+  let rooms = []; // 방 목록 (서버가 보내 준 것)
+  let passwordFor = null; // 비밀번호를 입력 중인 방 ID
 
   const ui = {
     /** 서버 접속 정보 (온라인 버튼 활성화) */
@@ -85,16 +123,53 @@ export function createLobbyUI(actions) {
 
     showMenu() {
       ui.current = 'menu';
-      const online = button('온라인 대전', () => actions.onOnline?.());
-      online.disabled = !me;
+      const quick = button('빠른 대전', () => actions.onOnline?.());
+      const list = button('방 목록', () => actions.onRoomList?.());
+      quick.disabled = list.disabled = !me;
       card(
         el('h1', 'LoL 1v1'),
         el('div', me ? `접속됨 · ${me.name}` : '서버에 접속하는 중…', 'me'),
         button('연습 모드', () => actions.onPractice?.(), 'secondary'),
         el('p', '혼자 허수아비와 연습 (개발자 모드 F2)'),
-        online,
-        el('p', '다른 플레이어와 1대1'),
+        quick,
+        el('p', '기다리는 아무나와 1대1'),
+        list,
+        el('p', '방을 만들거나 골라서 1대1 (비밀번호로 친구끼리)'),
       );
+    },
+
+    /** 방 목록 화면 (목록이 바뀌면 setRooms로 다시 그린다) */
+    showRoomList() {
+      ui.current = 'roomList';
+      passwordFor = null;
+      renderRoomList();
+    },
+    /** 서버가 보낸 새 방 목록 */
+    setRooms(list) {
+      rooms = list ?? [];
+      if (ui.current === 'roomList') renderRoomList();
+    },
+
+    showCreateRoom() {
+      ui.current = 'createRoom';
+      const name = input(me ? `${me.name}의 방` : '방 이름');
+      const pw = input('비밀번호 (비워 두면 공개 방)', 'password');
+      const submit = () => actions.onCreateRoom?.(name.value, pw.value);
+      pw.addEventListener('keydown', (e) => e.key === 'Enter' && submit());
+      name.addEventListener('keydown', (e) => e.key === 'Enter' && submit());
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.append(button('취소', () => ui.showRoomList(), 'secondary'), button('만들기', submit));
+      card(el('h2', '방 만들기'), el('label', '방 이름 (최대 20자)', 'small'), name, el('label', '비밀번호 (선택)', 'small'), pw, row);
+      name.focus();
+    },
+
+    /** 방장: 상대를 기다리는 중 */
+    showHosting(room) {
+      ui.current = 'hosting';
+      const title = document.createElement('p');
+      title.append(txt('span', room.name), document.createTextNode(room.locked ? ' · 🔒 비밀번호 방' : ' · 공개 방'));
+      card(el('h2', '상대를 기다리는 중<span class="dots"></span>'), title, el('p', '방 목록에서 이 방을 고르면 바로 시작해요'), button('방 닫기', () => actions.onCloseRoom?.(), 'secondary'));
     },
 
     showWaiting() {
@@ -107,7 +182,7 @@ export function createLobbyUI(actions) {
       ui.current = 'room';
       card(
         el('h2', '상대를 찾았습니다!'),
-        el('p', `방 ${data.roomId}`),
+        txt('p', data.roomName ? `방: ${data.roomName}` : `방 ${data.roomId}`),
         el('p', `나: ${data.you.name} · <span class="team-${data.team}">${TEAM[data.team]} 팀</span>`),
         el('p', `상대: ${data.opponent.name} · <span class="team-${data.opponent.team}">${TEAM[data.opponent.team]} 팀</span>`),
         el('p', '게임 시작은 다음 단계(4-2)에서 연결됩니다.'),
@@ -131,6 +206,46 @@ export function createLobbyUI(actions) {
       toastTimer = setTimeout(() => t.remove(), ms);
     },
   };
+  /** 방 목록 그리기: 대기 중인 방은 누를 수 있고, 게임 중인 방은 회색 */
+  function renderRoomList() {
+    const keepPw = document.querySelector('.lobby input.pw-join')?.value ?? '';
+    const box = document.createElement('div');
+    box.className = 'rooms';
+    if (!rooms.length) box.append(el('div', '열린 방이 없어요. 방을 만들어 보세요.', 'empty'));
+    for (const r of rooms) {
+      const row = document.createElement('div');
+      row.className = `room${r.status === 'playing' ? ' playing' : ''}`;
+      const name = txt('span', `${r.locked ? '🔒 ' : ''}${r.name}`, 'name');
+      const meta = txt('span', r.status === 'playing' ? '게임 중 · 2/2' : `${r.host} · ${r.count}/2`, 'meta');
+      row.append(name, meta);
+      if (r.status === 'open') {
+        row.onclick = () => {
+          if (r.locked) {
+            passwordFor = r.id;
+            renderRoomList();
+          } else actions.onJoinRoom?.(r.id, '');
+        };
+      }
+      box.append(row);
+      if (passwordFor === r.id && r.status === 'open') {
+        const pw = input('비밀번호', 'password');
+        pw.classList.add('pw-join');
+        pw.value = keepPw;
+        const join = () => actions.onJoinRoom?.(r.id, pw.value);
+        pw.addEventListener('keydown', (e) => e.key === 'Enter' && join());
+        const line = document.createElement('div');
+        line.className = 'row';
+        line.append(pw, button('들어가기', join));
+        box.append(line);
+        setTimeout(() => pw.focus(), 0);
+      }
+    }
+    const bottom = document.createElement('div');
+    bottom.className = 'row';
+    bottom.append(button('뒤로', () => actions.onBack?.(), 'secondary'), button('방 만들기', () => ui.showCreateRoom()));
+    card(el('h2', '방 목록'), box, bottom);
+  }
+
   ui.showMenu();
   return ui;
 }

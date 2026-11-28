@@ -1,5 +1,6 @@
 // 서버 진입점: 매치룸 관리, 게임 루프 실행, 상태 브로드캐스트를 담당한다.
 // - 4-1: 접속한 플레이어에게 ID를 주고, 대기열에서 2명씩 매치룸에 배정한다 (lobby.js)
+// - 4-6: 방 목록 (방 만들기·들어가기·닫기, 비밀번호 선택). 방이 게임 중이 되면 게임을 만든다
 // - 4-2: 방이 만들어지면 그 방의 게임을 30Hz로 돌리고(game.js), 매 틱 상태를 두 플레이어에게 보낸다.
 //   클라이언트는 입력만 보낸다 (socket 'input').
 // - 4-5: netPing → netPong (핑 표시). 개발용 서버에서는 플레이어별 인위적 지연(setLag)을 걸 수 있다 (lag.js)
@@ -41,7 +42,8 @@ function send(messages) {
 }
 
 function syncGames() {
-  const rooms = lobby.snapshot().rooms;
+  // 게임은 '게임 중'인 방에만 (대기 중인 방은 아직 게임이 없다)
+  const rooms = lobby.snapshot().rooms.filter((r) => r.status === 'playing');
   const live = new Set(rooms.map((r) => r.id));
   // 닫힌 방의 게임 정리
   for (const id of games.keys()) {
@@ -76,6 +78,11 @@ io.on('connection', (socket) => {
   socket.on('joinQueue', () => send(lobby.joinQueue(id)));
   socket.on('leaveQueue', () => send(lobby.leaveQueue(id)));
   socket.on('leaveRoom', () => send(lobby.leaveRoom(id)));
+  // 방 목록 (4-6)
+  socket.on('listRooms', () => send(lobby.listRooms(id)));
+  socket.on('createRoom', (data) => send(lobby.createRoom(id, data ?? {})));
+  socket.on('joinRoom', (data) => send(lobby.joinRoom(id, data ?? {})));
+  socket.on('closeRoom', () => send(lobby.closeRoom(id)));
   // 게임 입력: 내가 있는 방의 게임에만 (보낸 사람은 서버가 정한다)
   socket.on('input', (raw) => {
     lag.inbound(() => games.get(lobby.roomOf(id))?.submit(id, raw));
