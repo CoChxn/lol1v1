@@ -1,5 +1,6 @@
 // 서버 검사: 로비(대기열·매치룸) 로직을 소켓 없이 확인한다. (루트 `npm run check`에서 함께 실행)
 import { createLobby } from '../src/lobby.js';
+import { createRoomGame, sanitizeInput } from '../src/game.js';
 
 let failed = false;
 const fail = (m) => {
@@ -60,6 +61,65 @@ try {
   console.log('✓ 로비 (고유 ID, 2명 같은 방·파랑/빨강, 3번째 대기, 접속 종료·방 나가기 시 상대 알림·방 정리, 대기 취소·대기 중 종료)');
 } catch (err) {
   fail(`로비: ${err.message}`);
+}
+
+// 방 게임 (4-2): 입력은 보낸 사람 캐릭터만, 허용된 입력만, 전송 상태 크기
+try {
+  const players = [{ id: 'p1', name: 'Player 1', team: 'blue' }, { id: 'p2', name: 'Player 2', team: 'red' }];
+  const game = createRoomGame({ roomId: 'room1', players });
+  const s0 = game.state();
+  if (!s0.players.p1 || !s0.players.p2 || s0.players.p1.team !== 'blue' || s0.players.p2.team !== 'red') throw new Error('방 게임에 두 챔피언이 없습니다');
+  if (Math.hypot(s0.players.p1.x - s0.map.spawns.blue.x, s0.players.p1.y - s0.map.spawns.blue.y) > 1e-6) throw new Error('파랑이 시작 지점에 있지 않습니다');
+  if (Object.values(s0.players).some((p) => p.isDummy)) throw new Error('온라인 방에 허수아비가 있습니다');
+  const start = game.startPayload('p2');
+  if (start.you.id !== 'p2' || start.you.team !== 'red' || !start.map || !start.state.players.p1) throw new Error('게임 시작 정보가 다릅니다');
+
+  // p1 이동 입력: p1만 움직인다. 입력 안의 playerId로 남을 조종할 수 없다
+  const p1 = s0.players.p1;
+  const p2 = s0.players.p2;
+  if (!game.submit('p1', { type: 'move', x: p1.x + 300, y: p1.y - 300, playerId: 'p2' })) throw new Error('정상 이동 입력을 받지 않았습니다');
+  for (let i = 0; i < 15; i++) game.step();
+  const s1 = game.state();
+  if (!(Math.hypot(s1.players.p1.x - p1.x, s1.players.p1.y - p1.y) > 50)) throw new Error('p1이 움직이지 않았습니다');
+  if (Math.hypot(s1.players.p2.x - p2.x, s1.players.p2.y - p2.y) > 1e-6) throw new Error('p1의 입력으로 p2가 움직였습니다');
+
+  // 받지 않는 입력
+  const bad = [
+    { type: 'move', x: 'a', y: 1 },
+    { type: 'move', x: NaN, y: 1 },
+    { type: 'cast', skill: 'Z', x: 1, y: 1 },
+    { type: 'summoner', slot: 'D', x: 1, y: 1 },
+    { type: 'teleport', x: 1, y: 1 },
+    { type: 'debug', action: 'setStat', stat: 'hp', value: 1 },
+    null,
+  ];
+  for (const b of bad) if (game.submit('p1', b)) throw new Error(`받으면 안 되는 입력을 받았습니다: ${JSON.stringify(b)}`);
+  if (game.submit('p9', { type: 'stop' })) throw new Error('방에 없는 사람의 입력을 받았습니다');
+  // 개발용 서버에서는 개발자 입력을 받는다 (보낸 사람은 서버가 정함)
+  if (!sanitizeInput('p1', { type: 'debug', action: 'restore' }, { allowDebug: true })) throw new Error('개발용 서버에서 개발자 입력을 받지 않았습니다');
+  if (sanitizeInput('p1', { type: 'debug', action: 'restore', playerId: 'p2' }, { allowDebug: true }).playerId !== 'p1') throw new Error('개발자 입력의 보낸 사람을 바꿀 수 있습니다');
+
+  // 전송 상태: 맵·내부 값 없음, 크기 기준 이하 (미니언이 많을 때)
+  const g2 = createRoomGame({ roomId: 'room2', players });
+  let maxBytes = 0;
+  let maxMinions = 0;
+  for (let i = 0; i < 30 * 60 * 3; i++) {
+    g2.step();
+    if (i % 30 === 0) {
+      const snap = g2.snapshot();
+      const n = JSON.stringify(snap).length;
+      if (n > maxBytes) {
+        maxBytes = n;
+        maxMinions = Object.keys(snap.minions).length;
+      }
+    }
+  }
+  const snap = g2.snapshot();
+  if (snap.map || snap.recentHits || snap.waves.queue) throw new Error('전송 상태에 서버 내부 값이 들어 있습니다');
+  if (maxBytes > 10000) throw new Error(`전송 상태가 너무 큽니다 (${maxBytes}B, 미니언 ${maxMinions})`);
+  console.log(`✓ 방 게임 (두 챔피언 시작 지점, 보낸 사람 캐릭터만 이동, 잘못된 입력·다른 방 무시, 개발용 서버만 개발자 입력, 전송 상태 최대 ${(maxBytes / 1024).toFixed(1)}KB·미니언 ${maxMinions})`);
+} catch (err) {
+  fail(`방 게임: ${err.message}`);
 }
 
 if (failed) {

@@ -106,6 +106,11 @@ export function createLobby() {
       return out;
     },
 
+    /** 플레이어가 있는 방 ID (없으면 null) */
+    roomOf(id) {
+      return players.get(id)?.roomId ?? null;
+    },
+
     /** 확인용 현재 상태 */
     snapshot() {
       return {

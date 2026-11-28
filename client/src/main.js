@@ -1,7 +1,8 @@
 // 클라이언트 진입점: 렌더링, 입력 수집, 서버 통신을 담당한다.
 // 시작 화면에서 모드를 고른다:
 // - 연습 모드: 혼자 허수아비와 (게임 로직을 브라우저에서 실행, 개발자 모드 사용 가능)
-// - 온라인 대전: 서버 대기열 → 매치룸 배정 (4-1). 서버에서 게임을 돌리는 것은 4-2
+// - 온라인 대전: 서버 대기열 → 매치룸 배정 (4-1) → 서버가 게임을 돌리고 상태를 보낸다 (4-2).
+//   온라인 게임 중에는 브라우저에서 update를 돌리지 않고, 입력만 서버로 보내고 받은 상태를 그린다.
 import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData } from '@lol1v1/shared';
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
@@ -14,20 +15,26 @@ import { createSettingsPanel } from './ui/settingsPanel.js';
 import { createCameraControl } from './ui/cameraControl.js';
 import { createLobbyUI } from './ui/lobby.js';
 import { createConnection } from './net/connection.js';
+import { hydrateSnapshot } from './net/snapshot.js';
 
 // --- 화면 모드 ---
-// 'menu': 시작 화면 / 'practice': 연습 모드 (게임 진행) / 'online': 온라인 매칭 (대기·방)
+// 'menu': 시작 화면 / 'practice': 연습 모드 / 'online': 온라인 매칭 (대기) / 'onlineGame': 온라인 게임 중
 let mode = 'menu';
 const isPractice = () => mode === 'practice';
+const isOnlineGame = () => mode === 'onlineGame';
 
-// --- 게임 상태 (연습 모드: 로직을 브라우저에서 직접 실행) ---
-const MY_ID = 'local'; // Phase 4에서 서버가 준 ID로 바뀐다
+// --- 게임 상태 ---
+// 연습 모드: 로직을 브라우저에서 직접 실행. 온라인: 서버가 보낸 상태를 그대로 쓴다
+const PRACTICE_ID = 'local';
+let myId = PRACTICE_ID; // 온라인에서는 서버가 준 ID
+let onlineMap = null; // 온라인 게임의 맵 (게임 시작 때 한 번 받음)
+let serverAllowsDebug = false; // 개발용 서버면 온라인에서도 개발자 입력 가능
 
 // 처음 상태 (개발자 모드 "전체 초기화"도 이 함수를 쓴다. Phase 4에서는 서버가 만든다)
 function createInitialState() {
   let s = createGameState();
   const spawn = s.map.spawns.blue;
-  s = addPlayer(s, createPlayer({ id: MY_ID, name: 'Player', team: 'blue', x: spawn.x, y: spawn.y }));
+  s = addPlayer(s, createPlayer({ id: PRACTICE_ID, name: 'Player', team: 'blue', x: spawn.x, y: spawn.y }));
   // 연습용 허수아비: 빨강 진영 시작 지점 (실제 상대가 나오고 부활하는 자리). 개발자 모드에서 행동·위치를 바꿀 수 있다
   const red = s.map.spawns.red;
   s = addPlayer(s, createPlayer({ id: 'dummy', name: 'Dummy', team: 'red', x: red.x, y: red.y, isDummy: true }));
@@ -41,9 +48,9 @@ let pendingInputs = [];
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const devMode = createDevMode();
-// 개발자 모드는 연습 모드에서만 동작한다
-const devActive = () => isPractice() && devMode.isEnabled();
-const timeControl = createTimeControl(devActive);
+// 개발자 모드: 연습 모드, 또는 개발용 서버의 온라인 게임에서만. 시간 조절(일시정지·배속)은 연습 모드에서만
+const devActive = () => devMode.isEnabled() && (isPractice() || (isOnlineGame() && serverAllowsDebug));
+const timeControl = createTimeControl(() => isPractice() && devMode.isEnabled());
 const settings = createSettings();
 createSettingsPanel(settings);
 const cameraControl = createCameraControl({ camera: renderer.camera, canvas, settings, isDevMode: devActive });
@@ -51,7 +58,7 @@ const cameraControl = createCameraControl({ camera: renderer.camera, canvas, set
 // 스킬 키의 실제 입력 방식: 설정값. 단, 지정할 대상이 없는 스킬(자동·자기·근접 조준)은 항상 빠른 시전
 const ALWAYS_QUICK_TARGETING = ['auto', 'self', 'proximity'];
 function getCastMode(skill) {
-  const me = state.players[MY_ID];
+  const me = state.players[myId];
   const data = me && getSkillData(me, skill);
   if (data && ALWAYS_QUICK_TARGETING.includes(data.targeting.type)) return 'quick';
   return settings.getCastMode(skill);
@@ -61,7 +68,7 @@ function getCastMode(skill) {
 // 클릭한 지점의 적 찾기: 선택 반경(selectionRadius) 안에 있는 적 중 마우스에 가장 가까운 적.
 // (클릭은 넉넉하게 선택 반경, 공격 판정은 정확하게 게임플레이 반경. 실제 공격 가능 여부는 shared 로직이 다시 확인한다)
 function pickEnemy(wx, wy) {
-  const me = state.players[MY_ID];
+  const me = state.players[myId];
   let best = null;
   let bestDist = Infinity;
   // 챔피언·포탑·미니언 모두 우클릭으로 평타 대상이 된다
@@ -79,16 +86,26 @@ function pickEnemy(wx, wy) {
 }
 
 function sendInput(input) {
-  pendingInputs.push({ ...input, playerId: MY_ID });
+  // 온라인: 입력만 서버로 (보낸 사람은 서버가 정한다). 연습: 다음 틱에 브라우저에서 처리
+  if (isOnlineGame()) connection.sendInput(input);
+  else pendingInputs.push({ ...input, playerId: myId });
 }
 
 function resetGame() {
+  if (!isPractice() && mode !== 'menu') return; // 온라인에서는 초기화 없음
+  myId = PRACTICE_ID;
   state = createInitialState();
   prevState = state;
   pendingInputs = [];
 }
 
-const statPanel = createStatPanel({ getState: () => state, myId: MY_ID, onInput: sendInput, timeControl, onReset: resetGame });
+/** 상대 ID: 연습은 허수아비, 온라인은 다른 플레이어 */
+function opponentId() {
+  for (const id in state.players) if (id !== myId) return id;
+  return null;
+}
+
+const statPanel = createStatPanel({ getState: () => state, getMyId: () => myId, getOpponentId: opponentId, onInput: sendInput, timeControl, onReset: resetGame });
 
 const inputControl = setupInput(canvas, {
   screenToWorld: (sx, sy) => renderer.camera.screenToWorld(sx, sy),
@@ -98,7 +115,7 @@ const inputControl = setupInput(canvas, {
   getCastMode,
   // 쿨타임이 선입력 허용 시간(queueTime)보다 많이 남았으면 범위 표시를 띄우지 않는다
   canAim(skill) {
-    const me = state.players[MY_ID];
+    const me = state.players[myId];
     const st = me?.skills[skill];
     const data = me && getSkillData(me, skill);
     if (!st || !data) return false;
@@ -126,50 +143,57 @@ startLoop({
     prevState = state;
     state = update(state, pendingInputs, dt);
     pendingInputs = [];
-    // 이번 틱 이벤트 → 화면 효과
-    const unit = (id) => state.players[id] ?? state.turrets?.[id] ?? state.minions?.[id] ?? prevState.minions?.[id];
-    const isChampion = (id) => !!state.players[id];
-    for (const ev of state.events) {
-      const target = unit(ev.targetId);
-      // 챔피언이 끼지 않은 피해(미니언끼리, 포탑 ↔ 미니언)는 숫자를 띄우지 않는다 (너무 많아서)
-      if (ev.type === 'damage' && !isChampion(ev.targetId) && !isChampion(ev.sourceId)) continue;
-      if (ev.type === 'damage' && target) {
-        renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
-      }
-      if (ev.type === 'manaRestore' && target && ev.amount > 0) {
-        renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
-      }
-      // 내 골드(막타한 미니언 자리)·레벨업
-      if (ev.type === 'gold' && ev.targetId === MY_ID) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y - 50 });
-      if (ev.type === 'levelUp' && target) renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 60 });
-      // 챔피언 처치: 내가 처치했거나 처치당했을 때 알림
-      if (ev.type === 'championKill') {
-        if (ev.killerId === MY_ID) renderer.banner.show('적 처치!', '#ffd84a');
-        else if (ev.victimId === MY_ID) renderer.banner.show('처치당했습니다', '#ff8080');
-      }
-      if (ev.type === 'turretDestroyed') {
-        const t = state.turrets?.[ev.turretId];
-        const mine = t && t.team === state.players[MY_ID]?.team;
-        renderer.banner.show(`${t?.team === 'blue' ? '파랑' : '빨강'} 포탑 파괴!`, mine ? '#ff8080' : '#9fd0ff');
-      }
-      if (ev.type === 'flash') renderer.flashEffects.add(ev);
-      renderer.combatLog.add(ev, state);
-    }
+    handleEvents();
   },
   render(alpha) {
     statPanel.update(devActive());
-    renderer.render(prevState, state, alpha, MY_ID, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl });
+    // 온라인은 받은 최신 상태를 그대로 그린다 (부드럽게 보간하는 것은 4-3)
+    renderer.render(prevState, state, isOnlineGame() ? 1 : alpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl });
   },
 });
+
+/** 이번 틱 이벤트 → 화면 효과 (연습·온라인 공통) */
+function handleEvents() {
+  const unit = (id) => state.players[id] ?? state.turrets?.[id] ?? state.minions?.[id] ?? prevState.minions?.[id];
+  const isChampion = (id) => !!state.players[id];
+  for (const ev of state.events) {
+    const target = unit(ev.targetId);
+    // 챔피언이 끼지 않은 피해(미니언끼리, 포탑 ↔ 미니언)는 숫자를 띄우지 않는다 (너무 많아서)
+    if (ev.type === 'damage' && !isChampion(ev.targetId) && !isChampion(ev.sourceId)) continue;
+    if (ev.type === 'damage' && target) {
+      renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
+    }
+    if (ev.type === 'manaRestore' && target && ev.amount > 0) {
+      renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
+    }
+    // 내 골드(막타한 미니언 자리)·레벨업
+    if (ev.type === 'gold' && ev.targetId === myId) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y - 50 });
+    if (ev.type === 'levelUp' && target) renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 60 });
+    // 챔피언 처치: 내가 처치했거나 처치당했을 때 알림
+    if (ev.type === 'championKill') {
+      if (ev.killerId === myId) renderer.banner.show('적 처치!', '#ffd84a');
+      else if (ev.victimId === myId) renderer.banner.show('처치당했습니다', '#ff8080');
+    }
+    if (ev.type === 'turretDestroyed') {
+      const t = state.turrets?.[ev.turretId];
+      const mine = t && t.team === state.players[myId]?.team;
+      renderer.banner.show(`${t?.team === 'blue' ? '파랑' : '빨강'} 포탑 파괴!`, mine ? '#ff8080' : '#9fd0ff');
+    }
+    if (ev.type === 'flash') renderer.flashEffects.add(ev);
+    renderer.combatLog.add(ev, state);
+  }
+}
 
 // --- 시작 화면과 온라인 매칭 (4-1) ---
 const lobbyUI = createLobbyUI({
   onPractice() {
+    mode = 'menu';
     resetGame();
     mode = 'practice';
     lobbyUI.hide();
   },
   onMenu() {
+    if (isOnlineGame()) connection.leaveRoom();
     mode = 'menu';
     lobbyUI.showMenu();
   },
@@ -197,15 +221,33 @@ const connection = createConnection({
     if (mode !== 'online') return;
     lobbyUI.showRoom(data);
   },
-  onOpponentLeft() {
+  onGameStart(data) {
     if (mode !== 'online') return;
+    myId = data.you.id;
+    onlineMap = data.map;
+    serverAllowsDebug = !!data.allowDebug;
+    state = hydrateSnapshot(data.state, onlineMap);
+    prevState = state;
+    pendingInputs = [];
+    mode = 'onlineGame';
+    lobbyUI.hide();
+    lobbyUI.toast(`게임 시작 · ${data.you.team === 'blue' ? '파랑' : '빨강'} 팀`, 2000);
+  },
+  onState(snap) {
+    if (!isOnlineGame()) return;
+    prevState = state;
+    state = hydrateSnapshot(snap, onlineMap);
+    handleEvents();
+  },
+  onOpponentLeft() {
+    if (mode !== 'online' && !isOnlineGame()) return;
     mode = 'menu';
     lobbyUI.showMenu();
     lobbyUI.toast('상대가 나갔습니다');
   },
   onDisconnect() {
     lobbyUI.setMe(null);
-    if (mode === 'online') {
+    if (mode === 'online' || isOnlineGame()) {
       mode = 'menu';
       lobbyUI.showMenu();
       lobbyUI.toast('서버 연결이 끊겼습니다');

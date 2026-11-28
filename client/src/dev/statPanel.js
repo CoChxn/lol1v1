@@ -52,13 +52,14 @@ const CSS = `
 /**
  * @param {object} opts
  * @param {() => object} opts.getState
- * @param {string} opts.myId
+ * @param {() => string} opts.getMyId  내 플레이어 ID (연습: local, 온라인: 서버가 준 ID)
+ * @param {() => string|null} opts.getOpponentId  상대 ID (연습: 허수아비)
  * @param {(input: object) => void} opts.onInput
  * @param {object} opts.timeControl  시간 조절 (timeControl.js)
  * @param {() => void} opts.onReset  전체 초기화
  * @returns {{ update: (devMode: boolean) => void }}
  */
-export function createStatPanel({ getState, myId, onInput, timeControl, onReset }) {
+export function createStatPanel({ getState, getMyId, getOpponentId, onInput, timeControl, onReset }) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -68,8 +69,10 @@ export function createStatPanel({ getState, myId, onInput, timeControl, onReset 
   root.style.display = 'none';
   document.body.appendChild(root);
 
-  let targetId = myId;
-  const send = (input) => onInput({ type: 'debug', targetId, ...input });
+  // 선택한 대상: 'me' 또는 'opponent' (실제 ID는 그때그때 정한다)
+  let targetKey = 'me';
+  const currentTarget = () => (targetKey === 'me' ? getMyId() : getOpponentId());
+  const send = (input) => onInput({ type: 'debug', targetId: currentTarget(), ...input });
 
   // 시간 조절
   const timeTitle = document.createElement('h3');
@@ -102,11 +105,11 @@ export function createStatPanel({ getState, myId, onInput, timeControl, onReset 
   const tabs = document.createElement('div');
   tabs.className = 'tabs';
   const tabButtons = {};
-  for (const [id, label] of [[myId, '나'], ['dummy', '허수아비']]) {
+  for (const [id, label] of [['me', '나'], ['opponent', '상대 / 허수아비']]) {
     const b = document.createElement('button');
     b.textContent = label;
     b.onclick = () => {
-      targetId = id;
+      targetKey = id;
       refreshTabs();
       refreshValues(true);
     };
@@ -114,7 +117,7 @@ export function createStatPanel({ getState, myId, onInput, timeControl, onReset 
     tabs.appendChild(b);
   }
   function refreshTabs() {
-    for (const id in tabButtons) tabButtons[id].classList.toggle('on', id === targetId);
+    for (const id in tabButtons) tabButtons[id].classList.toggle('on', id === targetKey);
   }
 
   // 스탯 입력칸
@@ -179,7 +182,7 @@ export function createStatPanel({ getState, myId, onInput, timeControl, onReset 
   ].map(([flag, label]) => {
     const b = document.createElement('button');
     b.onclick = () => {
-      const p = getState().players[targetId];
+      const p = getState().players[currentTarget()];
       if (p) send({ action: 'setFlag', flag, value: !p[flag] });
     };
     flagGrid.appendChild(b);
@@ -215,7 +218,7 @@ export function createStatPanel({ getState, myId, onInput, timeControl, onReset 
     skillInputs[key] = { row, name, input };
   }
   function refreshSkills() {
-    const p = getState().players[targetId];
+    const p = getState().players[currentTarget()];
     for (const key in skillInputs) {
       const { row, name, input } = skillInputs[key];
       const st = p?.skills?.[key];
@@ -285,7 +288,7 @@ export function createStatPanel({ getState, myId, onInput, timeControl, onReset 
 
   function refreshCheats() {
     const players = getState().players;
-    const p = players[targetId];
+    const p = players[currentTarget()];
     for (const [flag, label, b] of flagButtons) {
       const on = !!p?.[flag];
       b.textContent = `${label}: ${on ? '켜짐' : '꺼짐'}`;
@@ -300,7 +303,7 @@ export function createStatPanel({ getState, myId, onInput, timeControl, onReset 
 
   // 입력 중이 아닌 칸은 현재 값으로 계속 갱신
   function refreshValues(force = false) {
-    const p = getState().players[targetId];
+    const p = getState().players[currentTarget()];
     if (!p) return;
     for (const [stat, , , digits] of FIELDS) {
       const input = inputs[stat];
