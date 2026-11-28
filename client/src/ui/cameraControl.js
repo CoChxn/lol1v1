@@ -132,6 +132,11 @@ export function createCameraControl({ camera, canvas, settings, isDevMode }) {
       freeY = camera.y;
     },
 
+    /** 다음 프레임에 카메라를 내 캐릭터로 한 번 옮긴다 (게임 시작 때. 자유 모드여도 내 진영에서 시작) */
+    snapToPlayer() {
+      snapPending = true;
+    },
+
     /** [개발자 모드] 표시용 */
     status: () => ({ mode, zoom, followHeld, mouse, edge: mode === 'free' && !followHeld ? edgeDirection() : { x: 0, y: 0 } }),
   };

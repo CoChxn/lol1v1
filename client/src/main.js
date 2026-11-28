@@ -190,6 +190,7 @@ const lobbyUI = createLobbyUI({
     mode = 'menu';
     resetGame();
     mode = 'practice';
+    cameraControl.snapToPlayer();
     lobbyUI.hide();
   },
   onMenu() {
@@ -230,6 +231,7 @@ const connection = createConnection({
     prevState = state;
     pendingInputs = [];
     mode = 'onlineGame';
+    cameraControl.snapToPlayer(); // 자유 모드여도 내 진영(빨강이면 빨강 시작 지점)에서 시작
     lobbyUI.hide();
     lobbyUI.toast(`게임 시작 · ${data.you.team === 'blue' ? '파랑' : '빨강'} 팀`, 2000);
   },
