@@ -21,4 +21,5 @@ export * from './turret.js';
 export * from './minions.js';
 export * from './economy.js';
 export * from './death.js';
+export * from './regen.js';
 export * from './update.js';

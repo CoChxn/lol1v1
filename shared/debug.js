@@ -26,6 +26,8 @@ export const DEBUG_STATS = {
   critDamage: { min: 1 },
   baseMoveSpeed: { min: 0 },
   slowResist: { min: 0, max: () => 1 },
+  hpRegen: { min: 0 },
+  manaRegen: { min: 0 },
   gold: { min: 0 },
   xp: { min: 0 }, // 바꾸면 레벨도 맞춘다
 };

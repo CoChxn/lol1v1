@@ -20,7 +20,7 @@ function unitLines(label, p) {
   const effects = p.effects.map((e) => `${e.kind} ${e.value} (${e.remaining.toFixed(1)}s)`).join(', ') || '-';
   return [
     `[${label}] ${p.name}  pos ${p.x.toFixed(0)}, ${p.y.toFixed(0)}  ${p.target ? 'moving' : 'still'}`,
-    `  hp ${Math.ceil(p.hp)}/${p.maxHp}  mana ${p.mana}/${p.maxMana}  armor ${p.armor}  MR ${p.magicResist}  crit ${(computeCritChance(p) * 100).toFixed(0)}%`,
+    `  hp ${Math.ceil(p.hp)}/${p.maxHp} (+${p.hpRegen ?? 0}/5s)  mana ${Math.floor(p.mana)}/${p.maxMana} (+${p.manaRegen ?? 0}/5s)  armor ${p.armor}  MR ${p.magicResist}  crit ${(computeCritChance(p) * 100).toFixed(0)}%`,
     `  move speed ${p.moveSpeed.toFixed(1)} (base ${p.baseMoveSpeed})  |  Lv${p.level} xp ${Math.floor(p.xp)}  gold ${Math.floor(p.gold)}  cs ${p.cs}`,
     `  attack speed ${p.attackSpeed.toFixed(3)} (base ${p.baseAttackSpeed.toFixed(3)})  T ${(1 / p.attackSpeed).toFixed(3)}s  W ${computeWindup(atk, p.attackSpeed, p.baseAttackSpeed).toFixed(3)}s`,
     `  attack [${p.attackState}]${p.attackMoveTarget ? ' attack-move' : ''}  AD ${p.attackDamage}  range ${atk.range} (+${WINDUP_CANCEL_LEEWAY})`,

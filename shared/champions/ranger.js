@@ -162,4 +162,8 @@ export default {
     duration: 6,
     perStack: { kind: 'attackSpeed', value: 0.1 },
   },
+
+  // 자연 회복 (5초당). 매 틱 조금씩 채운다 (체력 4 → 1초에 0.8)
+  hpRegen: 4,
+  manaRegen: 8.5,
 };

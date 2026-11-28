@@ -317,7 +317,7 @@ if (!failed) {
         // 쿨타임 중 재시전 불가
         const before = s.players.a.mana;
         s = cast(s, blue.x + 1000, blue.y);
-        if (s.players.a.mana !== before) throw new Error('쿨타임 중에 다시 시전되었습니다');
+        if (s.players.a.mana < before - 1e-9) throw new Error('쿨타임 중에 다시 시전되었습니다'); // (마나 자연 회복으로 조금 늘 수는 있다)
         // 적중: 피해 공식, 적중 시 쿨타임 감소
         const cdBeforeHit = s.players.a.skills[key].cooldown;
         let r = firstSkillHit(s);
@@ -2068,6 +2068,44 @@ try {
   console.log(`✓ 사망·부활 (처치 보상 ${ECONOMY.championKill.gold}골드·경험치, 사망 정리·입력 무시·쿨타임 흐름, 레벨별 부활 ${DEATH.respawnTime[0]}~${DEATH.respawnTime[17]}초·시작 지점, 미니언 막타 ${ECONOMY.championKill.assistWindow}초 처치 인정, 허수아비 제자리 부활, 회복·지금 부활)`);
 } catch (e) {
   fail(`사망·부활: ${e.message}`);
+}
+
+// 자연 회복 (3-4): 5초당 회복량, 최대치까지만, 죽어 있으면 없음, 미니언·포탑은 없음
+try {
+  const id = Object.keys(CHAMPIONS)[0];
+  const champ = CHAMPIONS[id];
+  const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+  let q = createGameState({ turrets: true });
+  q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, hp: 100, mana: 50 } } };
+  const ticks = Math.round(10 / TICK_DT);
+  for (let i = 0; i < ticks; i++) q = step(q);
+  const a = q.players.a;
+  if (!near(a.hp, 100 + champ.hpRegen * 2, 1e-6) || !near(a.mana, 50 + champ.manaRegen * 2, 1e-6)) throw new Error(`10초 회복: 체력 ${a.hp.toFixed(3)} (예상 ${100 + champ.hpRegen * 2}), 마나 ${a.mana.toFixed(3)} (예상 ${50 + champ.manaRegen * 2})`);
+  // 최대치를 넘지 않는다
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, hp: a.maxHp - 0.1, mana: a.maxMana - 0.1 } } };
+  q = run3(q, 30);
+  if (q.players.a.hp !== q.players.a.maxHp || q.players.a.mana !== q.players.a.maxMana) throw new Error('최대치를 넘거나 채워지지 않았습니다');
+  // 죽어 있는 동안 회복 없음
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, hp: 0 } } };
+  q = step(q);
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, mana: 10 } } };
+  q = run3(q, 60);
+  if (!q.players.a.dead || q.players.a.hp !== 0 || q.players.a.mana !== 10) throw new Error('죽어 있는 동안 회복했습니다');
+  // 미니언·포탑은 회복하지 않는다
+  const t = q.turrets['turret-blue'];
+  const mm = { ...createMinion({ id: 'm', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(1000), target: null, laneEnd: null, hp: 100 };
+  let w = { ...q, minions: { m: mm }, turrets: { ...q.turrets, 'turret-blue': { ...t, hp: 1000 } } };
+  w = run3(w, 60);
+  if (w.minions.m.hp !== 100 || w.turrets['turret-blue'].hp !== 1000) throw new Error('미니언·포탑이 회복했습니다');
+  // 개발자 입력으로 회복량을 바꿀 수 있다
+  let d = createGameState();
+  d = addPlayer(d, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+  d = step(d, [{ playerId: 'a', type: 'debug', action: 'setStat', stat: 'hpRegen', value: 50 }]);
+  if (d.players.a.hpRegen !== 50) throw new Error('개발자 입력으로 회복량이 바뀌지 않았습니다');
+  console.log(`✓ 자연 회복 (5초당 체력 ${champ.hpRegen}·마나 ${champ.manaRegen} → 10초에 +${champ.hpRegen * 2}/+${champ.manaRegen * 2}, 최대치까지만, 죽어 있으면 없음, 미니언·포탑 없음, 개발자 입력)`);
+} catch (e) {
+  fail(`자연 회복: ${e.message}`);
 }
 
 if (failed) {

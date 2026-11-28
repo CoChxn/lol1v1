@@ -141,6 +141,9 @@ const SCHEMA = {
     },
   },
   skills: { type: 'skills', optional: true },
+  // 자연 회복 (5초당)
+  hpRegen: { type: 'number', min: 0 },
+  manaRegen: { type: 'number', min: 0 },
   // 패시브 (docs/CHAMPION_STATS.md)
   passive: {
     type: 'object',

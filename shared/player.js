@@ -38,6 +38,8 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     magicResist: champ.magicResist ?? 0, // 마법 저항력
     critChance: champ.critChance, // 기본 치명타 확률 (0~1)
     critDamage: champ.critDamage, // 치명타 피해 배율
+    hpRegen: champ.hpRegen ?? 0, // 체력 자연 회복 (5초당, regen.js)
+    manaRegen: champ.manaRegen ?? 0, // 마나 자연 회복 (5초당)
     // 이동 목표 지점. null이면 정지.
     target: null,
     // 평타 상태

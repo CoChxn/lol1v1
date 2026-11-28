@@ -10,6 +10,7 @@ import { tickSummonerCooldowns } from './summoners.js';
 import { updateAttack, updateAttackMove, updateProjectile, computeAttackSpeed } from './attack.js';
 import { tickPassiveGold, rewardMinionKill, rewardTurretKill } from './economy.js';
 import { updateDeaths, tickRespawn } from './death.js';
+import { tickRegen } from './regen.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits } from './minions.js';
 
@@ -89,6 +90,7 @@ export function update(state, inputs, dt) {
     tickPassive(players[id], dt);
     if (players[id].revealed > 0) players[id].revealed = Math.max(0, players[id].revealed - dt);
     tickPassiveGold(players[id], time + dt, dt);
+    tickRegen(players[id], dt); // 체력·마나 자연 회복 (regen.js)
     tickRespawn(players[id], state.map, dt, ctx.events); // 죽어 있으면 부활 대기 (death.js)
   }
   for (const id in turrets) tickTurret(turrets[id], time + dt, dt);
