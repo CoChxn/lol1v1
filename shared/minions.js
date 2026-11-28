@@ -57,10 +57,10 @@ export const MINIONS = {
     gameplayRadius: 39, // 판정 반경
     selectionRadius: 39, // 클릭 선택 반경
     pathingRadius: 27.87185, // 이동 충돌 반경
-    gold: { base: 20, perUpgrade: 0 },
+    gold: { base: 20, perUpgrade: 0 }, // 골드·경험치는 아직 지급하지 않음 (M4)
     xp: 62,
     minionBonusDamage: 0.02, // 미니언끼리 추가 피해 (대상 현재 체력 비율)
-    turretDamage: 0.45, // 포탑에게 받는 피해 (최대 체력 비율) — M3
+    turretDamage: 0.45, // 포탑에게 받는 피해 (최대 체력 비율)
   },
   caster: {
     name: '원거리 미니언',
