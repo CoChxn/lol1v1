@@ -1,5 +1,7 @@
 // 클라이언트 진입점: 렌더링, 입력 수집, 서버 통신을 담당한다.
-import { io } from 'socket.io-client';
+// 시작 화면에서 모드를 고른다:
+// - 연습 모드: 혼자 허수아비와 (게임 로직을 브라우저에서 실행, 개발자 모드 사용 가능)
+// - 온라인 대전: 서버 대기열 → 매치룸 배정 (4-1). 서버에서 게임을 돌리는 것은 4-2
 import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData } from '@lol1v1/shared';
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
@@ -10,19 +12,15 @@ import { createTimeControl } from './dev/timeControl.js';
 import { createSettings } from './ui/settings.js';
 import { createSettingsPanel } from './ui/settingsPanel.js';
 import { createCameraControl } from './ui/cameraControl.js';
+import { createLobbyUI } from './ui/lobby.js';
+import { createConnection } from './net/connection.js';
 
-// --- 서버 연결 ---
-const socket = io();
+// --- 화면 모드 ---
+// 'menu': 시작 화면 / 'practice': 연습 모드 (게임 진행) / 'online': 온라인 매칭 (대기·방)
+let mode = 'menu';
+const isPractice = () => mode === 'practice';
 
-socket.on('connect', () => {
-  console.log('Connected to server', socket.id);
-});
-
-socket.on('disconnect', (reason) => {
-  console.log('Disconnected from server:', reason);
-});
-
-// --- 게임 상태 (Phase 2: 로직을 브라우저에서 직접 실행) ---
+// --- 게임 상태 (연습 모드: 로직을 브라우저에서 직접 실행) ---
 const MY_ID = 'local'; // Phase 4에서 서버가 준 ID로 바뀐다
 
 // 처음 상태 (개발자 모드 "전체 초기화"도 이 함수를 쓴다. Phase 4에서는 서버가 만든다)
@@ -43,10 +41,12 @@ let pendingInputs = [];
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const devMode = createDevMode();
-const timeControl = createTimeControl(devMode.isEnabled);
+// 개발자 모드는 연습 모드에서만 동작한다
+const devActive = () => isPractice() && devMode.isEnabled();
+const timeControl = createTimeControl(devActive);
 const settings = createSettings();
 createSettingsPanel(settings);
-const cameraControl = createCameraControl({ camera: renderer.camera, canvas, settings, isDevMode: devMode.isEnabled });
+const cameraControl = createCameraControl({ camera: renderer.camera, canvas, settings, isDevMode: devActive });
 
 // 스킬 키의 실제 입력 방식: 설정값. 단, 지정할 대상이 없는 스킬(자동·자기·근접 조준)은 항상 빠른 시전
 const ALWAYS_QUICK_TARGETING = ['auto', 'self', 'proximity'];
@@ -94,7 +94,7 @@ const inputControl = setupInput(canvas, {
   screenToWorld: (sx, sy) => renderer.camera.screenToWorld(sx, sy),
   pickEnemy,
   getDummyArmor: () => state.players.dummy?.armor,
-  isDevMode: devMode.isEnabled,
+  isDevMode: devActive,
   getCastMode,
   // 쿨타임이 선입력 허용 시간(queueTime)보다 많이 남았으면 범위 표시를 띄우지 않는다
   canAim(skill) {
@@ -118,6 +118,11 @@ startLoop({
   isPaused: timeControl.isPaused,
   takeStepRequest: timeControl.takeStepRequest,
   step(dt) {
+    // 연습 모드가 아니면 게임을 진행하지 않는다 (시작 화면·온라인 매칭 중)
+    if (!isPractice()) {
+      pendingInputs = [];
+      return;
+    }
     prevState = state;
     state = update(state, pendingInputs, dt);
     pendingInputs = [];
@@ -152,14 +157,65 @@ startLoop({
     }
   },
   render(alpha) {
-    statPanel.update(devMode.isEnabled());
-    renderer.render(prevState, state, alpha, MY_ID, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devMode.isEnabled(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl });
+    statPanel.update(devActive());
+    renderer.render(prevState, state, alpha, MY_ID, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl });
+  },
+});
+
+// --- 시작 화면과 온라인 매칭 (4-1) ---
+const lobbyUI = createLobbyUI({
+  onPractice() {
+    resetGame();
+    mode = 'practice';
+    lobbyUI.hide();
+  },
+  onMenu() {
+    mode = 'menu';
+    lobbyUI.showMenu();
+  },
+  onOnline() {
+    if (!connection.isConnected()) return;
+    mode = 'online';
+    connection.joinQueue();
+    lobbyUI.showWaiting();
+  },
+  onCancelQueue() {
+    connection.leaveQueue();
+    mode = 'menu';
+    lobbyUI.showMenu();
+  },
+  onLeaveRoom() {
+    connection.leaveRoom();
+    mode = 'menu';
+    lobbyUI.showMenu();
+  },
+});
+
+const connection = createConnection({
+  onWelcome: (me) => lobbyUI.setMe(me),
+  onMatchFound(data) {
+    if (mode !== 'online') return;
+    lobbyUI.showRoom(data);
+  },
+  onOpponentLeft() {
+    if (mode !== 'online') return;
+    mode = 'menu';
+    lobbyUI.showMenu();
+    lobbyUI.toast('상대가 나갔습니다');
+  },
+  onDisconnect() {
+    lobbyUI.setMe(null);
+    if (mode === 'online') {
+      mode = 'menu';
+      lobbyUI.showMenu();
+      lobbyUI.toast('서버 연결이 끊겼습니다');
+    }
   },
 });
 
 // 개발용: 브라우저 콘솔에서 상태 확인 (window.__game.state)
 if (import.meta.env.DEV) {
-  window.__game = { get state() { return state; } };
+  window.__game = { get state() { return state; }, get mode() { return mode; } };
   window.__cam = renderer.camera;
   window.__aim = () => inputControl.getAim()?.skill ?? null;
 }
