@@ -122,6 +122,59 @@ try {
   fail(`방 게임: ${err.message}`);
 }
 
+// 전투 동기화 (4-4): 입력만으로 서버 판정대로 전투가 진행된다
+try {
+  const players = [{ id: 'p1', name: 'Player 1', team: 'blue' }, { id: 'p2', name: 'Player 2', team: 'red' }];
+  const game = createRoomGame({ roomId: 'room3', players });
+  // 두 챔피언을 라인 가운데 근처에 붙여 둔다 (검사 준비: 서버 상태를 직접 옮김)
+  const st = game.state();
+  const mid = { x: st.map.width / 2, y: st.map.height / 2 };
+  const dir = { x: st.map.lane.dirX, y: st.map.lane.dirY };
+  st.players.p1 = { ...st.players.p1, x: mid.x - dir.x * 250, y: mid.y - dir.y * 250 };
+  st.players.p2 = { ...st.players.p2, x: mid.x + dir.x * 250, y: mid.y + dir.y * 250 };
+  const events = [];
+  const run = (n) => {
+    for (let i = 0; i < n; i++) {
+      game.step();
+      events.push(...game.state().events.map((e) => ({ ...e, tick: game.state().tick })));
+    }
+  };
+  // p1의 Q가 p2에 맞는다
+  const hp0 = game.state().players.p2.hp;
+  game.submit('p1', { type: 'cast', skill: 'Q', x: game.state().players.p2.x, y: game.state().players.p2.y });
+  run(30);
+  const qHit = events.find((e) => e.type === 'damage' && e.sourceId === 'p1' && e.targetId === 'p2' && e.skill === 'Q');
+  if (!qHit || !(game.state().players.p2.hp < hp0)) throw new Error('p1의 Q가 p2에 맞지 않았습니다');
+  // p1 평타로 처치 → 사망·처치 보상
+  const gold0 = game.state().players.p1.gold;
+  game.state().players.p2 = { ...game.state().players.p2, hp: 30 };
+  game.submit('p1', { type: 'attack', targetId: 'p2' });
+  run(60);
+  const kill = events.find((e) => e.type === 'championKill' && e.victimId === 'p2');
+  if (!kill || kill.killerId !== 'p1' || !game.state().players.p2.dead) throw new Error('평타 처치가 서버에서 처리되지 않았습니다');
+  if (!(game.state().players.p1.gold - gold0 >= 300)) throw new Error('처치 골드가 들어오지 않았습니다');
+  // 죽은 p2의 입력은 무시된다
+  const deadPos = { x: game.state().players.p2.x, y: game.state().players.p2.y };
+  game.submit('p2', { type: 'move', x: deadPos.x + 300, y: deadPos.y });
+  game.submit('p2', { type: 'summoner', slot: 'F', x: deadPos.x + 300, y: deadPos.y });
+  run(10);
+  if (game.state().players.p2.x !== deadPos.x || game.state().players.p2.y !== deadPos.y) throw new Error('죽은 플레이어의 입력이 처리되었습니다');
+  // 부활: 빨강 시작 지점
+  run(30 * 8);
+  const p2 = game.state().players.p2;
+  if (p2.dead || Math.hypot(p2.x - st.map.spawns.red.x, p2.y - st.map.spawns.red.y) > 1 || !events.some((e) => e.type === 'respawn' && e.targetId === 'p2')) throw new Error('p2가 빨강 시작 지점에서 부활하지 않았습니다');
+  // 포탑: p1이 빨강 포탑 사거리 안에 들어가면 맞는다
+  const t = game.state().turrets['turret-red'];
+  game.state().players.p1 = { ...game.state().players.p1, x: t.x - dir.x * 500, y: t.y - dir.y * 500, target: null, attackTargetId: null };
+  run(30 * 2);
+  if (!events.some((e) => e.type === 'damage' && e.sourceId === 'turret-red' && e.targetId === 'p1')) throw new Error('포탑이 사거리 안의 p1을 공격하지 않았습니다');
+  // 전송 상태에 이벤트가 그대로 실린다 (두 플레이어가 같은 걸 받는다)
+  if (JSON.stringify(game.snapshot().events) !== JSON.stringify(game.state().events)) throw new Error('전송 상태의 이벤트가 서버 이벤트와 다릅니다');
+  console.log('✓ 전투 동기화 (서버 판정: Q 적중, 평타 처치·보상, 죽은 플레이어 입력 무시, 시작 지점 부활, 포탑 공격, 이벤트 그대로 전송)');
+} catch (err) {
+  fail(`전투 동기화: ${err.message}`);
+}
+
 if (failed) {
   console.log('\n서버 검사 실패');
   process.exit(1);

@@ -46,6 +46,7 @@ export function createRenderer(canvas) {
    * @param {string} myId  내 플레이어 ID (카메라가 따라감)
    * @param {object} [ui]  화면 상태 { attackMoveMode, devMode, time: { paused, scale }, aim: { skill, x, y }, cameraControl, net }
  *   net: 온라인 보간 정보 (개발자 모드 표시용)
+ *   hud: 스킬바에 쓸 내 챔피언 (온라인: 가장 최근에 받은 상태. 없으면 그리는 상태의 나)
    */
   function render(prevState, state, alpha, myId, ui = {}) {
     frames++;
@@ -100,7 +101,9 @@ export function createRenderer(canvas) {
 
     // 화면 고정 UI
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (me) drawSkillBar(ctx, canvas.width, canvas.height, me);
+    // 스킬바·골드·레벨: 온라인이면 가장 최근에 받은 내 상태(ui.hud) — 쿨타임·마나가 보간 지연 없이 보인다
+    const hudMe = ui.hud ?? me;
+    if (hudMe) drawSkillBar(ctx, canvas.width, canvas.height, hudMe);
     banner.draw(ctx, canvas.width);
     if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
     if (ui.devMode) {

@@ -34,6 +34,9 @@ let serverAllowsDebug = false; // 개발용 서버면 온라인에서도 개발�
 const netBuffer = createSnapshotBuffer();
 const nowSec = () => performance.now() / 1000;
 let lastDrawAlpha = 1; // 개발 확인용 (window.__game)
+let latestState = null; // 온라인: 가장 최근에 받은 상태 (내 HUD·스킬 조준 가능 여부에 쓴다)
+/** 내 HUD용 상태: 온라인이면 가장 최근 상태, 연습이면 지금 상태 */
+const hudState = () => (isOnlineGame() && latestState) || state;
 
 // 처음 상태 (개발자 모드 "전체 초기화"도 이 함수를 쓴다. Phase 4에서는 서버가 만든다)
 function createInitialState() {
@@ -120,7 +123,7 @@ const inputControl = setupInput(canvas, {
   getCastMode,
   // 쿨타임이 선입력 허용 시간(queueTime)보다 많이 남았으면 범위 표시를 띄우지 않는다
   canAim(skill) {
-    const me = state.players[myId];
+    const me = hudState().players[myId];
     const st = me?.skills[skill];
     const data = me && getSkillData(me, skill);
     if (!st || !data) return false;
@@ -161,18 +164,20 @@ startLoop({
         prevState = s.prev;
         state = s.curr;
         drawAlpha = s.alpha;
+        latestState = s.latest;
         handleEvents(s.events);
       }
       net = netBuffer.stats(nowSec());
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net });
+    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null });
   },
 });
 
 /** 이벤트 → 화면 효과 (연습·온라인 공통) */
 function handleEvents(events) {
+  if (devLog) for (const ev of events) if (devLog.events.length < 5000) devLog.events.push(ev);
   const unit = (id) => state.players[id] ?? state.turrets?.[id] ?? state.minions?.[id] ?? prevState.minions?.[id];
   const isChampion = (id) => !!state.players[id];
   for (const ev of events) {
@@ -198,6 +203,8 @@ function handleEvents(events) {
       const mine = t && t.team === state.players[myId]?.team;
       renderer.banner.show(`${t?.team === 'blue' ? '파랑' : '빨강'} 포탑 파괴!`, mine ? '#ff8080' : '#9fd0ff');
     }
+    // 내가 부활하면 카메라를 내 캐릭터로 (자유 카메라 모드여도)
+    if (ev.type === 'respawn' && ev.targetId === myId) cameraControl.snapToPlayer();
     if (ev.type === 'flash') renderer.flashEffects.add(ev);
     renderer.combatLog.add(ev, state);
   }
@@ -250,6 +257,7 @@ const connection = createConnection({
     prevState = state;
     netBuffer.reset();
     netBuffer.push(state, nowSec());
+    latestState = state;
     pendingInputs = [];
     mode = 'onlineGame';
     cameraControl.snapToPlayer(); // 자유 모드여도 내 진영(빨강이면 빨강 시작 지점)에서 시작
@@ -259,6 +267,7 @@ const connection = createConnection({
   onState(snap) {
     if (!isOnlineGame()) return;
     netBuffer.push(hydrateSnapshot(snap, onlineMap), nowSec()); // 그리는 건 render에서 (보간)
+    if (devLog) devLog.hpByTick[snap.tick] = Object.fromEntries(Object.entries(snap.players).map(([id, p]) => [id, p.hp]));
   },
   onOpponentLeft() {
     if (mode !== 'online' && !isOnlineGame()) return;
@@ -276,9 +285,12 @@ const connection = createConnection({
   },
 });
 
+// 개발용 기록 (자동 확인용): 화면에 띄운 이벤트, 받은 상태의 틱별 체력
+const devLog = import.meta.env.DEV ? { events: [], hpByTick: {} } : null;
+
 // 개발용: 브라우저 콘솔에서 상태 확인 (window.__game.state)
 if (import.meta.env.DEV) {
-  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; } };
+  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, log: devLog };
   window.__cam = renderer.camera;
   window.__aim = () => inputControl.getAim()?.skill ?? null;
 }
