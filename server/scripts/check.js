@@ -1,6 +1,7 @@
 // 서버 검사: 로비(대기열·매치룸) 로직을 소켓 없이 확인한다. (루트 `npm run check`에서 함께 실행)
 import { createLobby } from '../src/lobby.js';
 import { createRoomGame, sanitizeInput } from '../src/game.js';
+import { createLagLine } from '../src/lag.js';
 
 let failed = false;
 const fail = (m) => {
@@ -173,6 +174,30 @@ try {
   console.log('✓ 전투 동기화 (서버 판정: Q 적중, 평타 처치·보상, 죽은 플레이어 입력 무시, 시작 지점 부활, 포탑 공격, 이벤트 그대로 전송)');
 } catch (err) {
   fail(`전투 동기화: ${err.message}`);
+}
+
+// 인위적 지연 (4-5): 정한 만큼 늦게, 흔들려도 순서는 그대로
+try {
+  const lag = createLagLine();
+  // 지연 없음: 바로 실행
+  let ran = false;
+  lag.inbound(() => (ran = true));
+  if (!ran) throw new Error('지연이 0인데 바로 실행되지 않았습니다');
+  lag.set({ ms: 80, jitter: 40 });
+  if (lag.get().ms !== 80 || lag.get().jitter !== 40) throw new Error('지연 설정이 반영되지 않았습니다');
+  const start = Date.now();
+  const order = [];
+  const times = [];
+  for (let i = 0; i < 20; i++) lag.outbound(() => { order.push(i); times.push(Date.now() - start); });
+  await new Promise((r) => setTimeout(r, 250));
+  if (order.length !== 20 || order.some((v, i) => v !== i)) throw new Error(`순서가 바뀌었습니다: ${order.join(',')}`);
+  if (Math.min(...times) < 80 / 2 - 40 / 2 - 2) throw new Error(`너무 일찍 보냈습니다 (${Math.min(...times)}ms)`);
+  if (Math.max(...times) > 80 / 2 + 40 / 2 + 60) throw new Error(`너무 늦게 보냈습니다 (${Math.max(...times)}ms)`);
+  lag.set({ ms: -5, jitter: 99999 });
+  if (lag.get().ms !== 0 || lag.get().jitter !== 500) throw new Error('지연 값 범위 제한이 다릅니다');
+  console.log(`✓ 인위적 지연 (지연 0이면 즉시, 왕복 80ms ±20ms → 한쪽 ${Math.min(...times)}~${Math.max(...times)}ms, 순서 유지, 값 범위 제한)`);
+} catch (err) {
+  fail(`인위적 지연: ${err.message}`);
 }
 
 if (failed) {

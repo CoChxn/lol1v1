@@ -46,6 +46,7 @@ export function createRenderer(canvas) {
    * @param {string} myId  내 플레이어 ID (카메라가 따라감)
    * @param {object} [ui]  화면 상태 { attackMoveMode, devMode, time: { paused, scale }, aim: { skill, x, y }, cameraControl, net }
  *   net: 온라인 보간 정보 (개발자 모드 표시용)
+ *   ping: 온라인 핑(ms, 아직 없으면 null). undefined면 표시하지 않음 (연습 모드)
  *   hud: 스킬바에 쓸 내 챔피언 (온라인: 가장 최근에 받은 상태. 없으면 그리는 상태의 나)
    */
   function render(prevState, state, alpha, myId, ui = {}) {
@@ -113,6 +114,8 @@ export function createRenderer(canvas) {
       if (ui.time) drawTimeBanner(ctx, canvas.width, state, ui.time);
     }
     drawModeBadge(ctx, canvas.width, ui.devMode);
+    // 개발자 모드면 오른쪽 스탯 패널(폭 270)에 가리지 않게 그 왼쪽에
+    if (ui.ping !== undefined) drawPing(ctx, ui.devMode ? canvas.width - 285 : canvas.width, ui.ping);
   }
 
   return { render, camera, clickMarker, damageNumbers, combatLog, flashEffects, banner };
@@ -130,6 +133,22 @@ function drawRespawnCountdown(ctx, width, height, me) {
   ctx.font = 'bold 56px sans-serif';
   ctx.fillStyle = '#fff';
   ctx.fillText(String(Math.ceil(me.respawnTimer)), width / 2, height / 2 + 10);
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
+}
+
+/** 온라인: 핑(ms) 표시 (right 기준 오른쪽 위, 모드 표시 아래). 80 미만 초록, 150 미만 노랑, 그 이상 빨강 */
+function drawPing(ctx, width, ping) {
+  const text = ping === null ? '핑 …' : `핑 ${ping}ms`;
+  const color = ping === null ? '#aaa' : ping < 80 ? '#6fdc6f' : ping < 150 ? '#ffd84a' : '#ff6b6b';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 16;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fillRect(width - 10 - w, 42, w, 22);
+  ctx.fillStyle = color;
+  ctx.fillText(text, width - 18, 53);
   ctx.textAlign = 'start';
   ctx.textBaseline = 'alphabetic';
 }

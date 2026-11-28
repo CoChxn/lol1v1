@@ -113,7 +113,20 @@ function opponentId() {
   return null;
 }
 
-const statPanel = createStatPanel({ getState: () => state, getMyId: () => myId, getOpponentId: opponentId, onInput: sendInput, timeControl, onReset: resetGame });
+const statPanel = createStatPanel({
+  getState: () => state,
+  getMyId: () => myId,
+  getOpponentId: opponentId,
+  onInput: sendInput,
+  timeControl,
+  onReset: resetGame,
+  // [개발용] 온라인 게임 중 내 연결에 인위적 지연 (개발용 서버에서만)
+  lagControl: {
+    available: () => isOnlineGame() && serverAllowsDebug,
+    get: () => connection.lag(),
+    set: (ms, jitter) => connection.setLag(ms, jitter),
+  },
+});
 
 const inputControl = setupInput(canvas, {
   screenToWorld: (sx, sy) => renderer.camera.screenToWorld(sx, sy),
@@ -171,7 +184,7 @@ startLoop({
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null });
+    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined });
   },
 });
 
@@ -290,7 +303,7 @@ const devLog = import.meta.env.DEV ? { events: [], hpByTick: {} } : null;
 
 // 개발용: 브라우저 콘솔에서 상태 확인 (window.__game.state)
 if (import.meta.env.DEV) {
-  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, log: devLog };
+  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get myId() { return myId; }, log: devLog };
   window.__cam = renderer.camera;
   window.__aim = () => inputControl.getAim()?.skill ?? null;
 }

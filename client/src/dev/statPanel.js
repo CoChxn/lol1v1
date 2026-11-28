@@ -54,12 +54,13 @@ const CSS = `
  * @param {() => object} opts.getState
  * @param {() => string} opts.getMyId  내 플레이어 ID (연습: local, 온라인: 서버가 준 ID)
  * @param {() => string|null} opts.getOpponentId  상대 ID (연습: 허수아비)
+ * @param {{ available, get, set }} [opts.lagControl]  [온라인] 내 연결의 인위적 지연
  * @param {(input: object) => void} opts.onInput
  * @param {object} opts.timeControl  시간 조절 (timeControl.js)
  * @param {() => void} opts.onReset  전체 초기화
  * @returns {{ update: (devMode: boolean) => void }}
  */
-export function createStatPanel({ getState, getMyId, getOpponentId, onInput, timeControl, onReset }) {
+export function createStatPanel({ getState, getMyId, getOpponentId, onInput, timeControl, onReset, lagControl }) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -275,6 +276,34 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     spawnToggle.classList.toggle('on', on);
   }
 
+  // 네트워크 지연 (온라인 게임 + 개발용 서버에서만 보임): 내 연결의 왕복 지연과 흔들림
+  const lagTitle = document.createElement('h3');
+  lagTitle.textContent = '네트워크 지연 (내 연결, 왕복)';
+  const lagGrid = document.createElement('div');
+  lagGrid.className = 'grid speeds';
+  const LAG_STEPS = [0, 50, 100, 150];
+  const lagButtons = LAG_STEPS.map((ms) => {
+    const b = document.createElement('button');
+    b.textContent = `${ms}ms`;
+    b.onclick = () => lagControl?.set(ms, lagControl.get().jitter);
+    lagGrid.appendChild(b);
+    return [ms, b];
+  });
+  const jitterBtn = document.createElement('button');
+  jitterBtn.onclick = () => lagControl?.set(lagControl.get().ms, lagControl.get().jitter ? 0 : 40);
+  lagGrid.appendChild(jitterBtn);
+  const lagBox = document.createElement('div');
+  lagBox.append(lagTitle, lagGrid);
+  function refreshLag() {
+    const show = !!lagControl?.available();
+    lagBox.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const { ms, jitter } = lagControl.get();
+    for (const [m, b] of lagButtons) b.classList.toggle('on', m === ms);
+    jitterBtn.textContent = `흔들림 ±20 ${jitter ? '켜짐' : '꺼짐'}`;
+    jitterBtn.classList.toggle('on', !!jitter);
+  }
+
   const resetBtn = document.createElement('button');
   resetBtn.textContent = '전체 초기화 (위치·체력·효과)';
   resetBtn.style.width = '100%';
@@ -298,7 +327,7 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     for (const [m, b] of dummyButtons) b.classList.toggle('on', m === mode);
   }
 
-  root.append(timeTitle, timeRow, speedRow, tabs, statsTitle, statsBox, effectTitle, grid, skillTitle, skillBox, flagTitle, flagGrid, dummyTitle, dummyRow, minionTitle, minionGrid, resetBtn, hint);
+  root.append(timeTitle, timeRow, speedRow, tabs, statsTitle, statsBox, effectTitle, grid, skillTitle, skillBox, flagTitle, flagGrid, dummyTitle, dummyRow, minionTitle, minionGrid, lagBox, resetBtn, hint);
   refreshTabs();
 
   // 입력 중이 아닌 칸은 현재 값으로 계속 갱신
@@ -323,6 +352,7 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
       refreshCheats();
       refreshSkills();
       refreshMinions();
+      refreshLag();
       const now = performance.now();
       if (now - lastRefresh > 100) {
         refreshValues();

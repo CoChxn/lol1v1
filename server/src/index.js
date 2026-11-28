@@ -2,13 +2,15 @@
 // - 4-1: 접속한 플레이어에게 ID를 주고, 대기열에서 2명씩 매치룸에 배정한다 (lobby.js)
 // - 4-2: 방이 만들어지면 그 방의 게임을 30Hz로 돌리고(game.js), 매 틱 상태를 두 플레이어에게 보낸다.
 //   클라이언트는 입력만 보낸다 (socket 'input').
-// 개발용 서버(`--dev`, npm run dev)에서만 개발자 입력(F2 패널)을 받는다.
+// - 4-5: netPing → netPong (핑 표시). 개발용 서버에서는 플레이어별 인위적 지연(setLag)을 걸 수 있다 (lag.js)
+// 개발용 서버(`--dev`, npm run dev)에서만 개발자 입력(F2 패널)과 인위적 지연을 받는다.
 import { createServer } from 'node:http';
 import express from 'express';
 import { Server } from 'socket.io';
 import { TICK_RATE, TICK_DT } from '@lol1v1/shared';
 import { createLobby } from './lobby.js';
 import { createRoomGame } from './game.js';
+import { createLagLine } from './lag.js';
 
 const PORT = process.env.PORT || 3000;
 const DEV = process.argv.includes('--dev');
@@ -19,9 +21,17 @@ const io = new Server(httpServer);
 const lobby = createLobby();
 
 const socketsByPlayer = new Map(); // 플레이어 ID → 소켓
+const lagByPlayer = new Map(); // 플레이어 ID → 인위적 지연 (개발용)
 const games = new Map(); // roomId → 방 게임
 
-const emitTo = (playerId, type, data) => socketsByPlayer.get(playerId)?.emit(type, data);
+/** 플레이어에게 보내기 (인위적 지연이 있으면 늦춰서) */
+function emitTo(playerId, type, data) {
+  const socket = socketsByPlayer.get(playerId);
+  if (!socket) return;
+  const lag = lagByPlayer.get(playerId);
+  if (lag) lag.outbound(() => socket.emit(type, data));
+  else socket.emit(type, data);
+}
 
 /** lobby가 돌려준 메시지를 보내고, 방 목록에 맞춰 게임을 만들거나 정리한다 */
 function send(messages) {
@@ -57,6 +67,8 @@ function syncGames() {
 io.on('connection', (socket) => {
   const { id, messages } = lobby.connect();
   socketsByPlayer.set(id, socket);
+  const lag = createLagLine();
+  lagByPlayer.set(id, lag);
   console.log(`Connected: ${socket.id} → ${id}`);
   send(messages);
 
@@ -65,14 +77,23 @@ io.on('connection', (socket) => {
   socket.on('leaveRoom', () => send(lobby.leaveRoom(id)));
   // 게임 입력: 내가 있는 방의 게임에만 (보낸 사람은 서버가 정한다)
   socket.on('input', (raw) => {
-    const roomId = lobby.roomOf(id);
-    games.get(roomId)?.submit(id, raw);
+    lag.inbound(() => games.get(lobby.roomOf(id))?.submit(id, raw));
+  });
+  // 핑: 받은 값을 그대로 돌려준다 (인위적 지연도 똑같이 거친다)
+  socket.on('netPing', (data) => lag.inbound(() => emitTo(id, 'netPong', data)));
+  // [개발용] 내 연결에 인위적 지연 걸기 { ms, jitter }
+  socket.on('setLag', (data) => {
+    if (!DEV || !data) return;
+    lag.set(data);
+    console.log(`[lag] ${id}: 왕복 ${lag.get().ms}ms, 흔들림 ±${lag.get().jitter / 2}ms`);
+    socket.emit('lag', lag.get());
   });
 
   socket.on('disconnect', (reason) => {
     console.log(`Disconnected: ${socket.id} → ${id} (${reason})`);
     send(lobby.disconnect(id));
     socketsByPlayer.delete(id);
+    lagByPlayer.delete(id);
   });
 });
 
