@@ -144,6 +144,21 @@ const SCHEMA = {
   // 자연 회복 (5초당)
   hpRegen: { type: 'number', min: 0 },
   manaRegen: { type: 'number', min: 0 },
+  // 레벨업 성장 (레벨당, leveling.js)
+  growth: {
+    type: 'object',
+    optional: true,
+    fields: {
+      maxHp: { type: 'number', min: 0, optional: true },
+      maxMana: { type: 'number', min: 0, optional: true },
+      attackDamage: { type: 'number', min: 0, optional: true },
+      attackSpeed: { type: 'number', min: 0, optional: true }, // 추가 공격속도 비율 (0.025 = 2.5%)
+      armor: { type: 'number', min: 0, optional: true },
+      magicResist: { type: 'number', min: 0, optional: true },
+      hpRegen: { type: 'number', min: 0, optional: true },
+      manaRegen: { type: 'number', min: 0, optional: true },
+    },
+  },
   // 패시브 (docs/CHAMPION_STATS.md)
   passive: {
     type: 'object',

@@ -7,6 +7,7 @@ import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
+import { pickLevelButton } from './render/skillBar.js';
 import { createDevMode } from './dev/devMode.js';
 import { createStatPanel } from './dev/statPanel.js';
 import { createTimeControl } from './dev/timeControl.js';
@@ -137,6 +138,7 @@ const inputControl = setupInput(canvas, {
   getDummyArmor: () => state.players.dummy?.armor,
   isDevMode: devActive,
   getCastMode,
+  pickLevelButton,
   // 쿨타임이 선입력 허용 시간(queueTime)보다 많이 남았으면 범위 표시를 띄우지 않는다
   canAim(skill) {
     const me = hudState().players[myId];

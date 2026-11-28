@@ -10,6 +10,7 @@
 //     quickIndicator 누르는 동안 범위 표시 → 키를 떼면(또는 좌클릭하면) 시전
 //   조준 취소: 우클릭, Esc, A, S
 // - F: 점멸 (소환사 주문). 누르는 순간 커서 위치로 (입력 방식 설정과 상관없이)
+// - Alt+Q/W/E/R 또는 스킬 칸 위 "+" 좌클릭: 스킬 포인트로 스킬 올리기(levelSkill). 조준하지 않는다
 
 /**
  * @param {HTMLCanvasElement} canvas
@@ -21,6 +22,7 @@
  * @param {() => boolean} [opts.isDevMode]  개발자 모드 여부 (테스트 키는 개발자 모드에서만 동작)
  * @param {(skill: string) => string} [opts.getCastMode]  스킬 키의 입력 방식 ('normal' | 'quick' | 'quickIndicator')
  * @param {(skill: string) => boolean} [opts.canAim]  지금 그 스킬의 범위 표시를 띄울 수 있는지 (쿨타임 중이면 false)
+ * @param {(sx: number, sy: number) => string|null} [opts.pickLevelButton]  그 화면 위치의 스킬 올리기 버튼 (스킬 키)
  * @returns {{ isAttackMoveMode: () => boolean, getAim: () => ({ skill: string, x: number, y: number } | null) }}
  */
 export function setupInput(
@@ -33,6 +35,7 @@ export function setupInput(
     isDevMode = () => false,
     getCastMode = () => 'quickIndicator',
     canAim = () => true,
+    pickLevelButton = () => null,
   },
 ) {
   let rightHeld = false;
@@ -110,6 +113,9 @@ export function setupInput(
       cancelAim(); // 우클릭(이동·공격 명령): 스킬 조준 취소
       rightHeld = true;
       sendRightClick(e);
+    } else if (e.button === 0 && pickLevelButton(e.clientX, e.clientY)) {
+      // 스킬 올리기 "+" 버튼 (조준 중이어도 시전하지 않는다)
+      onInput({ type: 'levelSkill', skill: pickLevelButton(e.clientX, e.clientY) });
     } else if (e.button === 0 && isDevMode() && (e.ctrlKey || e.shiftKey)) {
       // [개발자 모드] Ctrl+좌클릭: 허수아비 순간이동 / Shift+좌클릭: 내 캐릭터 순간이동
       const { x, y } = screenToWorld(e.clientX, e.clientY);
@@ -148,6 +154,14 @@ export function setupInput(
     // 개발자 패널 입력칸에 글자를 치는 중에는 게임 키를 무시한다
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // Alt+Q/W/E/R: 스킬 올리기. 키 이름 대신 e.code로 본다 (맥에서 Alt+Q는 다른 글자가 된다)
+    const codeKey = /^Key([QWER])$/.exec(e.code ?? '')?.[1];
+    if (e.altKey && codeKey) {
+      e.preventDefault();
+      onInput({ type: 'levelSkill', skill: codeKey });
+      return;
+    }
+    if (e.key === 'Alt') e.preventDefault(); // 브라우저 메뉴 막대로 포커스가 가지 않게
     const key = e.key.toLowerCase();
     if (key === 'f') {
       // 점멸: 즉시 커서 위치로. 스킬 조준 중이어도 조준은 그대로 둔다

@@ -29,6 +29,10 @@ export function sanitizeInput(playerId, raw, { allowDebug = false } = {}) {
     return { playerId, type: t, targetId: raw.targetId };
   }
   if (t === 'stop') return { playerId, type: t };
+  if (t === 'levelSkill') {
+    if (!SKILL_KEYS.includes(raw.skill)) return null;
+    return { playerId, type: t, skill: raw.skill };
+  }
   if (t === 'cast') {
     if (!SKILL_KEYS.includes(raw.skill) || !isNum(raw.x) || !isNum(raw.y)) return null;
     return { playerId, type: t, skill: raw.skill, x: raw.x, y: raw.y };

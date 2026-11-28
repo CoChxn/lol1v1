@@ -13,8 +13,9 @@ import { ECONOMY } from './economy.js';
  * @param {number} opts.y
  * @param {string} [opts.championId]
  * @param {boolean} [opts.isDummy]  연습용 허수아비 여부
+ * @param {number} [opts.skillLevel]  시작 스킬 레벨 (기본 0: 스킬 포인트로 찍는다. 검사에서는 1로 시작하기도 한다)
  */
-export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPION, isDummy = false }) {
+export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPION, isDummy = false, skillLevel = 0 }) {
   const champ = getChampion(championId);
   return {
     id,
@@ -65,7 +66,9 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     targetable: true, // false면 평타·스킬의 대상이 될 수 없다
     invulnerable: false, // true면 피해를 받지 않는다 (무적)
     noCooldown: false, // [개발자 모드] true면 스킬 쿨타임이 돌지 않는다
-    skills: createSkillStates(champ), // 스킬 상태 { Q: { level, cooldown } }
+    skills: createSkillStates(champ, skillLevel), // 스킬 상태 { Q: { level, cooldown } }
+    skillPoints: 1, // 남은 스킬 포인트 (1레벨에 1개, 레벨업마다 1개, leveling.js)
+    growthAttackSpeed: 0, // 레벨업으로 쌓인 추가 공격속도 (leveling.js)
     summoners: createSummonerStates(), // 소환사 주문 { F: { spell: 'flash', cooldown } } (summoners.js)
     casting: null, // 시전 중인 스킬 { skill, dirX, dirY, remaining }
     unitType: 'champion', // 유닛 종류 (나중에 'minion', 'monster' 등)

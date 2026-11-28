@@ -8,6 +8,7 @@ import { cancelAttack } from './attack.js';
 import { DUMMY_MODES } from './dummyAI.js';
 import { skillMaxLevel } from './champions/validate.js';
 import { levelFromXp } from './economy.js';
+import { setChampionLevel } from './leveling.js';
 import { reviveChampion, respawnPoint } from './death.js';
 
 // 바꿀 수 있는 스탯과 허용 범위
@@ -49,7 +50,7 @@ export function setStat(player, stat, value) {
   // 최대치를 낮추면 현재값도 맞춘다
   if (stat === 'maxHp') player.hp = Math.min(player.hp, v);
   if (stat === 'maxMana') player.mana = Math.min(player.mana, v);
-  if (stat === 'xp') player.level = levelFromXp(v);
+  if (stat === 'xp') setChampionLevel(player, levelFromXp(v)); // 레벨도 맞추고 성장·스킬 포인트 반영
 }
 
 /**
@@ -85,7 +86,7 @@ export function applyDebugInput(players, player, input, map, bodies = players) {
     }
   } else if (action === 'setSkillLevel') {
     const st = target.skills?.[input.skill];
-    if (st && Number.isFinite(input.value)) st.level = Math.min(Math.max(Math.round(input.value), 1), skillMaxLevel(input.skill));
+    if (st && Number.isFinite(input.value)) st.level = Math.min(Math.max(Math.round(input.value), 0), skillMaxLevel(input.skill));
   } else if (action === 'teleport') {
     if (Number.isFinite(input.x) && Number.isFinite(input.y) && map) {
       const pos = clampToMap(input.x, input.y, target.pathingRadius, map);

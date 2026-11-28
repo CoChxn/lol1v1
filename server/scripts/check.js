@@ -144,7 +144,12 @@ try {
       events.push(...game.state().events.map((e) => ({ ...e, tick: game.state().tick })));
     }
   };
-  // p1의 Q가 p2에 맞는다
+  // p1이 스킬 포인트로 Q를 찍고(levelSkill, 3-5) Q가 p2에 맞는다
+  if (game.state().players.p1.skills.Q.level !== 0 || game.state().players.p1.skillPoints !== 1) throw new Error('온라인 시작 시 스킬 0레벨·포인트 1이 아닙니다');
+  if (!game.submit('p1', { type: 'levelSkill', skill: 'Q' })) throw new Error('서버가 스킬 찍기 입력을 받지 않았습니다');
+  if (game.submit('p1', { type: 'levelSkill', skill: 'Z' })) throw new Error('없는 스킬 찍기 입력을 받았습니다');
+  run(1);
+  if (game.state().players.p1.skills.Q.level !== 1) throw new Error('서버에서 Q가 찍히지 않았습니다');
   const hp0 = game.state().players.p2.hp;
   game.submit('p1', { type: 'cast', skill: 'Q', x: game.state().players.p2.x, y: game.state().players.p2.y });
   run(30);

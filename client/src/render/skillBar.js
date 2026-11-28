@@ -1,14 +1,29 @@
-// 화면 아래 스킬 칸: 키, 이름, 레벨, 마나, 쿨타임 숫자. 왼쪽에 챔피언 레벨·경험치, 오른쪽에 골드·CS.
-import { SKILL_KEYS, getSkillData, levelValue, castBlockReason, getPassiveData, getSummonerData, levelProgress } from '@lol1v1/shared';
+// 화면 아래 스킬 칸: 키, 이름, 레벨(칸 위쪽 점), 마나, 쿨타임 숫자. 왼쪽에 챔피언 레벨·경험치·스킬 포인트, 오른쪽에 골드·CS.
+// 스킬 포인트가 있으면 올릴 수 있는 스킬 칸 위에 "+" 버튼 (누르거나 Alt+키로 찍는다, 3-5).
+// 찍지 않은(0레벨) 스킬은 어둡게 그린다.
+import { SKILL_KEYS, getSkillData, levelValue, castBlockReason, getPassiveData, getSummonerData, levelProgress, skillLevelBlockReason, skillMaxLevel } from '@lol1v1/shared';
 
 const SIZE = 64;
 const GAP = 10;
+const PLUS = 22; // "+" 버튼 크기
+
+// 마지막으로 그린 "+" 버튼 위치 (클릭 판정용, 화면 좌표)
+let levelButtons = [];
+
+/** 화면 좌표 (sx, sy)에 있는 "+" 버튼의 스킬 키 (없으면 null) */
+export function pickLevelButton(sx, sy) {
+  for (const b of levelButtons) {
+    if (sx >= b.x && sx <= b.x + b.w && sy >= b.y && sy <= b.y + b.h) return b.key;
+  }
+  return null;
+}
 
 export function drawSkillBar(ctx, width, height, player) {
   const keys = SKILL_KEYS.filter((k) => player.skills[k]);
   const passive = getPassiveData(player);
   const summonerSlots = Object.keys(player.summoners ?? {});
   const slots = keys.length + (passive ? 1 : 0) + summonerSlots.length;
+  levelButtons = [];
   if (!slots) return;
   const total = slots * SIZE + (slots - 1) * GAP + (summonerSlots.length ? GAP * 2 : 0);
   let x = Math.round(width / 2 - total / 2);
@@ -25,11 +40,12 @@ export function drawSkillBar(ctx, width, height, player) {
     const st = player.skills[key];
     const cost = levelValue(data.manaCost, st.level);
     const reason = castBlockReason(player, key);
+    const learned = st.level >= 1;
 
-    // 칸
+    // 칸 (찍지 않은 스킬은 어둡게)
     ctx.fillStyle = 'rgba(15, 20, 30, 0.9)';
     ctx.fillRect(x, y, SIZE, SIZE);
-    ctx.fillStyle = reason === 'mana' ? 'rgba(40, 60, 140, 0.9)' : 'rgba(60, 110, 160, 0.9)';
+    ctx.fillStyle = !learned ? 'rgba(35, 40, 50, 0.9)' : reason === 'mana' ? 'rgba(40, 60, 140, 0.9)' : 'rgba(60, 110, 160, 0.9)';
     ctx.fillRect(x + 3, y + 3, SIZE - 6, SIZE - 6);
 
     // 쿨타임: 남은 비율만큼 어둡게 + 숫자
@@ -44,7 +60,7 @@ export function drawSkillBar(ctx, width, height, player) {
       ctx.textBaseline = 'middle';
       ctx.fillText(st.cooldown < 1 ? st.cooldown.toFixed(1) : String(Math.ceil(st.cooldown)), x + SIZE / 2, y + SIZE / 2);
     } else {
-      ctx.fillStyle = reason === 'mana' ? '#9ab' : '#fff';
+      ctx.fillStyle = !learned ? '#667' : reason === 'mana' ? '#9ab' : '#fff';
       ctx.font = 'bold 22px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -66,12 +82,14 @@ export function drawSkillBar(ctx, width, height, player) {
     ctx.font = '11px sans-serif';
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#fd8';
-    ctx.fillText(`Lv${st.level}`, x + 5, y + SIZE - 6);
     ctx.textAlign = 'right';
-    ctx.fillStyle = reason === 'mana' ? '#f88' : '#8cf';
-    ctx.fillText(String(cost), x + SIZE - 5, y + SIZE - 6);
+    ctx.fillStyle = !learned ? '#667' : reason === 'mana' ? '#f88' : '#8cf';
+    if (learned) ctx.fillText(String(cost), x + SIZE - 5, y + SIZE - 6);
+    drawLevelPips(ctx, x, y, st.level, skillMaxLevel(key));
+    // 스킬 포인트로 올릴 수 있으면 "+" 버튼
+    if (!skillLevelBlockReason(player, key)) drawPlusButton(ctx, x + SIZE / 2 - PLUS / 2, y - PLUS - 6, key);
     // 키·이름
+    ctx.font = '11px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ccd';
     ctx.fillText(`${key} ${data.name}`, x + SIZE / 2, y + SIZE + 15);
@@ -92,7 +110,38 @@ export function drawSkillBar(ctx, width, height, player) {
   drawGold(ctx, x - GAP + GAP * 2, y, player);
 }
 
-/** 스킬바 왼쪽: 레벨(원)과 이번 레벨 경험치 바 */
+/** 스킬 레벨: 칸 위쪽에 점 (찍은 만큼 채움) */
+function drawLevelPips(ctx, x, y, level, max) {
+  const w = 8;
+  const gap = 3;
+  const total = max * w + (max - 1) * gap;
+  let px = x + SIZE / 2 - total / 2;
+  for (let i = 0; i < max; i++) {
+    ctx.fillStyle = i < level ? '#fd8' : 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(px, y + 6, w, 4);
+    px += w + gap;
+  }
+}
+
+/** 스킬 올리기 "+" 버튼 (깜빡임) */
+function drawPlusButton(ctx, x, y, key) {
+  const blink = 0.5 + 0.5 * Math.sin(performance.now() / 200);
+  ctx.fillStyle = `rgba(255, 200, 60, ${0.7 + 0.3 * blink})`;
+  ctx.fillRect(x, y, PLUS, PLUS);
+  ctx.strokeStyle = '#fff3c0';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, PLUS, PLUS);
+  ctx.fillStyle = '#2a1d00';
+  ctx.font = 'bold 20px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('+', x + PLUS / 2, y + PLUS / 2 + 1);
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
+  levelButtons.push({ key, x, y, w: PLUS, h: PLUS });
+}
+
+/** 스킬바 왼쪽: 레벨(원)과 이번 레벨 경험치 바, 남은 스킬 포인트 */
 function drawLevel(ctx, right, y, player) {
   const r = SIZE / 2 - 2;
   const cx = right - r;
@@ -122,6 +171,11 @@ function drawLevel(ctx, right, y, player) {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#ccd';
   ctx.fillText(needed > 0 ? `${Math.floor(current)} / ${needed}` : '최대 레벨', cx, y + SIZE + 15);
+  if (player.skillPoints > 0) {
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = '#ffd84a';
+    ctx.fillText(`스킬 포인트 ${player.skillPoints}`, cx, y - 12);
+  }
   ctx.textAlign = 'start';
 }
 

@@ -55,7 +55,7 @@ export function computeAttackSpeed(player) {
   const atk = getChampion(player.championId).attack;
   const base = player.baseAttackSpeed ?? atk.attackSpeed;
   const ratio = atk.attackSpeedRatio ?? base;
-  let bonus = (player.bonusAttackSpeed ?? 0) + passiveBonus(player, 'attackSpeed');
+  let bonus = (player.bonusAttackSpeed ?? 0) + (player.growthAttackSpeed ?? 0) + passiveBonus(player, 'attackSpeed');
   for (const e of player.effects) {
     if (e.kind === 'attackSpeed') bonus += e.value;
   }

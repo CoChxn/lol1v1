@@ -37,11 +37,14 @@ export function levelValue(values, level) {
   return values[Math.min(Math.max(level, 1), values.length) - 1];
 }
 
-/** 플레이어 스킬 상태 초기값: { Q: { level, cooldown }, ... } (챔피언이 가진 스킬만) */
-export function createSkillStates(champ) {
+/**
+ * 플레이어 스킬 상태 초기값: { Q: { level, cooldown }, ... } (챔피언이 가진 스킬만)
+ * level: 시작 스킬 레벨. 기본 0 (스킬 포인트로 찍기 전에는 쓸 수 없다, leveling.js)
+ */
+export function createSkillStates(champ, level = 0) {
   const skills = {};
   for (const key of SKILL_KEYS) {
-    if (champ.skills?.[key]) skills[key] = { level: 1, cooldown: 0 };
+    if (champ.skills?.[key]) skills[key] = { level: Math.min(level, key === 'R' ? 3 : 5), cooldown: 0 };
   }
   return skills;
 }

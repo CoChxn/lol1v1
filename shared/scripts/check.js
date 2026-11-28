@@ -4,7 +4,9 @@ import { validateChampion } from '../champions/validate.js';
 import { createGameState as createRealGameState, addPlayer } from '../state.js';
 import { createLaneMap, clampToMap, worldToLane, laneDirection, laneToWorld as laneToWorldReal } from '../map.js';
 import { SUMMONER_SPELLS } from '../summoners.js';
-import { createPlayer } from '../player.js';
+import { createPlayer as createPlayerReal } from '../player.js';
+// 기존 검사는 스킬을 바로 쓰므로 스킬 1레벨로 시작한다 (스킬 포인트 검사는 skillLevel: 0으로)
+const createPlayer = (opts) => createPlayerReal({ skillLevel: 1, ...opts });
 import { update } from '../update.js';
 import { TICK_DT } from '../constants.js';
 import { armorMultiplier, physicalDamage, mitigate, damageRaw } from '../damage.js';
@@ -12,6 +14,8 @@ import { TURRET, turretAttackDamage, turretResist, updateTurret } from '../turre
 import { MINIONS, MINION_WAVES, MINION_COMBAT, createWaveState, updateWaves, upgradeCount, minionStat, waveInterval, createMinion, minionPriority } from '../minions.js';
 import { ECONOMY, levelFromXp } from '../economy.js';
 import { DEATH, respawnTimeFor } from '../death.js';
+import { growthFactor, ULTIMATE_LEVELS } from '../leveling.js';
+import { computeAttackSpeed } from '../attack.js';
 
 // 대부분의 검사는 같은 맵 코드를 '가로 통로'(각도 0)에서 돌린다: 좌표를 x 방향 거리로 쓰기 쉽게.
 // 실제 게임의 대각선 통로는 아래 '대각선 맵' 검사에서 따로 확인한다.
@@ -2106,6 +2110,92 @@ try {
   console.log(`✓ 자연 회복 (5초당 체력 ${champ.hpRegen}·마나 ${champ.manaRegen} → 10초에 +${champ.hpRegen * 2}/+${champ.manaRegen * 2}, 최대치까지만, 죽어 있으면 없음, 미니언·포탑 없음, 개발자 입력)`);
 } catch (e) {
   fail(`자연 회복: ${e.message}`);
+}
+
+// 레벨업 성장과 스킬 포인트 (3-5)
+try {
+  const id = Object.keys(CHAMPIONS)[0];
+  const champ = CHAMPIONS[id];
+  const g = champ.growth;
+  const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+  if (!near(growthFactor(1), 0) || !near(growthFactor(2), 0.72) || !near(growthFactor(18), 17)) throw new Error('성장 비율이 다릅니다');
+  const fresh = (patch = {}) => {
+    let q = createGameState();
+    q = addPlayer(q, createPlayerReal({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+    return { ...q, players: { ...q.players, a: { ...q.players.a, ...patch } } };
+  };
+  const setXp = (q, xp) => step(q, [{ playerId: 'a', type: 'debug', action: 'setStat', stat: 'xp', value: xp }]);
+  const lv = (q, key) => step(q, [{ playerId: 'a', type: 'levelSkill', skill: key }]);
+
+  // 시작: 모든 스킬 0레벨, 포인트 1, 0레벨 스킬은 시전 불가
+  let q = fresh();
+  const a0 = q.players.a;
+  if (Object.values(a0.skills).some((st) => st.level !== 0) || a0.skillPoints !== 1) throw new Error('시작할 때 스킬 0레벨·포인트 1이 아닙니다');
+  q = step(q, [{ playerId: 'a', type: 'cast', skill: 'Q', x: a0.x + 500, y: a0.y }]);
+  if (q.players.a.casting || q.players.a.mana !== a0.maxMana) throw new Error('찍지 않은 스킬이 시전되었습니다');
+
+  // 18레벨 능력치: 기본값 + 성장값 × 17
+  q = setXp(fresh({ hp: 300 }), 18360);
+  const a = q.players.a;
+  if (a.level !== 18 || a.skillPoints !== 18) throw new Error(`18레벨·포인트 18이 아닙니다 (레벨 ${a.level}, 포인트 ${a.skillPoints})`);
+  const checks = [['maxHp', champ.maxHp + g.maxHp * 17], ['maxMana', champ.maxMana + g.maxMana * 17], ['attackDamage', champ.attack.damage + g.attackDamage * 17], ['baseAttackDamage', champ.attack.damage + g.attackDamage * 17], ['armor', champ.armor + g.armor * 17], ['magicResist', champ.magicResist + g.magicResist * 17], ['hpRegen', champ.hpRegen + g.hpRegen * 17], ['manaRegen', champ.manaRegen + g.manaRegen * 17]];
+  for (const [stat, expect] of checks) if (!near(a[stat], expect, 1e-6)) throw new Error(`18레벨 ${stat} ${a[stat]} (예상 ${expect})`);
+  const asExpect = (champ.attack.attackSpeedRatio ?? champ.attack.attackSpeed) * (g.attackSpeed * 17) + champ.attack.attackSpeed;
+  if (!near(computeAttackSpeed(a), asExpect, 1e-6)) throw new Error(`18레벨 공격속도 ${computeAttackSpeed(a)} (예상 ${asExpect})`);
+  // 최대 체력이 오른 만큼 지금 체력도 오른다
+  if (!near(a.hp, 300 + g.maxHp * 17, 0.1)) // 한 틱 체력 회복만큼 차이 허용
+  throw new Error(`레벨업 후 체력 ${a.hp} (예상 ${300 + g.maxHp * 17})`);
+  // 2레벨: 성장값 × 0.72
+  q = setXp(fresh(), 280);
+  if (!near(q.players.a.maxHp, champ.maxHp + g.maxHp * 0.72, 1e-6)) throw new Error('2레벨 체력 성장이 공식과 다릅니다');
+  // 추가 공격력은 유지된다 (개발자 모드로 공격력 +40 뒤 레벨업)
+  q = fresh();
+  q = step(q, [{ playerId: 'a', type: 'debug', action: 'setStat', stat: 'attackDamage', value: champ.attack.damage + 40 }]);
+  q = setXp(q, 1720);
+  if (!near(q.players.a.attackDamage - q.players.a.baseAttackDamage, 40, 1e-6)) throw new Error('레벨업 후 추가 공격력이 바뀌었습니다');
+
+  // 스킬 포인트 규칙
+  q = fresh();
+  q = lv(q, 'Q');
+  if (q.players.a.skills.Q.level !== 1 || q.players.a.skillPoints !== 0) throw new Error('포인트로 Q가 찍히지 않았습니다');
+  q = lv(q, 'W');
+  if (q.players.a.skills.W.level !== 0) throw new Error('포인트가 없는데 찍혔습니다');
+  q = setXp(q, 280); // 2레벨: 포인트 1, Q 2레벨은 아직 불가 (2 ÷ 2 = 1)
+  q = lv(q, 'Q');
+  if (q.players.a.skills.Q.level !== 1 || q.players.a.skillPoints !== 1) throw new Error('2레벨에 Q 2레벨이 찍혔습니다 (레벨 ÷ 2 제한)');
+  q = setXp(q, 660); // 3레벨: Q 2레벨 가능
+  q = lv(q, 'Q');
+  if (q.players.a.skills.Q.level !== 2) throw new Error('3레벨에 Q 2레벨이 찍히지 않았습니다');
+  // R: 5레벨 불가, 6레벨부터. 11레벨이 지나도 남겨 둔 포인트로 R 2레벨
+  q = setXp(fresh(), 1720); // 5레벨, 포인트 5
+  q = lv(q, 'R');
+  if (q.players.a.skills.R.level !== 0) throw new Error('5레벨에 R이 찍혔습니다');
+  q = setXp(q, 2400); // 6레벨
+  q = lv(q, 'R');
+  if (q.players.a.skills.R.level !== 1) throw new Error('6레벨에 R이 찍히지 않았습니다');
+  q = setXp(q, 8580); // 12레벨 (11레벨 지남)
+  q = lv(q, 'R');
+  if (q.players.a.skills.R.level !== 2) throw new Error('11레벨이 지난 뒤 남은 포인트로 R 2레벨이 찍히지 않았습니다');
+  q = lv(q, 'R');
+  if (q.players.a.skills.R.level !== 2) throw new Error('16레벨 전에 R 3레벨이 찍혔습니다');
+  if (ULTIMATE_LEVELS.join() !== '6,11,16') throw new Error('R 레벨 조건이 다릅니다');
+  // 최대 레벨: Q 5 넘지 않음
+  q = setXp(fresh(), 18360);
+  for (let i = 0; i < 7; i++) q = lv(q, 'Q');
+  if (q.players.a.skills.Q.level !== 5) throw new Error(`Q가 최대 5를 넘었습니다 (${q.players.a.skills.Q.level})`);
+  // 죽어 있어도 찍을 수 있다
+  q = fresh({ hp: 0 });
+  q = step(q);
+  q = lv(q, 'E');
+  if (!q.players.a.dead || q.players.a.skills.E.level !== 1) throw new Error('죽어 있을 때 스킬을 찍지 못했습니다');
+  // 미니언 경험치로 레벨업하면 포인트가 생긴다
+  q = fresh({ xp: 270 });
+  const r = { ...createMinion({ id: 'r', team: 'red', type: 'caster', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(3200), target: null, laneEnd: null, hp: 0 };
+  q = step({ ...q, minions: { r } });
+  if (q.players.a.level !== 2 || q.players.a.skillPoints !== 2) throw new Error('경험치로 레벨업했는데 포인트가 늘지 않았습니다');
+  console.log(`✓ 레벨업 성장·스킬 포인트 (18레벨 = 기본 + 성장 × 17·2레벨 × 0.72, 체력 같이 오름, 추가 공격력 유지, 시작 0레벨·포인트 1, 레벨 ÷ 2 제한, R ${ULTIMATE_LEVELS.join('·')}레벨부터·남긴 포인트로, 최대 레벨, 죽어서도 찍기, 경험치 레벨업 포인트)`);
+} catch (e) {
+  fail(`레벨업: ${e.message}`);
 }
 
 if (failed) {

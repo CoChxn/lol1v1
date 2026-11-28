@@ -21,6 +21,7 @@ import { orderAttack, orderAttackMove, orderStop, cancelAttack } from './attack.
 import { orderCast, getSkillData, SKILL_KEYS } from './skills.js';
 import { applyDebugInput } from './debug.js';
 import { orderSummoner } from './summoners.js';
+import { levelUpSkill } from './leveling.js';
 
 const EPSILON = 1e-6;
 
@@ -65,6 +66,11 @@ function handle(players, player, cmd, map, units) {
 /** 새로 들어온 명령 처리 */
 // bodies: 몸 충돌 대상 (챔피언 + 미니언). 점멸·순간이동 뒤 겹침을 밀어낼 때 쓴다. 없으면 players
 export function submitCommand(players, player, cmd, map, ctx, units = players, bodies = players) {
+  // 스킬 찍기는 저장하지 않고 바로 (죽어 있어도 된다, leveling.js)
+  if (cmd.type === 'levelSkill') {
+    levelUpSkill(player, cmd.skill);
+    return;
+  }
   // 죽어 있는 동안에는 개발자 입력만 받는다 (death.js)
   if (player.dead && cmd.type !== 'debug') return;
   if (cmd.type === 'summoner') {

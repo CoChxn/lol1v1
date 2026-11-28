@@ -202,8 +202,8 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     const name = document.createElement('span');
     const input = document.createElement('input');
     input.type = 'number';
-    input.min = '1';
-    input.max = '5';
+    input.min = '0';
+    input.max = key === 'R' ? '3' : '5';
     input.step = '1';
     const apply = () => {
       const value = Number(input.value);

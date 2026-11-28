@@ -166,4 +166,17 @@ export default {
   // 자연 회복 (5초당). 매 틱 조금씩 채운다 (체력 4 → 1초에 0.8)
   hpRegen: 4,
   manaRegen: 8.5,
+
+  // 레벨업 성장 (레벨당). 레벨 n 값 = 기본값 + 성장값 × (n − 1) × (0.7025 + 0.0175 × (n − 1)) → 18레벨에 성장값 × 17
+  // attackSpeed는 추가 공격속도 비율 (0.025 = 2.5%)
+  growth: {
+    maxHp: 102,
+    maxMana: 70,
+    attackDamage: 2.5,
+    attackSpeed: 0.025,
+    armor: 4.7,
+    magicResist: 1.3,
+    hpRegen: 0.65,
+    manaRegen: 0.65,
+  },
 };

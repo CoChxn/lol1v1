@@ -1,12 +1,14 @@
 // 골드·경험치·레벨·CS.
 // - 미니언 막타: 막타를 친 챔피언만 골드와 CS(+1). 미니언·포탑이 막타를 치면 아무도 받지 않는다.
 // - 경험치: 적 미니언이 죽을 때 그 미니언 근처(xpRange, 중심 ~ 중심)에 있는 상대 팀 챔피언이 받는다 (막타와 무관).
-// - 레벨: 누적 경험치로 정한다 (xpTable). 레벨에 따른 스탯 성장·스킬 포인트는 아직 없다.
+// - 레벨: 누적 경험치로 정한다 (xpTable). 레벨이 오르면 능력치 성장·스킬 포인트 (leveling.js)
 // - 시작 골드, 자동 골드(passiveGold)
 // - 챔피언 처치: 처치한 챔피언에게 골드 + 죽은 챔피언 레벨에 따른 경험치 (처치 인정은 death.js)
 // - 포탑 파괴: 부순 팀(포탑과 다른 팀) 챔피언 모두에게 turretReward 골드. 위치·막타와 상관없고 미니언이 부숴도 준다.
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
+
+import { setChampionLevel } from './leveling.js';
 
 // 경제 데이터 (숫자 조정은 여기서)
 export const ECONOMY = {
@@ -52,7 +54,8 @@ export function levelProgress(xp) {
 export function addXp(player, amount) {
   const before = player.level;
   player.xp += amount;
-  player.level = levelFromXp(player.xp);
+  // 레벨이 오르면 능력치 성장·스킬 포인트 (leveling.js)
+  setChampionLevel(player, levelFromXp(player.xp));
   return player.level - before;
 }
 
