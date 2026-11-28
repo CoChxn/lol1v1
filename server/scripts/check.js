@@ -33,9 +33,13 @@ try {
   // 방에 있는 사람은 대기열에 다시 못 들어감
   if (lobby.joinQueue(a.id).length) throw new Error('방에 있는데 대기열에 들어갔습니다');
 
-  // 접속 종료: 상대에게 알림, 방 정리, 남은 사람은 다시 대기 가능
-  m = lobby.disconnect(a.id);
-  if (!find(m, b.id, 'opponentLeft')) throw new Error('상대가 나갔는데 알림이 없습니다');
+  // 접속 종료: 게임 중이면 바로 닫지 않고 상대에게 '끊김' 알림 → 기다림 시간이 지나면 방 정리 (4-7)
+  const t0 = Date.now();
+  m = lobby.disconnect(a.id, t0);
+  if (!find(m, b.id, 'opponentDisconnected')) throw new Error('상대가 끊겼는데 알림이 없습니다');
+  if (lobby.expire(t0 + 1000).length) throw new Error('기다림 시간 전에 방이 닫혔습니다');
+  m = lobby.expire(t0 + 31000);
+  if (!find(m, b.id, 'opponentLeft')) throw new Error('기다림 시간이 지났는데 상대에게 알림이 없습니다');
   let snap = lobby.snapshot();
   if (snap.rooms.length || snap.players.find((p) => p.id === b.id).status !== 'idle' || snap.players.some((p) => p.id === a.id)) throw new Error('나간 뒤 방·플레이어 정리가 다릅니다');
   // b가 다시 대기 → 대기 중이던 c와 매칭
@@ -256,6 +260,59 @@ try {
   console.log('✓ 방 목록 (만들기·목록 자동 갱신, 비밀번호 숨김·틀리면 거절, 방장 파랑·들어온 사람 빨강, 게임 중인 방은 목록에 게임 중, 꽉 찬 방 거절, 닫기·방장 끊김 시 사라짐, 이름 20자, 빠른 대전 방도 표시)');
 } catch (err) {
   fail(`방 목록: ${err.message}`);
+}
+
+// 재접속 (4-7): 열쇠로 같은 자리, 기다림 시간, 남의 열쇠·접속 중인 열쇠 거절, 게임 중이 아니면 바로 정리
+try {
+  let n = 0;
+  const lobby = createLobby({ graceMs: 5000, makeToken: () => `tok${++n}` });
+  const a = lobby.connect();
+  const b = lobby.connect();
+  const tokA = find(a.messages, a.id, 'welcome').data.token;
+  if (!tokA || tokA === find(b.messages, b.id, 'welcome').data.token) throw new Error('접속마다 다른 열쇠를 주지 않았습니다');
+  if (JSON.stringify(lobby.snapshot()).includes(tokA)) throw new Error('확인용 상태에 열쇠가 들어 있습니다');
+  lobby.joinQueue(a.id);
+  lobby.joinQueue(b.id);
+  const roomId = lobby.roomOf(a.id);
+  // 접속 중인 플레이어의 열쇠로는 못 들어간다 (탭 복제 등)
+  if (lobby.resume(tokA)) throw new Error('접속 중인 플레이어의 열쇠로 들어갔습니다');
+  // 끊김 → 상대 알림, 방 유지
+  let m = lobby.disconnect(a.id, 1000);
+  if (find(m, b.id, 'opponentDisconnected')?.data.graceSeconds !== 5) throw new Error('끊김 알림·기다림 시간이 다릅니다');
+  if (lobby.roomOf(a.id) !== roomId || !lobby.isOffline(a.id)) throw new Error('끊긴 동안 방이 유지되지 않았습니다');
+  if (lobby.expire(1000 + 4900).length) throw new Error('기다림 시간 전에 정리되었습니다');
+  // 틀린 열쇠 → null, 맞는 열쇠 → 같은 ID·방, 상대에게 재접속 알림
+  if (lobby.resume('nope') || lobby.resume(undefined)) throw new Error('틀린 열쇠로 들어갔습니다');
+  const r = lobby.resume(tokA);
+  if (!r || r.id !== a.id || r.roomId !== roomId || !find(r.messages, a.id, 'welcome')?.data.resumed || !find(r.messages, b.id, 'opponentReconnected')) throw new Error('열쇠로 같은 자리에 돌아오지 않았습니다');
+  if (lobby.isOffline(a.id) || lobby.expire(1000 + 99999).length) throw new Error('돌아온 뒤에도 끊긴 상태로 남았습니다');
+  // 다시 끊기고 기다림 시간이 지나면 방 정리, 열쇠도 무효
+  lobby.disconnect(a.id, 10000);
+  m = lobby.expire(10000 + 5000);
+  if (!find(m, b.id, 'opponentLeft') || lobby.roomOf(b.id) || lobby.resume(tokA)) throw new Error('기다림 시간이 지난 뒤 정리가 다릅니다');
+  // 둘 다 끊긴 채 시간이 지나도 남는 것 없음
+  const c = lobby.connect();
+  const d = lobby.connect();
+  lobby.createRoom(c.id, { name: 'x' });
+  lobby.joinRoom(d.id, { roomId: lobby.snapshot().rooms.find((x) => x.status === 'open').id });
+  lobby.disconnect(c.id, 20000);
+  lobby.disconnect(d.id, 20001);
+  lobby.expire(30000);
+  const snap = lobby.snapshot();
+  if (snap.rooms.length || snap.players.some((p) => p.id === c.id || p.id === d.id)) throw new Error('둘 다 끊긴 방이 남았습니다');
+  // 게임 중이 아니면 바로 정리 (대기열·방장)
+  const e = lobby.connect();
+  const tokE = find(e.messages, e.id, 'welcome').data.token;
+  lobby.joinQueue(e.id);
+  lobby.disconnect(e.id, 40000);
+  if (lobby.snapshot().queue.includes(e.id) || lobby.resume(tokE)) throw new Error('대기 중 끊긴 사람이 남았습니다');
+  const f = lobby.connect();
+  lobby.createRoom(f.id, { name: 'y' });
+  lobby.disconnect(f.id, 40000);
+  if (lobby.snapshot().rooms.length) throw new Error('방장이 끊겼는데 대기 중인 방이 남았습니다');
+  console.log('✓ 재접속 (접속마다 열쇠·상태에 안 보임, 게임 중 끊기면 방 유지·상대 알림, 열쇠로 같은 ID·방, 틀린·접속 중 열쇠 거절, 기다림 시간 뒤 정리·열쇠 무효, 둘 다 끊김, 대기열·방장은 바로 정리)');
+} catch (err) {
+  fail(`재접속: ${err.message}`);
 }
 
 if (failed) {

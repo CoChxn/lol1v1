@@ -35,6 +35,9 @@ const netBuffer = createSnapshotBuffer();
 const nowSec = () => performance.now() / 1000;
 let lastDrawAlpha = 1; // 개발 확인용 (window.__game)
 let latestState = null; // 온라인: 가장 최근에 받은 상태 (내 HUD·스킬 조준 가능 여부에 쓴다)
+// 재접속 (4-7)
+let reconnecting = false; // 게임 중에 내 연결이 끊겨 다시 연결하는 중
+let opponentOfflineUntil = null; // 상대가 끊겼을 때 재접속 기다림이 끝나는 시각 (performance.now 기준)
 /** 내 HUD용 상태: 온라인이면 가장 최근 상태, 연습이면 지금 상태 */
 const hudState = () => (isOnlineGame() && latestState) || state;
 
@@ -184,9 +187,19 @@ startLoop({
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined });
+    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null });
   },
 });
+
+/** 온라인 게임 중 화면 위쪽 안내 (재접속 관련). 없으면 null */
+function onlineNotice() {
+  if (reconnecting) return '연결이 끊겼습니다 · 다시 연결하는 중…';
+  if (opponentOfflineUntil !== null) {
+    const left = Math.max(0, Math.ceil((opponentOfflineUntil - performance.now()) / 1000));
+    return `상대 연결 끊김 · 재접속 대기 ${left}초`;
+  }
+  return null;
+}
 
 /** 이벤트 → 화면 효과 (연습·온라인 공통) */
 function handleEvents(events) {
@@ -278,7 +291,24 @@ const lobbyUI = createLobbyUI({
 });
 
 const connection = createConnection({
-  onWelcome: (me) => lobbyUI.setMe(me),
+  onWelcome(me) {
+    lobbyUI.setMe(me);
+    // 게임 중에 끊겼다가 다시 연결됐는데 서버가 원래 자리를 못 찾으면(기다림 시간이 지났거나 서버가 다시 켜짐) 시작 화면으로
+    if (!me.resumed && (reconnecting || isOnlineGame())) {
+      reconnecting = false;
+      opponentOfflineUntil = null;
+      mode = 'menu';
+      lobbyUI.showMenu();
+      lobbyUI.toast('게임에 다시 들어가지 못했습니다');
+    }
+  },
+  onOpponentDisconnected(data) {
+    opponentOfflineUntil = performance.now() + (data.graceSeconds ?? 30) * 1000;
+  },
+  onOpponentReconnected() {
+    opponentOfflineUntil = null;
+    renderer.banner.show('상대가 다시 접속했습니다', '#9fd0ff');
+  },
   onMatchFound(data) {
     if (mode !== 'online') return;
     lobbyUI.showRoom(data);
@@ -296,7 +326,10 @@ const connection = createConnection({
     lobbyUI.toast(data.reason === 'tooMany' ? '열린 방이 너무 많습니다. 잠시 뒤에 다시 해 주세요' : '지금은 방을 만들 수 없습니다');
   },
   onGameStart(data) {
-    if (mode !== 'online') return;
+    // 재접속(resumed)이면 새로고침 직후 시작 화면이어도 바로 그 게임으로 들어간다
+    if (mode !== 'online' && !data.resumed) return;
+    reconnecting = false;
+    opponentOfflineUntil = null;
     myId = data.you.id;
     onlineMap = data.map;
     serverAllowsDebug = !!data.allowDebug;
@@ -309,7 +342,7 @@ const connection = createConnection({
     mode = 'onlineGame';
     cameraControl.snapToPlayer(); // 자유 모드여도 내 진영(빨강이면 빨강 시작 지점)에서 시작
     lobbyUI.hide();
-    lobbyUI.toast(`게임 시작 · ${data.you.team === 'blue' ? '파랑' : '빨강'} 팀`, 2000);
+    lobbyUI.toast(data.resumed ? '게임에 다시 접속했습니다' : `게임 시작 · ${data.you.team === 'blue' ? '파랑' : '빨강'} 팀`, 2000);
   },
   onState(snap) {
     if (!isOnlineGame()) return;
@@ -317,6 +350,7 @@ const connection = createConnection({
     if (devLog) devLog.hpByTick[snap.tick] = Object.fromEntries(Object.entries(snap.players).map(([id, p]) => [id, p.hp]));
   },
   onOpponentLeft() {
+    opponentOfflineUntil = null;
     if (mode !== 'online' && !isOnlineGame()) return;
     mode = 'menu';
     lobbyUI.showMenu();
@@ -324,7 +358,12 @@ const connection = createConnection({
   },
   onDisconnect() {
     lobbyUI.setMe(null);
-    if (mode === 'online' || isOnlineGame()) {
+    // 게임 중이면 그대로 두고 다시 연결을 기다린다 (socket.io가 자동으로 다시 연결하고, 서버가 30초 동안 자리를 지킨다)
+    if (isOnlineGame()) {
+      reconnecting = true;
+      return;
+    }
+    if (mode === 'online') {
       mode = 'menu';
       lobbyUI.showMenu();
       lobbyUI.toast('서버 연결이 끊겼습니다');

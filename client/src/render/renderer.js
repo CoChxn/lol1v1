@@ -47,6 +47,7 @@ export function createRenderer(canvas) {
    * @param {object} [ui]  화면 상태 { attackMoveMode, devMode, time: { paused, scale }, aim: { skill, x, y }, cameraControl, net }
  *   net: 온라인 보간 정보 (개발자 모드 표시용)
  *   ping: 온라인 핑(ms, 아직 없으면 null). undefined면 표시하지 않음 (연습 모드)
+ *   notice: 화면 위쪽에 계속 띄울 안내 (재접속 관련, 없으면 null)
  *   hud: 스킬바에 쓸 내 챔피언 (온라인: 가장 최근에 받은 상태. 없으면 그리는 상태의 나)
    */
   function render(prevState, state, alpha, myId, ui = {}) {
@@ -106,6 +107,7 @@ export function createRenderer(canvas) {
     const hudMe = ui.hud ?? me;
     if (hudMe) drawSkillBar(ctx, canvas.width, canvas.height, hudMe);
     banner.draw(ctx, canvas.width);
+    if (ui.notice) drawNotice(ctx, canvas.width, ui.notice);
     if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
     if (ui.devMode) {
       drawInfoPanel(ctx, state, myId, { fps, combatLog, net: ui.net });
@@ -149,6 +151,20 @@ function drawPing(ctx, width, ping) {
   ctx.fillRect(width - 10 - w, 42, w, 22);
   ctx.fillStyle = color;
   ctx.fillText(text, width - 18, 53);
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
+}
+
+/** 화면 위쪽 가운데 계속 떠 있는 안내 (예: 재접속 대기) */
+function drawNotice(ctx, width, text) {
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 40;
+  ctx.fillStyle = 'rgba(90, 20, 20, 0.85)';
+  ctx.fillRect(width / 2 - w / 2, 52, w, 36);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, width / 2, 70);
   ctx.textAlign = 'start';
   ctx.textBaseline = 'alphabetic';
 }

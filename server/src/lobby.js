@@ -12,16 +12,32 @@
 //   · closeRoom: 방장이 대기 중인 방을 닫는다 → left
 //   · listRooms → roomList. 방 목록이 바뀌면 게임 중이 아닌 모든 사람에게 roomList를 보낸다
 //   · 목록에는 대기 중인 방과 게임 중인 방(회색 표시용)이 모두 들어가고, 비밀번호는 보내지 않는다 (locked만)
-// - leaveRoom / 접속 종료: 게임 중이면 방을 닫고 남은 사람에게 알린다 → opponentLeft. 대기 중인 방장은 방을 없앤다
+// - leaveRoom: 게임 중이면 방을 닫고 남은 사람에게 알린다 → opponentLeft
+// - 재접속 (4-7):
+//   · 접속할 때 서버가 비밀 열쇠(token)를 준다 (welcome, 본인에게만). 클라이언트는 탭에 저장해 두고 다시 접속할 때 보낸다
+//   · 게임 중에 끊기면(disconnect) 바로 방을 닫지 않고 graceMs 동안 기다린다 → 상대에게 opponentDisconnected
+//   · 그 안에 열쇠로 돌아오면(resume) 같은 ID·방·팀으로 → 상대에게 opponentReconnected
+//   · 시간이 지나면(expire) 방을 닫고 상대에게 opponentLeft
+//   · 게임 중이 아닐 때(대기열·방장) 끊기면 바로 정리한다. 이미 접속 중인 플레이어의 열쇠로는 들어갈 수 없다
 
 export const ROOM_SIZE = 2;
 export const ROOM_NAME_MAX = 20;
 export const ROOM_PASSWORD_MAX = 20;
 export const MAX_OPEN_ROOMS = 50;
+export const RECONNECT_GRACE_MS = 30000;
 
-export function createLobby() {
+const defaultToken = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
+
+/**
+ * @param {object} [opts]
+ * @param {number} [opts.graceMs]  게임 중 끊겼을 때 기다리는 시간
+ * @param {() => string} [opts.makeToken]  비밀 열쇠 만들기
+ */
+export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultToken } = {}) {
   // status: 'idle' | 'queued' | 'hosting'(대기 중인 방의 방장) | 'inRoom'(게임 중)
-  const players = new Map(); // id → { id, name, status, roomId }
+  // online: 접속 중인지 (게임 중에 끊기면 false로 두고 graceMs 동안 기다린다), offlineSince: 끊긴 시각
+  const players = new Map(); // id → { id, name, status, roomId, token, online, offlineSince }
+  const byToken = new Map(); // 열쇠 → 플레이어 ID
   const queue = []; // 빠른 대전 대기 중인 플레이어 ID (들어온 순서)
   // status: 'open'(대기 중) | 'playing'(게임 중). kind: 'quick'(빠른 대전) | 'custom'(방 목록)
   const rooms = new Map(); // roomId → { id, name, password, kind, status, hostId, players: [{ id, team }] }
@@ -48,10 +64,23 @@ export function createLobby() {
     const all = [...rooms.values()];
     return [...all.filter((r) => r.status === 'open'), ...all.filter((r) => r.status === 'playing')].map(publicRoom);
   }
-  /** 게임 중이 아닌 모든 사람에게 새 목록 */
+  /** 게임 중이 아닌 (접속 중인) 모든 사람에게 새 목록 */
   function broadcastList() {
     const list = roomList();
-    return [...players.values()].filter((p) => p.status !== 'inRoom').map((p) => msg(p.id, 'roomList', { rooms: list }));
+    return [...players.values()].filter((p) => p.status !== 'inRoom' && p.online).map((p) => msg(p.id, 'roomList', { rooms: list }));
+  }
+
+  function deletePlayer(id) {
+    const p = players.get(id);
+    if (!p) return;
+    byToken.delete(p.token);
+    players.delete(id);
+  }
+
+  /** 같은 방의 상대 ID */
+  function opponentOf(p) {
+    const room = rooms.get(p.roomId);
+    return room?.players.find((s) => s.id !== p.id)?.id ?? null;
   }
 
   /** 방을 게임 중으로 바꾸고 둘에게 matchFound */
@@ -93,6 +122,11 @@ export function createLobby() {
       if (!p) continue;
       p.status = 'idle';
       p.roomId = null;
+      // 끊긴 채로 남아 있던 사람은 이제 돌아올 곳이 없으니 정리한다
+      if (!p.online) {
+        deletePlayer(slot.id);
+        continue;
+      }
       if (slot.id !== leaverId && room.status === 'playing') out.push(msg(slot.id, 'opponentLeft', { roomId }));
     }
     return out;
@@ -109,9 +143,26 @@ export function createLobby() {
     /** 새 접속: ID 발급 */
     connect() {
       const n = nextPlayer++;
-      const p = { id: `p${n}`, name: `Player ${n}`, status: 'idle', roomId: null };
+      const p = { id: `p${n}`, name: `Player ${n}`, status: 'idle', roomId: null, token: makeToken(), online: true, offlineSince: null };
       players.set(p.id, p);
-      return { id: p.id, messages: [msg(p.id, 'welcome', info(p))] };
+      byToken.set(p.token, p.id);
+      return { id: p.id, messages: [msg(p.id, 'welcome', { ...info(p), token: p.token })] };
+    },
+
+    /**
+     * 열쇠로 다시 접속: 게임 중에 끊겨 기다리는 플레이어면 원래 자리로. 아니면 null (새로 connect)
+     * @returns {{ id, roomId, messages } | null}
+     */
+    resume(token) {
+      const id = typeof token === 'string' ? byToken.get(token) : undefined;
+      const p = id && players.get(id);
+      if (!p || p.online || p.status !== 'inRoom') return null;
+      p.online = true;
+      p.offlineSince = null;
+      const out = [msg(id, 'welcome', { ...info(p), token: p.token, resumed: true })];
+      const other = opponentOf(p);
+      if (other) out.push(msg(other, 'opponentReconnected', {}));
+      return { id, roomId: p.roomId, messages: out };
     },
 
     /** 빠른 대전 대기열 참가 (대기 중·방장·게임 중이면 무시) */
@@ -183,16 +234,42 @@ export function createLobby() {
       return [...removeRoom(p.roomId, id), msg(id, 'left', {}), ...broadcastList()];
     },
 
-    /** 접속 종료: 대기열·방 정리 */
-    disconnect(id) {
+    /**
+     * 접속 종료: 게임 중이면 graceMs 동안 기다린다 (상대에게 알림). 아니면 대기열·방을 바로 정리한다
+     * @param {number} now  지금 시각 (ms)
+     */
+    disconnect(id, now = Date.now()) {
       const p = players.get(id);
       if (!p) return [];
+      if (p.status === 'inRoom') {
+        p.online = false;
+        p.offlineSince = now;
+        const other = opponentOf(p);
+        return other ? [msg(other, 'opponentDisconnected', { graceSeconds: Math.round(graceMs / 1000) })] : [];
+      }
       let out = [];
       if (p.status === 'queued') removeFromQueue(id);
-      const hadRoom = p.status === 'inRoom' || p.status === 'hosting';
+      const hadRoom = p.status === 'hosting';
       if (hadRoom) out = removeRoom(p.roomId, id);
-      players.delete(id);
+      deletePlayer(id);
       return hadRoom ? [...out, ...broadcastList()] : out;
+    },
+
+    /** 끊긴 채 기다림 시간이 지난 플레이어 정리: 방을 닫고 상대에게 opponentLeft (서버가 1초마다 부른다) */
+    expire(now = Date.now()) {
+      let out = [];
+      for (const p of [...players.values()]) {
+        if (p.online || p.offlineSince === null || now - p.offlineSince < graceMs) continue;
+        out = [...out, ...removeRoom(p.roomId, p.id)];
+        deletePlayer(p.id);
+        out.push(...broadcastList());
+      }
+      return out;
+    },
+
+    /** 끊겨서 재접속을 기다리는 중인지 */
+    isOffline(id) {
+      return players.get(id)?.online === false;
     },
 
     /** 플레이어가 있는 게임 중인 방 ID (없으면 null) */
@@ -201,10 +278,10 @@ export function createLobby() {
       return p?.status === 'inRoom' ? p.roomId : null;
     },
 
-    /** 확인용 현재 상태 (비밀번호 제외) */
+    /** 확인용 현재 상태 (비밀번호·열쇠 제외) */
     snapshot() {
       return {
-        players: [...players.values()].map((p) => ({ ...p })),
+        players: [...players.values()].map(({ token, ...p }) => ({ ...p })), // 열쇠는 빼고
         queue: [...queue],
         rooms: [...rooms.values()].map((r) => ({ id: r.id, name: r.name, kind: r.kind, status: r.status, locked: !!r.password, hostId: r.hostId, players: r.players.map((s) => ({ ...s })) })),
       };

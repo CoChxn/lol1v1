@@ -1,6 +1,9 @@
 // 서버 연결과 메시지 (4-1 로비, 4-2 게임). 화면은 다루지 않고, 받은 메시지를 콜백으로 넘긴다.
 // 서버 → 클라이언트: welcome, queued, matchFound, opponentLeft, left, gameStart, state, netPong, lag,
-//   roomList, roomCreated, joinFailed, createFailed (방 목록, 4-6)
+//   roomList, roomCreated, joinFailed, createFailed (방 목록, 4-6),
+//   opponentDisconnected, opponentReconnected (재접속, 4-7)
+// 재접속 (4-7): 서버가 welcome으로 준 비밀 열쇠를 이 탭(sessionStorage)에 저장하고, 접속할 때마다 보낸다.
+//   새로고침해도 같은 탭이면 열쇠가 남아 있어서, 게임 중에 끊겼던 자리로 돌아간다. 새 탭은 새 플레이어
 // 클라이언트 → 서버: joinQueue, leaveQueue, leaveRoom, input (게임 입력만. 좌표·체력은 보내지 않는다),
 //   netPing (1초마다, 핑 측정), setLag ([개발용] 내 연결에 인위적 지연),
 //   listRooms, createRoom, joinRoom, closeRoom (방 목록, 4-6)
@@ -9,8 +12,25 @@ import { io } from 'socket.io-client';
 /**
  * @param {object} handlers  { onWelcome, onQueued, onMatchFound, onOpponentLeft, onLeft, onDisconnect, onGameStart, onState }
  */
+const TOKEN_KEY = 'lol1v1.session';
+function loadToken() {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+function saveToken(token) {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    // 저장할 수 없으면 재접속만 안 될 뿐 게임은 된다
+  }
+}
+
 export function createConnection(handlers = {}) {
-  const socket = io();
+  // 접속(재접속 포함)할 때마다 이 탭의 열쇠를 함께 보낸다
+  const socket = io({ auth: (cb) => cb({ token: loadToken() }) });
   let me = null; // { id, name } (서버가 발급)
 
   socket.on('connect', () => console.log('Connected to server', socket.id));
@@ -20,9 +40,12 @@ export function createConnection(handlers = {}) {
     handlers.onDisconnect?.(reason);
   });
   socket.on('welcome', (data) => {
-    me = data;
-    handlers.onWelcome?.(data);
+    saveToken(data.token);
+    me = { id: data.id, name: data.name };
+    handlers.onWelcome?.({ ...me, resumed: !!data.resumed });
   });
+  socket.on('opponentDisconnected', (data) => handlers.onOpponentDisconnected?.(data));
+  socket.on('opponentReconnected', (data) => handlers.onOpponentReconnected?.(data));
   socket.on('queued', (data) => handlers.onQueued?.(data));
   socket.on('matchFound', (data) => handlers.onMatchFound?.(data));
   socket.on('opponentLeft', (data) => handlers.onOpponentLeft?.(data));

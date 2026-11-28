@@ -1,6 +1,7 @@
 // 서버 진입점: 매치룸 관리, 게임 루프 실행, 상태 브로드캐스트를 담당한다.
 // - 4-1: 접속한 플레이어에게 ID를 주고, 대기열에서 2명씩 매치룸에 배정한다 (lobby.js)
 // - 4-6: 방 목록 (방 만들기·들어가기·닫기, 비밀번호 선택). 방이 게임 중이 되면 게임을 만든다
+// - 4-7: 재접속. 접속할 때 열쇠(socket.handshake.auth.token)를 확인하고, 게임 중에 끊긴 플레이어면 같은 게임으로 돌려보낸다
 // - 4-2: 방이 만들어지면 그 방의 게임을 30Hz로 돌리고(game.js), 매 틱 상태를 두 플레이어에게 보낸다.
 //   클라이언트는 입력만 보낸다 (socket 'input').
 // - 4-5: netPing → netPong (핑 표시). 개발용 서버에서는 플레이어별 인위적 지연(setLag)을 걸 수 있다 (lag.js)
@@ -68,12 +69,19 @@ function syncGames() {
 }
 
 io.on('connection', (socket) => {
-  const { id, messages } = lobby.connect();
+  // 재접속 (4-7): 탭에 저장된 열쇠가 게임 중에 끊긴 플레이어 것이면 원래 자리로, 아니면 새 플레이어
+  const resumed = lobby.resume(socket.handshake.auth?.token);
+  const { id, messages } = resumed ?? lobby.connect();
   socketsByPlayer.set(id, socket);
   const lag = createLagLine();
   lagByPlayer.set(id, lag);
-  console.log(`Connected: ${socket.id} → ${id}`);
+  console.log(`Connected: ${socket.id} → ${id}${resumed ? ' (재접속)' : ''}`);
   send(messages);
+  if (resumed) {
+    // 같은 게임으로: 맵과 지금 상태를 다시 보낸다
+    const game = games.get(resumed.roomId);
+    if (game) emitTo(id, 'gameStart', { ...game.startPayload(id), resumed: true });
+  }
 
   socket.on('joinQueue', () => send(lobby.joinQueue(id)));
   socket.on('leaveQueue', () => send(lobby.leaveQueue(id)));
@@ -99,9 +107,13 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', (reason) => {
     console.log(`Disconnected: ${socket.id} → ${id} (${reason})`);
-    send(lobby.disconnect(id));
+    // 이미 다른 소켓으로 다시 접속했으면 그 연결은 건드리지 않는다
+    if (socketsByPlayer.get(id) !== socket) return;
     socketsByPlayer.delete(id);
     lagByPlayer.delete(id);
+    send(lobby.disconnect(id, Date.now()));
+    // 게임 중에 끊겨 재접속을 기다리는 동안: 그 챔피언은 제자리에 멈춘다 (게임은 계속)
+    if (lobby.isOffline(id)) games.get(lobby.roomOf(id))?.submit(id, { type: 'stop' });
   });
 });
 
@@ -125,6 +137,9 @@ setInterval(() => {
   }
   if (steps === MAX_CATCH_UP) acc = 0; // 너무 밀렸으면 버린다
 }, 1000 / TICK_RATE / 2);
+
+// 재접속 기다림 시간이 지난 플레이어 정리 (1초마다)
+setInterval(() => send(lobby.expire(Date.now())), 1000);
 
 app.get('/health', (req, res) => res.json({ ok: true }));
 // 확인용: 현재 대기열과 방 (개발 중에만 쓰는 정보)
