@@ -17,7 +17,8 @@ const DEV = process.argv.includes('--dev');
 
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer);
+// 메시지 압축: 1KB 이상 메시지는 압축해서 보낸다 (상태 약 7KB → 약 1.5KB, 4-5에서 측정)
+const io = new Server(httpServer, { perMessageDeflate: { threshold: 1024 } });
 const lobby = createLobby();
 
 const socketsByPlayer = new Map(); // 플레이어 ID → 소켓
