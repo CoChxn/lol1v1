@@ -44,7 +44,8 @@ export function createRenderer(canvas) {
    * @param {object} state  현재 틱 상태
    * @param {number} alpha  두 틱 사이 진행 비율(0~1)
    * @param {string} myId  내 플레이어 ID (카메라가 따라감)
-   * @param {object} [ui]  화면 상태 { attackMoveMode, devMode, time: { paused, scale }, aim: { skill, x, y }, cameraControl }
+   * @param {object} [ui]  화면 상태 { attackMoveMode, devMode, time: { paused, scale }, aim: { skill, x, y }, cameraControl, net }
+ *   net: 온라인 보간 정보 (개발자 모드 표시용)
    */
   function render(prevState, state, alpha, myId, ui = {}) {
     frames++;
@@ -103,7 +104,7 @@ export function createRenderer(canvas) {
     banner.draw(ctx, canvas.width);
     if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
     if (ui.devMode) {
-      drawInfoPanel(ctx, state, myId, { fps, combatLog });
+      drawInfoPanel(ctx, state, myId, { fps, combatLog, net: ui.net });
       drawOverlayLegend(ctx, canvas.width, canvas.height);
       if (ui.cameraControl) drawCameraDebug(ctx, camera, ui.cameraControl.status());
       if (ui.time) drawTimeBanner(ctx, canvas.width, state, ui.time);

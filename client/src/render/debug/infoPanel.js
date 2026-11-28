@@ -30,7 +30,7 @@ function unitLines(label, p) {
   ];
 }
 
-export function drawInfoPanel(ctx, state, myId, { fps, combatLog }) {
+export function drawInfoPanel(ctx, state, myId, { fps, combatLog, net }) {
   let y = 10;
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const w = state.waves;
@@ -38,6 +38,7 @@ export function drawInfoPanel(ctx, state, myId, { fps, combatLog }) {
   const header = [
     `tick ${state.tick}  time ${state.time.toFixed(1)}s (${clock(state.time)})  fps ${fps}`,
     w ? `미니언 ${minionCount}마리  웨이브 ${w.waveCount}회  다음 ${clock(w.nextWaveTime)}  업그레이드 ${upgradeCount(state.time)}회  생성 ${w.enabled ? '켜짐' : '꺼짐'}` : '',
+    net ? `온라인  상태 ${net.buffered}개 보관  그리는 지연 ${net.delayMs}ms  도착 간격 ${net.arrivalGapMs}ms  마지막 수신 ${net.sinceLastMs}ms 전` : '',
   ].filter(Boolean);
   const me = state.players[myId];
   if (me) header.push(...unitLines('나', me));

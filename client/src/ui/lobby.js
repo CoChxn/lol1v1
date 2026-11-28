@@ -1,6 +1,6 @@
 // 시작 화면과 온라인 매칭 화면 (HTML 오버레이). 게임 로직과 무관한 화면 UI.
 // 화면: menu(연습 모드 / 온라인 대전) → waiting(매칭 대기) → room(방 배정됨)
-// 연습 중에는 왼쪽 위에 "메뉴로" 버튼만 보인다.
+// 게임 중에는 왼쪽 아래(설정 버튼 옆)에 "메뉴로" 버튼만 보인다.
 
 const CSS = `
 .lobby { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -23,7 +23,7 @@ const CSS = `
 @keyframes lobby-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 .lobby-toast { position: fixed; top: 24px; left: 50%; transform: translateX(-50%); padding: 10px 18px; z-index: 30;
   background: rgba(120, 30, 30, 0.92); color: #fff; font: bold 15px sans-serif; border-radius: 6px; }
-.lobby-menu-btn { position: fixed; top: 10px; left: 10px; z-index: 15; padding: 6px 10px; font: 13px sans-serif;
+.lobby-menu-btn { position: fixed; bottom: 10px; left: 86px; z-index: 15; padding: 6px 10px; font: 13px sans-serif;
   color: #dde; background: rgba(20, 26, 36, 0.85); border: 1px solid #4a5260; border-radius: 4px; cursor: pointer; }
 `;
 

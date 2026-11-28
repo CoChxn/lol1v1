@@ -1,0 +1,88 @@
+// 클라이언트 검사: 스냅샷 보간(4-3) 로직을 화면 없이 확인한다. (루트 `npm run check`에서 함께 실행)
+import { createSnapshotBuffer, INTERP_DELAY } from '../src/net/interpolation.js';
+
+let failed = false;
+const fail = (m) => {
+  failed = true;
+  console.log(`✗ ${m}`);
+};
+const DT = 1 / 30;
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+// 서버 틱 n의 상태: 시각 n·DT, 위치 x = n·10, 이벤트 하나
+const snap = (n) => ({ time: n * DT, tick: n, players: { a: { x: n * 10 } }, events: [{ type: 'mark', tick: n }] });
+
+try {
+  // 고르게 도착: 그리는 시점은 약 100ms 뒤, 두 상태 사이 위치가 정확
+  let buf = createSnapshotBuffer();
+  let now = 0;
+  const latency = 0.05;
+  const xs = [];
+  const seenTicks = [];
+  for (let frame = 0, n = 0; frame < 240; frame++) {
+    now = frame / 60;
+    while ((n + 1) * DT + latency <= now + 1e-9) {
+      n++;
+      buf.push(snap(n), n * DT + latency);
+    }
+    const s = buf.sample(now);
+    if (!s) continue;
+    const x = s.prev.players.a.x + (s.curr.players.a.x - s.prev.players.a.x) * s.alpha;
+    xs.push(x);
+    for (const e of s.events) seenTicks.push(e.tick);
+  }
+  // 위치는 거꾸로 가지 않고, 마지막에는 약 (지연 + 보간 지연)만큼 뒤
+  for (let i = 1; i < xs.length; i++) if (xs[i] < xs[i - 1] - 1e-9) throw new Error('그리는 위치가 거꾸로 갔습니다');
+  const serverX = (now / DT) * 10;
+  const behind = (serverX - xs[xs.length - 1]) / 10 * DT;
+  if (Math.abs(behind - (latency + INTERP_DELAY)) > 0.03) throw new Error(`그리는 시점이 ${(behind * 1000).toFixed(0)}ms 뒤 (예상 약 ${((latency + INTERP_DELAY) * 1000).toFixed(0)}ms)`);
+  // 프레임마다 움직인 거리가 고르다 (60fps에 30Hz 상태 → 매 프레임 약 5)
+  const steps = xs.slice(30).map((x, i, a) => (i ? x - a[i - 1] : null)).filter((v) => v !== null);
+  const mean = steps.reduce((a, b) => a + b, 0) / steps.length;
+  const maxDev = Math.max(...steps.map((d) => Math.abs(d - mean)));
+  if (!near(mean, 5, 0.3) || maxDev > 1) throw new Error(`프레임 이동량이 고르지 않습니다 (평균 ${mean.toFixed(2)}, 최대 차이 ${maxDev.toFixed(2)})`);
+  // 이벤트: 한 번씩, 순서대로
+  if (new Set(seenTicks).size !== seenTicks.length || seenTicks.some((t, i) => i && t < seenTicks[i - 1])) throw new Error('이벤트가 중복되거나 순서가 바뀌었습니다');
+
+  // 들쭉날쭉한 도착 (0~60ms 무작위 지연, 순서 바뀜 포함): 위치가 거꾸로 가지 않고 이벤트도 한 번씩
+  buf = createSnapshotBuffer();
+  let seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const arrivals = [];
+  for (let n = 1; n <= 300; n++) arrivals.push({ n, at: n * DT + 0.03 + rand() * 0.06 });
+  arrivals.sort((a, b) => a.at - b.at);
+  let k = 0;
+  let last = -Infinity;
+  const ticks2 = [];
+  for (let frame = 0; frame < 600; frame++) {
+    now = frame / 60;
+    while (k < arrivals.length && arrivals[k].at <= now) buf.push(snap(arrivals[k].n), arrivals[k++].at);
+    const s = buf.sample(now);
+    if (!s) continue;
+    const x = s.prev.players.a.x + (s.curr.players.a.x - s.prev.players.a.x) * s.alpha;
+    if (x < last - 1e-9) throw new Error('들쭉날쭉한 도착에서 위치가 거꾸로 갔습니다');
+    last = x;
+    for (const e of s.events) ticks2.push(e.tick);
+  }
+  if (new Set(ticks2).size !== ticks2.length) throw new Error('들쭉날쭉한 도착에서 이벤트가 중복되었습니다');
+
+  // 끊김: 새 상태가 안 오면 마지막 상태에서 멈추고, 다시 오면 이어진다 (앞으로 예상해서 그리지 않음)
+  buf = createSnapshotBuffer();
+  for (let n = 1; n <= 30; n++) buf.push(snap(n), n * DT + 0.03);
+  let s = buf.sample(30 * DT + 0.5); // 0.5초 동안 아무것도 안 옴
+  const held = s.prev.players.a.x + (s.curr.players.a.x - s.prev.players.a.x) * s.alpha;
+  if (!near(held, 300)) throw new Error(`끊겼을 때 마지막 상태(300)에서 멈추지 않았습니다 (${held})`);
+  for (let n = 31; n <= 60; n++) buf.push(snap(n), 30 * DT + 0.5 + (n - 30) * DT);
+  s = buf.sample(30 * DT + 0.5 + 30 * DT);
+  const resumed = s.prev.players.a.x + (s.curr.players.a.x - s.prev.players.a.x) * s.alpha;
+  if (!(resumed > 300)) throw new Error('다시 상태가 왔는데 이어지지 않았습니다');
+
+  console.log(`✓ 스냅샷 보간 (그리는 시점 약 ${INTERP_DELAY * 1000}ms 뒤·거꾸로 가지 않음, 프레임 이동량 고름, 들쭉날쭉·순서 바뀐 도착, 끊기면 멈췄다가 이어짐, 이벤트 한 번씩·순서대로)`);
+} catch (err) {
+  fail(`스냅샷 보간: ${err.message}`);
+}
+
+if (failed) {
+  console.log('\n클라이언트 검사 실패');
+  process.exit(1);
+}
+console.log('클라이언트 검사 통과');

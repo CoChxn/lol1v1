@@ -16,6 +16,7 @@ import { createCameraControl } from './ui/cameraControl.js';
 import { createLobbyUI } from './ui/lobby.js';
 import { createConnection } from './net/connection.js';
 import { hydrateSnapshot } from './net/snapshot.js';
+import { createSnapshotBuffer } from './net/interpolation.js';
 
 // --- 화면 모드 ---
 // 'menu': 시작 화면 / 'practice': 연습 모드 / 'online': 온라인 매칭 (대기) / 'onlineGame': 온라인 게임 중
@@ -29,6 +30,10 @@ const PRACTICE_ID = 'local';
 let myId = PRACTICE_ID; // 온라인에서는 서버가 준 ID
 let onlineMap = null; // 온라인 게임의 맵 (게임 시작 때 한 번 받음)
 let serverAllowsDebug = false; // 개발용 서버면 온라인에서도 개발자 입력 가능
+// 온라인: 받은 상태를 모아 두고 약 100ms 전 시점을 보간해서 그린다 (4-3)
+const netBuffer = createSnapshotBuffer();
+const nowSec = () => performance.now() / 1000;
+let lastDrawAlpha = 1; // 개발 확인용 (window.__game)
 
 // 처음 상태 (개발자 모드 "전체 초기화"도 이 함수를 쓴다. Phase 4에서는 서버가 만든다)
 function createInitialState() {
@@ -143,20 +148,34 @@ startLoop({
     prevState = state;
     state = update(state, pendingInputs, dt);
     pendingInputs = [];
-    handleEvents();
+    handleEvents(state.events);
   },
   render(alpha) {
+    // 온라인: 버퍼에서 "추정 서버 시각 − 100ms" 시점의 두 상태를 골라 보간해서 그린다.
+    // 이벤트(피해 숫자 등)도 그 상태가 화면에 그려지는 순간에 띄운다
+    let drawAlpha = alpha;
+    let net = null;
+    if (isOnlineGame()) {
+      const s = netBuffer.sample(nowSec());
+      if (s) {
+        prevState = s.prev;
+        state = s.curr;
+        drawAlpha = s.alpha;
+        handleEvents(s.events);
+      }
+      net = netBuffer.stats(nowSec());
+    }
+    lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    // 온라인은 받은 최신 상태를 그대로 그린다 (부드럽게 보간하는 것은 4-3)
-    renderer.render(prevState, state, isOnlineGame() ? 1 : alpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl });
+    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net });
   },
 });
 
-/** 이번 틱 이벤트 → 화면 효과 (연습·온라인 공통) */
-function handleEvents() {
+/** 이벤트 → 화면 효과 (연습·온라인 공통) */
+function handleEvents(events) {
   const unit = (id) => state.players[id] ?? state.turrets?.[id] ?? state.minions?.[id] ?? prevState.minions?.[id];
   const isChampion = (id) => !!state.players[id];
-  for (const ev of state.events) {
+  for (const ev of events) {
     const target = unit(ev.targetId);
     // 챔피언이 끼지 않은 피해(미니언끼리, 포탑 ↔ 미니언)는 숫자를 띄우지 않는다 (너무 많아서)
     if (ev.type === 'damage' && !isChampion(ev.targetId) && !isChampion(ev.sourceId)) continue;
@@ -229,6 +248,8 @@ const connection = createConnection({
     serverAllowsDebug = !!data.allowDebug;
     state = hydrateSnapshot(data.state, onlineMap);
     prevState = state;
+    netBuffer.reset();
+    netBuffer.push(state, nowSec());
     pendingInputs = [];
     mode = 'onlineGame';
     cameraControl.snapToPlayer(); // 자유 모드여도 내 진영(빨강이면 빨강 시작 지점)에서 시작
@@ -237,9 +258,7 @@ const connection = createConnection({
   },
   onState(snap) {
     if (!isOnlineGame()) return;
-    prevState = state;
-    state = hydrateSnapshot(snap, onlineMap);
-    handleEvents();
+    netBuffer.push(hydrateSnapshot(snap, onlineMap), nowSec()); // 그리는 건 render에서 (보간)
   },
   onOpponentLeft() {
     if (mode !== 'online' && !isOnlineGame()) return;
@@ -259,7 +278,7 @@ const connection = createConnection({
 
 // 개발용: 브라우저 콘솔에서 상태 확인 (window.__game.state)
 if (import.meta.env.DEV) {
-  window.__game = { get state() { return state; }, get mode() { return mode; } };
+  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; } };
   window.__cam = renderer.camera;
   window.__aim = () => inputControl.getAim()?.skill ?? null;
 }
