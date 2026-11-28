@@ -1,0 +1,80 @@
+// 골드·경험치·레벨·CS.
+// - 미니언 막타: 막타를 친 챔피언만 골드와 CS(+1). 미니언·포탑이 막타를 치면 아무도 받지 않는다.
+// - 경험치: 적 미니언이 죽을 때 그 미니언 근처(xpRange, 중심 ~ 중심)에 있는 상대 팀 챔피언이 받는다 (막타와 무관).
+// - 레벨: 누적 경험치로 정한다 (xpTable). 레벨에 따른 스탯 성장·스킬 포인트는 아직 없다.
+// - 시작 골드, 자동 골드(passiveGold)
+// - 포탑 파괴 보상은 아직 없다.
+//
+// player는 update에서 복사한 객체라 직접 바꿔도 된다.
+
+// 경제 데이터 (숫자 조정은 여기서)
+export const ECONOMY = {
+  startingGold: 500, // 시작 골드
+  // 자동 골드: startAt초부터 interval초마다 amount (매 틱 조금씩 나눠서 들어온다 = 초당 amount ÷ interval)
+  passiveGold: { startAt: 65, amount: 20.4, interval: 10 },
+  xpRange: 1400, // 경험치를 받는 거리 (죽은 미니언 중심 ~ 챔피언 중심)
+  maxLevel: 18,
+  // 레벨 n+1이 되는 데 필요한 누적 경험치 (xpTable[0] = 2레벨, ... xpTable[16] = 18레벨)
+  xpTable: [280, 660, 1140, 1720, 2400, 3180, 4060, 5040, 6120, 7300, 8580, 9960, 11440, 13020, 14700, 16480, 18360],
+};
+
+const EPSILON = 1e-6;
+
+/** 누적 경험치 → 레벨 (1 ~ maxLevel) */
+export function levelFromXp(xp) {
+  let level = 1;
+  for (const need of ECONOMY.xpTable) {
+    if (xp + EPSILON >= need) level++;
+    else break;
+  }
+  return Math.min(level, ECONOMY.maxLevel);
+}
+
+/** 이번 레벨 안에서의 경험치 진행 { current, needed } (최대 레벨이면 needed = 0) */
+export function levelProgress(xp) {
+  const level = levelFromXp(xp);
+  if (level >= ECONOMY.maxLevel) return { current: 0, needed: 0 };
+  const prev = level === 1 ? 0 : ECONOMY.xpTable[level - 2];
+  const next = ECONOMY.xpTable[level - 1];
+  return { current: xp - prev, needed: next - prev };
+}
+
+/** 경험치를 더하고 레벨을 맞춘다. 오른 레벨 수를 돌려준다 */
+export function addXp(player, amount) {
+  const before = player.level;
+  player.xp += amount;
+  player.level = levelFromXp(player.xp);
+  return player.level - before;
+}
+
+/** 자동 골드 (매 틱). time: 이번 틱이 끝나는 시각 */
+export function tickPassiveGold(player, time, dt) {
+  const { startAt, amount, interval } = ECONOMY.passiveGold;
+  const from = Math.max(time - dt, startAt);
+  if (time <= from) return;
+  player.gold += (amount / interval) * (time - from);
+}
+
+/**
+ * 미니언이 죽었을 때 보상: 막타 챔피언에게 골드·CS, 근처 상대 팀 챔피언에게 경험치
+ * @param {object} minion  죽은 미니언
+ * @param {string|null} killerId  막타 유닛 ID
+ * @param {object} players  챔피언 목록
+ */
+export function rewardMinionKill(minion, killerId, players, ctx) {
+  const killer = killerId && players[killerId];
+  if (killer && killer.team !== minion.team) {
+    killer.gold += minion.gold;
+    killer.cs += 1;
+    ctx.events.push({ type: 'gold', targetId: killer.id, amount: minion.gold, x: minion.x, y: minion.y });
+  }
+  const xp = minion.xp ?? 0;
+  for (const id in players) {
+    const p = players[id];
+    if (p.team === minion.team || p.hp <= 0) continue;
+    if (Math.hypot(p.x - minion.x, p.y - minion.y) > ECONOMY.xpRange) continue;
+    const levels = addXp(p, xp);
+    ctx.events.push({ type: 'xp', targetId: p.id, amount: xp });
+    if (levels > 0) ctx.events.push({ type: 'levelUp', targetId: p.id, level: p.level });
+  }
+}

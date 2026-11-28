@@ -7,6 +7,7 @@ import { clampToMap, resolveOverlap } from './movement.js';
 import { cancelAttack } from './attack.js';
 import { DUMMY_MODES } from './dummyAI.js';
 import { skillMaxLevel } from './champions/validate.js';
+import { levelFromXp } from './economy.js';
 
 // 바꿀 수 있는 스탯과 허용 범위
 export const DEBUG_STATS = {
@@ -24,6 +25,8 @@ export const DEBUG_STATS = {
   critDamage: { min: 1 },
   baseMoveSpeed: { min: 0 },
   slowResist: { min: 0, max: () => 1 },
+  gold: { min: 0 },
+  xp: { min: 0 }, // 바꾸면 레벨도 맞춘다
 };
 
 // 켜고 끌 수 있는 표시
@@ -43,6 +46,7 @@ export function setStat(player, stat, value) {
   // 최대치를 낮추면 현재값도 맞춘다
   if (stat === 'maxHp') player.hp = Math.min(player.hp, v);
   if (stat === 'maxMana') player.mana = Math.min(player.mana, v);
+  if (stat === 'xp') player.level = levelFromXp(v);
 }
 
 /**

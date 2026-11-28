@@ -28,7 +28,9 @@
 // - 첫 웨이브: 생성 후 18초 유체화, 적 웨이브를 만나기 전에는 아주 가까운(200) 챔피언만 노림,
 //   만나면 적 근접 미니언 셋에게 공격을 나눔 (updateFirstWave)
 //
-// 아직 없는 것: 골드/경험치(M4),
+// - 죽으면 막타 챔피언에게 골드·CS, 근처 상대 챔피언에게 경험치 (economy.js)
+//
+// 아직 없는 것:
 // 이동속도 상승·어그로(나중에 구현할 것: docs/ROADMAP.md)
 //
 // minion은 update에서 복사한 객체라 직접 바꿔도 된다.
@@ -57,7 +59,7 @@ export const MINIONS = {
     gameplayRadius: 39, // 판정 반경
     selectionRadius: 39, // 클릭 선택 반경
     pathingRadius: 27.87185, // 이동 충돌 반경
-    gold: { base: 20, perUpgrade: 0 }, // 골드·경험치는 아직 지급하지 않음 (M4)
+    gold: { base: 20, perUpgrade: 0 }, // 막타 챔피언에게 골드, 근처 상대 챔피언에게 경험치 (economy.js)
     xp: 62,
     minionBonusDamage: 0.02, // 미니언끼리 추가 피해 (대상 현재 체력 비율)
     turretDamage: 0.45, // 포탑에게 받는 피해 (최대 체력 비율)

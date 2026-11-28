@@ -134,6 +134,9 @@ startLoop({
       if (ev.type === 'manaRestore' && target && ev.amount > 0) {
         renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
       }
+      // 내 골드(막타한 미니언 자리)·레벨업
+      if (ev.type === 'gold' && ev.targetId === MY_ID) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y - 50 });
+      if (ev.type === 'levelUp' && target) renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 60 });
       if (ev.type === 'flash') renderer.flashEffects.add(ev);
       renderer.combatLog.add(ev, state);
     }

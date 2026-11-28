@@ -1,5 +1,5 @@
-// 화면 아래 스킬 칸: 키, 이름, 레벨, 마나, 쿨타임 숫자.
-import { SKILL_KEYS, getSkillData, levelValue, castBlockReason, getPassiveData, getSummonerData } from '@lol1v1/shared';
+// 화면 아래 스킬 칸: 키, 이름, 레벨, 마나, 쿨타임 숫자. 왼쪽에 챔피언 레벨·경험치, 오른쪽에 골드·CS.
+import { SKILL_KEYS, getSkillData, levelValue, castBlockReason, getPassiveData, getSummonerData, levelProgress } from '@lol1v1/shared';
 
 const SIZE = 64;
 const GAP = 10;
@@ -13,6 +13,7 @@ export function drawSkillBar(ctx, width, height, player) {
   const total = slots * SIZE + (slots - 1) * GAP + (summonerSlots.length ? GAP * 2 : 0);
   let x = Math.round(width / 2 - total / 2);
   const y = height - SIZE - 28;
+  const left = x;
 
   if (passive) {
     drawPassiveSlot(ctx, x, y, player, passive);
@@ -86,6 +87,65 @@ export function drawSkillBar(ctx, width, height, player) {
     drawSummonerSlot(ctx, x, y, slot, player.summoners[slot]);
     x += SIZE + GAP;
   }
+
+  drawLevel(ctx, left - GAP * 2, y, player);
+  drawGold(ctx, x - GAP + GAP * 2, y, player);
+}
+
+/** 스킬바 왼쪽: 레벨(원)과 이번 레벨 경험치 바 */
+function drawLevel(ctx, right, y, player) {
+  const r = SIZE / 2 - 2;
+  const cx = right - r;
+  const cy = y + SIZE / 2;
+  const { current, needed } = levelProgress(player.xp ?? 0);
+  const ratio = needed > 0 ? Math.min(current / needed, 1) : 1;
+  ctx.fillStyle = 'rgba(15, 20, 30, 0.9)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  // 경험치: 원 둘레에 보라색으로 차오름
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(80, 60, 110, 0.9)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#b48cff';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 3, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2);
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillText(String(player.level ?? 1), cx, cy - 2);
+  ctx.font = '11px sans-serif';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#ccd';
+  ctx.fillText(needed > 0 ? `${Math.floor(current)} / ${needed}` : '최대 레벨', cx, y + SIZE + 15);
+  ctx.textAlign = 'start';
+}
+
+/** 스킬바 오른쪽: 골드와 CS */
+function drawGold(ctx, x, y, player) {
+  const w = 96;
+  ctx.fillStyle = 'rgba(15, 20, 30, 0.9)';
+  ctx.fillRect(x, y, w, SIZE);
+  ctx.strokeStyle = '#665';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, SIZE);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillStyle = '#ffd84a';
+  ctx.fillText(`${Math.floor(player.gold ?? 0)}`, x + 10, y + SIZE / 2 - 12);
+  ctx.font = '13px sans-serif';
+  ctx.fillStyle = '#ccd';
+  ctx.fillText(`CS ${player.cs ?? 0}`, x + 10, y + SIZE / 2 + 14);
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'center';
+  ctx.font = '11px sans-serif';
+  ctx.fillText('골드', x + w / 2, y + SIZE + 15);
+  ctx.textAlign = 'start';
 }
 
 /** 패시브 칸: 중첩 수(가운데), 남은 시간 막대(아래), 이름 */

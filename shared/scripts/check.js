@@ -10,6 +10,7 @@ import { TICK_DT } from '../constants.js';
 import { armorMultiplier, physicalDamage, mitigate, damageRaw } from '../damage.js';
 import { TURRET, turretAttackDamage, turretResist, updateTurret } from '../turret.js';
 import { MINIONS, MINION_WAVES, MINION_COMBAT, createWaveState, updateWaves, upgradeCount, minionStat, waveInterval, createMinion, minionPriority } from '../minions.js';
+import { ECONOMY, levelFromXp } from '../economy.js';
 
 // 대부분의 검사는 같은 맵 코드를 '가로 통로'(각도 0)에서 돌린다: 좌표를 x 방향 거리로 쓰기 쉽게.
 // 실제 게임의 대각선 통로는 아래 '대각선 맵' 검사에서 따로 확인한다.
@@ -1869,6 +1870,61 @@ try {
   console.log(`✓ 포탑과 미니언 (미니언 우선, 미니언 피해 45/70/14% 피해 증가 없음·근접 3방, 강화 방어 ${TURRET.reinforcedReduction * 100}%, 대포 포탑 공격속도 +30%·다른 대상 맞히면 해제, 포탑이 아군 미니언 공격 → 4순위 전환, 포탑 치는 미니언 도움 요청 무시·첫 웨이브 예외)`);
 } catch (e) {
   fail(`포탑과 미니언: ${e.message}`);
+}
+
+// 미니언 M4: 골드·CS·경험치·레벨
+try {
+  const id = Object.keys(CHAMPIONS)[0];
+  const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+  const mk = (mid, team, type, u, v = 0, patch = {}) => ({ ...createMinion({ id: mid, team, type, upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(u, v), target: null, laneEnd: null, moveSpeed: 0, attackSpeed: 0.001, ...patch });
+  // 레벨표
+  if (levelFromXp(0) !== 1 || levelFromXp(279) !== 2 - 1 || levelFromXp(280) !== 2 || levelFromXp(18360) !== 18 || levelFromXp(99999) !== 18) throw new Error('경험치 → 레벨 변환이 다릅니다');
+  // 시작 골드
+  let q = createGameState();
+  q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+  if (q.players.a.gold !== ECONOMY.startingGold || q.players.a.cs !== 0 || q.players.a.level !== 1) throw new Error('시작 골드·CS·레벨이 다릅니다');
+  // 막타: 골드 + CS, 근처면 경험치
+  q = { ...q, minions: { r1: mk('r1', 'red', 'melee', 3300, 0, { hp: 1 }) } };
+  q = addPlayer(q, createPlayer({ id: 'far', name: 'far', team: 'blue', ...laneToWorldTest(3300 + ECONOMY.xpRange + 100), championId: id }));
+  q = step(q, [{ playerId: 'a', type: 'attack', targetId: 'r1' }]);
+  for (let i = 0; i < 90 && q.minions.r1; i++) q = step(q);
+  const a = q.players.a;
+  if (q.minions.r1 || a.cs !== 1 || !near(a.gold, ECONOMY.startingGold + MINIONS.melee.gold.base) || a.xp !== MINIONS.melee.xp) throw new Error(`막타 보상 cs ${a.cs}, 골드 ${a.gold}, 경험치 ${a.xp}`);
+  if (q.players.far.xp !== 0) throw new Error('경험치 거리 밖 챔피언이 경험치를 받았습니다');
+  // 미니언이 막타를 치면 골드·CS는 없고, 근처 챔피언은 경험치만
+  q = createGameState();
+  q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+  q = { ...q, minions: { r1: mk('r1', 'red', 'caster', 3300, 0, { hp: 1 }), b1: mk('b1', 'blue', 'melee', 3230, 0, { attackSpeed: 1.25 }) } };
+  for (let i = 0; i < 60 && q.minions.r1; i++) q = step(q);
+  if (q.minions.r1 || q.players.a.cs !== 0 || q.players.a.gold !== ECONOMY.startingGold || q.players.a.xp !== MINIONS.caster.xp) throw new Error(`미니언 막타 시 보상이 다릅니다 (cs ${q.players.a.cs}, 골드 ${q.players.a.gold}, 경험치 ${q.players.a.xp})`);
+  // 같은 팀 미니언이 죽으면 경험치 없음
+  q = createGameState();
+  q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+  q = { ...q, minions: { b1: mk('b1', 'blue', 'melee', 3200, 0, { hp: 0 }) } };
+  q = step(q);
+  if (q.minions.b1 || q.players.a.xp !== 0) throw new Error('같은 팀 미니언이 죽었는데 경험치를 받았습니다');
+  // 대포 골드: 업그레이드마다 +1
+  const cannon = createMinion({ id: 'c', team: 'red', type: 'cannon', upgrade: 4, wave: 9, map: TEST_MAP });
+  if (cannon.gold !== MINIONS.cannon.gold.base + 3) throw new Error(`4회 업그레이드 대포 골드 ${cannon.gold}`);
+  // 레벨업: 2레벨 경험치를 넘기면 levelUp 이벤트
+  q = createGameState();
+  q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, xp: 270 } }, minions: { r1: mk('r1', 'red', 'caster', 3300, 0, { hp: 0 }) } };
+  q = step(q);
+  if (q.players.a.level !== 2 || !q.events.some((e) => e.type === 'levelUp' && e.level === 2)) throw new Error('레벨업이 되지 않았습니다');
+  // 자동 골드: 65초 전 없음, 이후 10초에 20.4
+  q = createGameState();
+  q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000), championId: id }));
+  while (q.time < ECONOMY.passiveGold.startAt - 1e-6) q = step(q);
+  if (!near(q.players.a.gold, ECONOMY.startingGold, 1e-6)) throw new Error(`65초 전에 자동 골드가 들어왔습니다 (${q.players.a.gold})`);
+  while (q.time < ECONOMY.passiveGold.startAt + 10 - 1e-6) q = step(q);
+  if (!near(q.players.a.gold, ECONOMY.startingGold + ECONOMY.passiveGold.amount, 1e-6)) throw new Error(`자동 골드 10초에 ${(q.players.a.gold - ECONOMY.startingGold).toFixed(3)} (예상 ${ECONOMY.passiveGold.amount})`);
+  // 개발자 입력: 경험치를 바꾸면 레벨도 맞춘다
+  q = step(q, [{ playerId: 'a', type: 'debug', action: 'setStat', stat: 'xp', value: 1720 }]);
+  if (q.players.a.level !== 5) throw new Error('개발자 입력으로 경험치를 바꿨는데 레벨이 맞춰지지 않았습니다');
+  console.log(`✓ 골드·경험치 (시작 ${ECONOMY.startingGold}, 막타 골드·CS, 경험치 ${ECONOMY.xpRange} 안·막타 무관, 미니언 막타는 골드 없음, 같은 팀 미니언 경험치 없음, 대포 골드 증가, 레벨업, 자동 골드 ${ECONOMY.passiveGold.startAt}초부터 ${ECONOMY.passiveGold.amount}/${ECONOMY.passiveGold.interval}초)`);
+} catch (e) {
+  fail(`골드·경험치: ${e.message}`);
 }
 
 if (failed) {

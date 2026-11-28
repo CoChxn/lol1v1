@@ -22,6 +22,14 @@ export function createDamageNumbers() {
   return {
     /** @param {{ amount: number, crit: boolean }} event  @param {{x:number,y:number}} pos 맞은 위치 */
     add(event, pos) {
+      if (event.type === 'gold') {
+        items.push({ x: pos.x, y: pos.y, text: `+${Math.round(event.amount)}`, crit: false, color: '#ffd84a', small: true, start: performance.now() });
+        return;
+      }
+      if (event.type === 'levelUp') {
+        items.push({ x: pos.x, y: pos.y - 20, text: `레벨 업! ${event.level}`, crit: false, color: '#c9a8ff', start: performance.now() });
+        return;
+      }
       if (event.type === 'manaRestore') {
         items.push({ x: pos.x, y: pos.y + 20, text: `+${Math.round(event.amount)} 마나`, crit: false, color: '#6cb8ff', small: true, start: performance.now() });
         return;

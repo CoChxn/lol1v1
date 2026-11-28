@@ -2,6 +2,7 @@
 import { getChampion, DEFAULT_CHAMPION } from './champions/index.js';
 import { createSkillStates } from './skills.js';
 import { createSummonerStates } from './summoners.js';
+import { ECONOMY } from './economy.js';
 
 /**
  * @param {object} opts
@@ -70,6 +71,10 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     revealed: 0, // 시야가 밝혀진 남은 시간 (초). 시야 기능이 생기면 사용
     passive: { stacks: 0, remaining: 0 }, // 패시브 중첩과 남은 시간 (passive.js)
     infiniteMana: false, // true면 마나가 줄지 않는다
+    gold: ECONOMY.startingGold, // 골드 (economy.js). 소수점까지 쌓이고 화면에는 정수로
+    cs: 0, // 미니언 막타 수
+    xp: 0, // 누적 경험치
+    level: 1, // 레벨 (누적 경험치로 정해진다. 레벨별 스탯 성장은 아직 없음)
     dummyMode: 'idle', // [허수아비] 'idle' | 'patrol' | 'attack' (dummyAI.js)
     patrolAnchor: isDummy ? { x, y } : null, // [허수아비] 왔다 갔다 기준 위치
     // 유체화: true면 다른 캐릭터와의 이동 충돌을 무시한다

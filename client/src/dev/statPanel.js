@@ -18,6 +18,8 @@ const FIELDS = [
   ['critDamage', '치명타 배율', 0.05, 2],
   ['baseMoveSpeed', '기본 이동속도', 5, 0],
   ['slowResist', '둔화 저항 (0~1)', 0.05, 2],
+  ['gold', '골드', 100, 0],
+  ['xp', '경험치 (레벨도 맞춰짐)', 50, 0],
 ];
 
 const EFFECT_BUTTONS = [

@@ -8,6 +8,7 @@ import { tickPassive } from './passive.js';
 import { submitCommand, runQueuedCommands } from './commands.js';
 import { tickSummonerCooldowns } from './summoners.js';
 import { updateAttack, updateAttackMove, updateProjectile, computeAttackSpeed } from './attack.js';
+import { tickPassiveGold, rewardMinionKill } from './economy.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits } from './minions.js';
 
@@ -86,6 +87,7 @@ export function update(state, inputs, dt) {
     tickMarks(players[id], dt);
     tickPassive(players[id], dt);
     if (players[id].revealed > 0) players[id].revealed = Math.max(0, players[id].revealed - dt);
+    tickPassiveGold(players[id], time + dt, dt);
   }
   for (const id in turrets) tickTurret(turrets[id], time + dt, dt);
 
@@ -161,6 +163,8 @@ export function update(state, inputs, dt) {
     if (minions[id].hp > 0) continue;
     const last = ctx.events.filter((ev) => ev.type === 'damage' && ev.targetId === id && ev.amount > 0).pop();
     ctx.events.push({ type: 'minionDeath', minionId: id, team: minions[id].team, minionType: minions[id].minionType, killerId: last?.sourceId ?? null });
+    // 보상: 막타 챔피언에게 골드·CS, 근처 상대 팀 챔피언에게 경험치 (economy.js)
+    rewardMinionKill(minions[id], last?.sourceId ?? null, players, ctx);
     delete minions[id];
     delete units[id];
   }

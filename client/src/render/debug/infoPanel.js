@@ -21,7 +21,7 @@ function unitLines(label, p) {
   return [
     `[${label}] ${p.name}  pos ${p.x.toFixed(0)}, ${p.y.toFixed(0)}  ${p.target ? 'moving' : 'still'}`,
     `  hp ${Math.ceil(p.hp)}/${p.maxHp}  mana ${p.mana}/${p.maxMana}  armor ${p.armor}  MR ${p.magicResist}  crit ${(computeCritChance(p) * 100).toFixed(0)}%`,
-    `  move speed ${p.moveSpeed.toFixed(1)} (base ${p.baseMoveSpeed})`,
+    `  move speed ${p.moveSpeed.toFixed(1)} (base ${p.baseMoveSpeed})  |  Lv${p.level} xp ${Math.floor(p.xp)}  gold ${Math.floor(p.gold)}  cs ${p.cs}`,
     `  attack speed ${p.attackSpeed.toFixed(3)} (base ${p.baseAttackSpeed.toFixed(3)})  T ${(1 / p.attackSpeed).toFixed(3)}s  W ${computeWindup(atk, p.attackSpeed, p.baseAttackSpeed).toFixed(3)}s`,
     `  attack [${p.attackState}]${p.attackMoveTarget ? ' attack-move' : ''}  AD ${p.attackDamage}  range ${atk.range} (+${WINDUP_CANCEL_LEEWAY})`,
     `  skills ${Object.entries(p.skills).map(([k, st]) => `${k} Lv${st.level} cd ${st.cooldown.toFixed(2)}`).join('  ') || '-'}${p.casting ? `  [시전 중 ${p.casting.skill} ${p.casting.remaining.toFixed(2)}s]` : ''}  ${Object.entries(p.summoners ?? {}).map(([k, st]) => `${k} cd ${st.cooldown.toFixed(1)}`).join(' ')}  AP ${p.abilityPower}  bonus AD ${p.attackDamage - p.baseAttackDamage}${p.marks.length ? `  [표식 ${p.marks.map((m) => `${m.skill} ${m.remaining.toFixed(1)}s`).join(', ')}]` : ''}`,
