@@ -8,7 +8,7 @@ import { tickPassive } from './passive.js';
 import { submitCommand, runQueuedCommands } from './commands.js';
 import { tickSummonerCooldowns } from './summoners.js';
 import { updateAttack, updateAttackMove, updateProjectile, computeAttackSpeed } from './attack.js';
-import { tickPassiveGold, rewardMinionKill } from './economy.js';
+import { tickPassiveGold, rewardMinionKill, rewardTurretKill } from './economy.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits } from './minions.js';
 
@@ -170,7 +170,11 @@ export function update(state, inputs, dt) {
   }
 
   // 5. 포탑: 파괴 확인 → 대상 선택(이번 틱 피해로 어그로 전환) → 포착 → 선딜레이 → 발사 (투사체는 다음 틱부터 움직인다)
-  for (const id in turrets) checkTurretDestroyed(turrets[id], ctx);
+  for (const id in turrets) {
+    const was = turrets[id].destroyed;
+    checkTurretDestroyed(turrets[id], ctx);
+    if (!was && turrets[id].destroyed) rewardTurretKill(turrets[id], players, ctx); // 파괴 보상 (economy.js)
+  }
   for (const id in turrets) {
     const shot = updateTurret(turrets[id], units, ctx.events, dt);
     if (shot) projectiles.push({ id: nextId++, ...shot });

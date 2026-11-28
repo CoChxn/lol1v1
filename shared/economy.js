@@ -3,7 +3,7 @@
 // - 경험치: 적 미니언이 죽을 때 그 미니언 근처(xpRange, 중심 ~ 중심)에 있는 상대 팀 챔피언이 받는다 (막타와 무관).
 // - 레벨: 누적 경험치로 정한다 (xpTable). 레벨에 따른 스탯 성장·스킬 포인트는 아직 없다.
 // - 시작 골드, 자동 골드(passiveGold)
-// - 포탑 파괴 보상은 아직 없다.
+// - 포탑 파괴: 부순 팀(포탑과 다른 팀) 챔피언 모두에게 turretReward 골드. 위치·막타와 상관없고 미니언이 부숴도 준다.
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 
@@ -13,6 +13,7 @@ export const ECONOMY = {
   // 자동 골드: startAt초부터 interval초마다 amount (매 틱 조금씩 나눠서 들어온다 = 초당 amount ÷ interval)
   passiveGold: { startAt: 65, amount: 20.4, interval: 10 },
   xpRange: 1400, // 경험치를 받는 거리 (죽은 미니언 중심 ~ 챔피언 중심)
+  turretReward: 250, // 포탑 파괴: 부순 팀 챔피언 모두에게 (위치·막타와 상관없이)
   maxLevel: 18,
   // 레벨 n+1이 되는 데 필요한 누적 경험치 (xpTable[0] = 2레벨, ... xpTable[16] = 18레벨)
   xpTable: [280, 660, 1140, 1720, 2400, 3180, 4060, 5040, 6120, 7300, 8580, 9960, 11440, 13020, 14700, 16480, 18360],
@@ -76,5 +77,15 @@ export function rewardMinionKill(minion, killerId, players, ctx) {
     const levels = addXp(p, xp);
     ctx.events.push({ type: 'xp', targetId: p.id, amount: xp });
     if (levels > 0) ctx.events.push({ type: 'levelUp', targetId: p.id, level: p.level });
+  }
+}
+
+/** 포탑이 부서졌을 때 보상: 상대 팀 챔피언 모두에게 골드 (전역) */
+export function rewardTurretKill(turret, players, ctx) {
+  for (const id in players) {
+    const p = players[id];
+    if (p.team === turret.team) continue;
+    p.gold += ECONOMY.turretReward;
+    ctx.events.push({ type: 'gold', targetId: p.id, amount: ECONOMY.turretReward, x: turret.x, y: turret.y, turret: true });
   }
 }

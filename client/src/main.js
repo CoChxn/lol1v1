@@ -137,6 +137,11 @@ startLoop({
       // 내 골드(막타한 미니언 자리)·레벨업
       if (ev.type === 'gold' && ev.targetId === MY_ID) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y - 50 });
       if (ev.type === 'levelUp' && target) renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 60 });
+      if (ev.type === 'turretDestroyed') {
+        const t = state.turrets?.[ev.turretId];
+        const mine = t && t.team === state.players[MY_ID]?.team;
+        renderer.banner.show(`${t?.team === 'blue' ? '파랑' : '빨강'} 포탑 파괴!`, mine ? '#ff8080' : '#9fd0ff');
+      }
       if (ev.type === 'flash') renderer.flashEffects.add(ev);
       renderer.combatLog.add(ev, state);
     }

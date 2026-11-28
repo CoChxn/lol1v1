@@ -1922,7 +1922,30 @@ try {
   // 개발자 입력: 경험치를 바꾸면 레벨도 맞춘다
   q = step(q, [{ playerId: 'a', type: 'debug', action: 'setStat', stat: 'xp', value: 1720 }]);
   if (q.players.a.level !== 5) throw new Error('개발자 입력으로 경험치를 바꿨는데 레벨이 맞춰지지 않았습니다');
-  console.log(`✓ 골드·경험치 (시작 ${ECONOMY.startingGold}, 막타 골드·CS, 경험치 ${ECONOMY.xpRange} 안·막타 무관, 미니언 막타는 골드 없음, 같은 팀 미니언 경험치 없음, 대포 골드 증가, 레벨업, 자동 골드 ${ECONOMY.passiveGold.startAt}초부터 ${ECONOMY.passiveGold.amount}/${ECONOMY.passiveGold.interval}초)`);
+  // 포탑 파괴: 부순 팀 챔피언 모두에게 위치와 상관없이 (미니언이 부숴도), 부서진 팀은 없음, 한 번만
+  {
+    let w = createGameState({ turrets: true });
+    w = addPlayer(w, createPlayer({ id: 'b', name: 'b', team: 'blue', ...laneToWorldTest(500), championId: id }));
+    w = addPlayer(w, createPlayer({ id: 'r', name: 'r', team: 'red', ...laneToWorldTest(15500), championId: id }));
+    const T = w.turrets['turret-red'];
+    const tl = worldToLane(TEST_MAP, T.x, T.y);
+    const killer = mk('k', 'blue', 'cannon', tl.u - 300, tl.v, { attackSpeed: 1 });
+    w = { ...w, minions: { k: killer }, turrets: { ...w.turrets, 'turret-red': { ...T, hp: 5, attackTimer: 1e9 } } };
+    const g0 = { b: w.players.b.gold, r: w.players.r.gold };
+    let destroyedAt = null;
+    for (let i = 0; i < 90 && destroyedAt === null; i++) {
+      w = step(w);
+      if (w.events.some((e) => e.type === 'turretDestroyed')) destroyedAt = w.tick;
+    }
+    if (destroyedAt === null) throw new Error('포탑 파괴 검사 준비: 포탑이 부서지지 않았습니다');
+    const gotB = w.players.b.gold - g0.b;
+    const gotR = w.players.r.gold - g0.r;
+    if (!near(gotB, ECONOMY.turretReward, 0.5) || !near(gotR, 0, 0.5)) throw new Error(`포탑 파괴 보상 파랑 ${gotB.toFixed(1)}, 빨강 ${gotR.toFixed(1)} (예상 ${ECONOMY.turretReward}, 0)`);
+    const after = w.players.b.gold;
+    w = run3(w, 30);
+    if (Math.abs(w.players.b.gold - after) > 1) throw new Error('포탑 파괴 보상이 한 번 넘게 들어왔습니다');
+  }
+  console.log(`✓ 골드·경험치 (포탑 파괴 전역 ${ECONOMY.turretReward}, 시작 ${ECONOMY.startingGold}, 막타 골드·CS, 경험치 ${ECONOMY.xpRange} 안·막타 무관, 미니언 막타는 골드 없음, 같은 팀 미니언 경험치 없음, 대포 골드 증가, 레벨업, 자동 골드 ${ECONOMY.passiveGold.startAt}초부터 ${ECONOMY.passiveGold.amount}/${ECONOMY.passiveGold.interval}초)`);
 } catch (e) {
   fail(`골드·경험치: ${e.message}`);
 }

@@ -11,6 +11,7 @@ import { createDamageNumbers } from './damageNumbers.js';
 import { drawSkillIndicator } from './skillIndicator.js';
 import { drawSkillBar } from './skillBar.js';
 import { createFlashEffects } from './flashEffect.js';
+import { createBanner } from './banner.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
 import { drawInfoPanel, drawModeBadge, drawTimeBanner } from './debug/infoPanel.js';
 import { createCombatLog } from './debug/combatLog.js';
@@ -23,6 +24,7 @@ export function createRenderer(canvas) {
   const damageNumbers = createDamageNumbers();
   const flashEffects = createFlashEffects();
   const combatLog = createCombatLog();
+  const banner = createBanner();
 
   // FPS 측정용
   let frames = 0;
@@ -98,6 +100,7 @@ export function createRenderer(canvas) {
     // 화면 고정 UI
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (me) drawSkillBar(ctx, canvas.width, canvas.height, me);
+    banner.draw(ctx, canvas.width);
     if (ui.devMode) {
       drawInfoPanel(ctx, state, myId, { fps, combatLog });
       drawOverlayLegend(ctx, canvas.width, canvas.height);
@@ -107,5 +110,5 @@ export function createRenderer(canvas) {
     drawModeBadge(ctx, canvas.width, ui.devMode);
   }
 
-  return { render, camera, clickMarker, damageNumbers, combatLog, flashEffects };
+  return { render, camera, clickMarker, damageNumbers, combatLog, flashEffects, banner };
 }
