@@ -15,7 +15,7 @@ import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recal
 import { drawMinimap, minimapLayout, minimapToWorld } from './minimap.js';
 import { drawMatchHud } from './matchHud.js';
 import { drawScoreboard } from './scoreboard.js';
-import { targetInfo, drawTargetPanel, drawSelectionRing, findUnit } from './targetPanel.js';
+import { targetInfo, drawTargetPanel } from './targetPanel.js';
 import { matchRuleText, MATCH } from '@lol1v1/shared';
 import { createBanner } from './banner.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
@@ -100,14 +100,6 @@ export function createRenderer(canvas) {
     drawMinions(ctx, prevState, state, alpha);
     if (ui.devMode) drawMinionDebug(ctx, prevState, state, alpha);
     drawRecallEffects(ctx, prevState, state, alpha); // 귀환 중 발밑 효과 (몸 아래)
-    // 대상 정보창으로 고른 유닛 발밑 원
-    if (ui.targetId) {
-      const sel = findUnit(state, ui.targetId);
-      if (sel) {
-        const pos = sel.kind === 'champion' ? lerpPlayerPos(prevState.players[ui.targetId], sel.unit, alpha) : sel.unit;
-        drawSelectionRing(ctx, pos.x, pos.y, sel.unit.gameplayRadius, sel.unit.team === me?.team);
-      }
-    }
     drawPlayers(ctx, prevState, state, alpha, myId, upright);
     if (ui.devMode) drawDebugOverlays(ctx, prevState, state, alpha, upright);
     drawProjectiles(ctx, prevState, state, alpha);

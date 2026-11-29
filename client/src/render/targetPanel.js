@@ -210,14 +210,3 @@ export function drawTargetPanel(ctx, x, y, info) {
   ctx.fillText(info.name, rx + barW / 2, y + 80);
   ctx.restore();
 }
-
-/** 선택한 유닛 발밑의 얇은 원 (월드 좌표에서, 아군 초록·적 빨강) */
-export function drawSelectionRing(ctx, x, y, radius, ally) {
-  ctx.save();
-  ctx.strokeStyle = ally ? 'rgba(90, 230, 110, 0.9)' : 'rgba(255, 80, 80, 0.9)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(x, y, radius + 8, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
