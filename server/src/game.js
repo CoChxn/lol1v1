@@ -63,7 +63,8 @@ function roundPos(o) {
 
 // 미니언에서 화면에 필요한 값. 이름·반경처럼 종류(minionType)로 정해지는 값은 보내지 않고
 // 클라이언트가 shared 데이터(MINIONS)로 채운다 (client/src/net/snapshot.js)
-const MINION_FIELDS = ['id', 'minionType', 'team', 'x', 'y', 'hp', 'maxHp', 'ghosted', 'attackTargetId', 'attackState'];
+// upgrade: 업그레이드 횟수 (대상 정보창의 공격력·레벨 배지 계산용)
+const MINION_FIELDS = ['id', 'minionType', 'team', 'x', 'y', 'hp', 'maxHp', 'ghosted', 'attackTargetId', 'attackState', 'upgrade'];
 
 /** 전송용 상태: 화면에 필요한 값만 */
 export function snapshot(state) {

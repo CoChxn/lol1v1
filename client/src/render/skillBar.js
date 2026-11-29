@@ -1,7 +1,7 @@
 // 화면 아래 스킬 칸: 키, 이름, 레벨(칸 위쪽 점), 마나, 쿨타임 숫자. 왼쪽에 챔피언 레벨·경험치·스킬 포인트, 오른쪽에 골드·CS.
 // 스킬 포인트가 있으면 올릴 수 있는 스킬 칸 위에 "+" 버튼 (누르거나 Alt+키로 찍는다, 3-5).
 // 찍지 않은(0레벨) 스킬은 어둡게 그린다.
-import { SKILL_KEYS, getSkillData, levelValue, castBlockReason, getPassiveData, getSummonerData, levelProgress, skillLevelBlockReason, skillMaxLevel } from '@lol1v1/shared';
+import { SKILL_KEYS, getSkillData, levelValue, skillCooldown, castBlockReason, getPassiveData, getSummonerData, levelProgress, skillLevelBlockReason, skillMaxLevel } from '@lol1v1/shared';
 
 const SIZE = 64;
 const GAP = 10;
@@ -50,7 +50,7 @@ export function drawSkillBar(ctx, width, height, player) {
 
     // 쿨타임: 남은 비율만큼 어둡게 + 숫자
     if (st.cooldown > 0) {
-      const total = levelValue(data.cooldown, st.level);
+      const total = skillCooldown(player, data, st.level); // 스킬 가속 적용
       const ratio = total > 0 ? Math.min(st.cooldown / total, 1) : 0;
       ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
       ctx.fillRect(x + 3, y + 3 + (SIZE - 6) * (1 - ratio), SIZE - 6, (SIZE - 6) * ratio);

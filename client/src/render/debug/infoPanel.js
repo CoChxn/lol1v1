@@ -50,12 +50,12 @@ export function drawInfoPanel(ctx, state, myId, { fps, combatLog, net }) {
     '[키] 1: 내 체력-100  2: 내 마나-50  3: 모두 회복  4: 둔화 40% 3초',
     '     5: 이속 +50% 3초  6: 공속 +100% 3초  7: 치명타 100% 3초  8: 허수아비 방어력  9: 쿨타임 없음',
     '     Q: 스킬 조준(떼면 시전)  F: 점멸  B: 귀환  Alt+Q: 스킬 찍기  A+좌클릭: 어택땅  S: 정지  P: 일시정지  N: 한 틱  M: 속도  F2: 개발자 모드 끄기',
-    '     미니맵: 좌클릭(누르는 동안) 카메라 이동  우클릭: 그 지점으로 이동  Tab(누르는 동안): 점수판',
+    '     미니맵: 좌클릭(누르는 동안) 카메라 이동  우클릭: 그 지점으로 이동  Tab(누르는 동안): 점수판  좌클릭: 대상 정보',
   ], '#cde') + 8;
 
   const log = combatLog.entries();
   if (log.length) {
-    panel(
+    y += 8 + panel(
       ctx,
       10,
       y,
@@ -69,6 +69,7 @@ export function drawInfoPanel(ctx, state, myId, { fps, combatLog, net }) {
       '#fd8',
     );
   }
+  return y; // 정보 패널 아래 끝 (대상 정보창을 그 아래에 둔다)
 }
 
 /** 오른쪽 위 모드 표시 */

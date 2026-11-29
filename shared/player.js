@@ -50,6 +50,7 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     attackMoveWalking: false, // 어택땅 목적지로 걸어가는 중인지 (멈추면 도착으로 본다)
     attackWindupTargetId: null, // 지금 선딜레이 중인 평타의 대상 ID
     abilityPower: 0, // 주문력 (AP)
+    abilityHaste: 0, // 스킬 가속: 스킬 쿨타임 × 100 / (100 + 스킬 가속) (skills.js skillCooldown). 아이템 등으로 오를 예정
     baseAttackDamage: champ.attack.damage, // 기본 공격력 (챔피언 값). 추가 공격력 = attackDamage − baseAttackDamage
     attackDamage: champ.attack.damage, // 총 공격력(AD). 챔피언 값으로 시작 (아이템 등으로 바뀔 수 있음)
     baseAttackSpeed: champ.attack.attackSpeed, // 기본 공격속도 (b). 챔피언 값으로 시작

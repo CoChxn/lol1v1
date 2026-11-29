@@ -19,6 +19,7 @@ export const DEBUG_STATS = {
   maxMana: { min: 0 },
   attackDamage: { min: 0 },
   abilityPower: { min: 0 },
+  abilityHaste: { min: 0 },
   baseAttackSpeed: { min: 0.2, max: () => 3.003 },
   bonusAttackSpeed: { min: -1 },
   armor: {},

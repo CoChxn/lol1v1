@@ -1,8 +1,10 @@
-// 클라이언트 검사: 스냅샷 보간(4-3), 미니맵 좌표 변환(3-7), Tab 점수판 값(5-4) 로직을 화면 없이 확인한다. (루트 `npm run check`에서 함께 실행)
+// 클라이언트 검사: 스냅샷 보간(4-3), 미니맵 좌표 변환(3-7), Tab 점수판 값(5-4), 대상 정보창 값 로직을 화면 없이 확인한다. (루트 `npm run check`에서 함께 실행)
 import { createSnapshotBuffer, INTERP_DELAY } from '../src/net/interpolation.js';
 import { minimapLayout, worldToMinimap, minimapToWorld, MINIMAP_SIZE, MINIMAP_MARGIN } from '../src/render/minimap.js';
 import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1/shared';
 import { scoreboardRows } from '../src/render/scoreboard.js';
+import { targetInfo } from '../src/render/targetPanel.js';
+import { createMinion } from '@lol1v1/shared';
 
 let failed = false;
 const fail = (m) => {
@@ -129,6 +131,33 @@ try {
   console.log('✓ Tab 점수판 값 (파랑 위, 레벨·킬/데스·CS, 내 줄, 골드 없음, 죽으면 부활까지 남은 초)');
 } catch (e) {
   fail(`Tab 점수판: ${e.message}`);
+}
+
+// 대상 정보창 값: 챔피언·미니언·포탑 모두 같은 항목, 없는 값은 null, 사라진 대상은 null
+try {
+  let st = createGameState({ turrets: true, minions: false });
+  st = addPlayer(st, { ...createPlayer({ id: 'me', name: '나', team: 'blue', x: 0, y: 0 }), abilityHaste: 20, cs: 12, kills: 1, deaths: 2 });
+  st = addPlayer(st, { ...createPlayer({ id: 'op', name: '상대', team: 'red', x: 0, y: 0 }), dead: true, hp: 0, respawnTimer: 4.2 });
+  const m = createMinion({ id: 'm1', team: 'red', type: 'caster', upgrade: 3, wave: 2, map: st.map });
+  st = { ...st, minions: { m1: m } };
+  const me = targetInfo(st, 'me', 'me');
+  const op = targetInfo(st, 'op', 'me');
+  const mi = targetInfo(st, 'm1', 'me');
+  const tu = targetInfo(st, 'turret-red', 'me');
+  const keysOf = (o) => Object.keys(o).sort().join() + '|' + Object.keys(o.stats).sort().join();
+  if (!me || !op || !mi || !tu) throw new Error('대상 정보가 없습니다');
+  if (new Set([keysOf(me), keysOf(op), keysOf(mi), keysOf(tu)]).size !== 1) throw new Error('대상 종류마다 항목 구성이 다릅니다');
+  if (!me.ally || op.ally || mi.ally || tu.ally) throw new Error('아군/적 구분이 다릅니다');
+  if (me.stats.haste !== 20 || me.cs !== 12 || me.kd !== '1/2' || me.level !== 1 || me.mana === null) throw new Error('챔피언 값이 다릅니다');
+  if (!op.dead || op.respawn !== 5) throw new Error('죽은 챔피언의 부활 시간이 다릅니다');
+  if (mi.level !== 3 || mi.stats.ad !== m.attackDamage || mi.mana !== null || mi.stats.ap !== null || mi.stats.haste !== null || mi.stats.crit !== null || mi.cs !== null) throw new Error('미니언 값이 다릅니다 (없는 값은 null)');
+  if (tu.level !== null || tu.stats.ms !== null || tu.mana !== null || !(tu.stats.ad > 0) || !(tu.stats.as > 0)) throw new Error('포탑 값이 다릅니다');
+  // 사라진 대상: 죽은 미니언, 부서진 포탑, 없는 ID
+  const gone = { ...st, minions: { m1: { ...m, hp: 0 } }, turrets: { ...st.turrets, 'turret-red': { ...st.turrets['turret-red'], destroyed: true } } };
+  if (targetInfo(gone, 'm1', 'me') || targetInfo(gone, 'turret-red', 'me') || targetInfo(st, 'nope', 'me')) throw new Error('사라진 대상의 정보가 남아 있습니다');
+  console.log('✓ 대상 정보창 값 (챔피언·미니언·포탑 같은 항목, 없는 값 —, 아군/적, 스킬 가속·CS·킬/데스, 미니언 업그레이드·공격력, 죽음·부활, 사라진 대상 닫힘)');
+} catch (e) {
+  fail(`대상 정보창: ${e.message}`);
 }
 
 if (failed) {

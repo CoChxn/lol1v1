@@ -2518,6 +2518,30 @@ try {
   fail(`경기 종료·항복: ${e.message}`);
 }
 
+// 스킬 가속: 쿨타임 × 100 / (100 + 스킬 가속), 소환사 주문은 그대로
+try {
+  const id = Object.keys(CHAMPIONS)[0];
+  const data = CHAMPIONS[id].skills.Q;
+  const cast = (haste) => {
+    let q = createGameState();
+    q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', championId: id, ...laneToWorldTest(3000) }));
+    q = { ...q, players: { ...q.players, a: { ...q.players.a, abilityHaste: haste } } };
+    q = step(q, [{ playerId: 'a', type: 'cast', skill: 'Q', ...laneToWorldTest(3500) }, { playerId: 'a', type: 'summoner', slot: 'F', ...laneToWorldTest(3100) }]);
+    return q.players.a;
+  };
+  const base = data.cooldown[0];
+  const a0 = cast(0);
+  const a100 = cast(100);
+  const a25 = cast(25);
+  // 시전한 틱에 쿨타임이 한 번 줄어들 수 있어 한 틱 오차 허용
+  const near2 = (x, y) => Math.abs(x - y) <= TICK_DT + 1e-6;
+  if (!near2(a0.skills.Q.cooldown, base) || !near2(a100.skills.Q.cooldown, base / 2) || !near2(a25.skills.Q.cooldown, base * 0.8)) throw new Error(`스킬 가속 쿨타임 (0: ${a0.skills.Q.cooldown}, 25: ${a25.skills.Q.cooldown}, 100: ${a100.skills.Q.cooldown}, 기본 ${base})`);
+  if (Math.abs(a0.summoners.F.cooldown - a100.summoners.F.cooldown) > 1e-9) throw new Error('스킬 가속이 소환사 주문 쿨타임에 적용되었습니다');
+  console.log(`✓ 스킬 가속 (Q ${base}초 → 가속 25: ${(base * 0.8).toFixed(2)}초, 100: ${(base / 2).toFixed(2)}초, 소환사 주문은 그대로)`);
+} catch (e) {
+  fail(`스킬 가속: ${e.message}`);
+}
+
 if (failed) {
   console.log('\n검사 실패: 위 항목을 고친 뒤 다시 실행하세요.');
   process.exit(1);

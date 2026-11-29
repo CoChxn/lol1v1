@@ -34,6 +34,15 @@ export function getSkillData(player, key) {
   return getChampion(player.championId).skills?.[key] ?? null;
 }
 
+/**
+ * 스킬 가속을 적용한 쿨타임 (롤과 같은 공식): 쿨타임 × 100 / (100 + 스킬 가속)
+ * 예: 스킬 가속 100이면 쿨타임 절반. 소환사 주문에는 적용하지 않는다
+ */
+export function skillCooldown(player, data, level) {
+  const haste = Math.max(player.abilityHaste ?? 0, 0);
+  return (levelValue(data.cooldown, level) * 100) / (100 + haste);
+}
+
 /** 레벨별 배열에서 현재 레벨 값 */
 export function levelValue(values, level) {
   return values[Math.min(Math.max(level, 1), values.length) - 1];
@@ -98,7 +107,7 @@ export function orderCast(player, key, x, y) {
 
   const st = player.skills[key];
   spendMana(player, levelValue(data.manaCost, st.level));
-  if (!player.noCooldown) st.cooldown = levelValue(data.cooldown, st.level);
+  if (!player.noCooldown) st.cooldown = skillCooldown(player, data, st.level); // 스킬 가속 적용
   // 평타 선딜레이 중이었다면 취소된다 (스킬 시전도 다른 명령)
   cancelWindup(player);
   // 2. 발동: normal → 시전 시간 뒤 효과 발동

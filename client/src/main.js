@@ -8,6 +8,7 @@ import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
 import { pickLevelButton } from './render/skillBar.js';
+import { findUnit } from './render/targetPanel.js';
 import { createDevMode } from './dev/devMode.js';
 import { createStatPanel } from './dev/statPanel.js';
 import { createTimeControl } from './dev/timeControl.js';
@@ -98,6 +99,24 @@ function pickEnemy(wx, wy) {
   }
   return best;
 }
+
+/** 그 지점의 유닛 (대상 정보창): 살아 있는 챔피언·미니언, 부서지지 않은 포탑 중 가장 가까운 것 */
+function pickUnit(wx, wy) {
+  const s = hudState();
+  let best = null;
+  let bestDist = Infinity;
+  const units = [...Object.values(s.players), ...Object.values(s.turrets ?? {}).filter((t) => !t.destroyed), ...Object.values(s.minions ?? {})];
+  for (const u of units) {
+    if (u.hp <= 0) continue;
+    const d = Math.hypot(u.x - wx, u.y - wy);
+    if (d <= (u.selectionRadius ?? u.gameplayRadius) && d < bestDist) {
+      best = u.id;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+let selectedId = null; // 대상 정보창에 보이는 유닛
 
 /**
  * 경기 결과 화면 (5-2): 그리는 상태에서 경기가 끝났으면 한 번 띄운다
@@ -205,6 +224,7 @@ function resetGame(rule = state.match?.rule) {
   prevState = state;
   pendingInputs = [];
   resultShownFor = null;
+  selectedId = null;
 }
 
 /** 상대 ID: 연습은 허수아비, 온라인은 다른 플레이어 */
@@ -240,6 +260,9 @@ const inputControl = setupInput(canvas, {
   onMinimapRelease: () => cameraControl.minimapRelease(),
   // Tab 점수판 (5-4): 연습·온라인 게임 화면에서만 (결과 화면·메뉴·확인 창이 떠 있으면 안 됨)
   canScoreboard: () => (isPractice() || isOnlineGame()) && lobbyUI.current === 'hidden',
+  // 대상 정보창
+  pickUnit,
+  onSelect: (id) => (selectedId = id),
   // 쿨타임이 선입력 허용 시간(queueTime)보다 많이 남았으면 범위 표시를 띄우지 않는다
   canAim(skill) {
     const me = hudState().players[myId];
@@ -294,7 +317,9 @@ startLoop({
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : state, scoreboard: inputControl.isScoreboardOpen() });
+    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : state, scoreboard: inputControl.isScoreboardOpen(), targetId: selectedId });
+    // 대상이 사라지면(미니언 죽음·포탑 파괴·게임이 바뀜) 정보창을 닫는다
+    if (selectedId && !findUnit(hudState(), selectedId)) selectedId = null;
     checkMatchEnd();
   },
 });
@@ -482,6 +507,7 @@ const connection = createConnection({
     if (mode !== 'online' && mode !== 'onlineGame' && !data.resumed) return;
     rematch = 'none';
     opponentGone = false;
+    selectedId = null;
     reconnecting = false;
     opponentOfflineUntil = null;
     resultShownFor = null;
@@ -543,7 +569,7 @@ const devLog = import.meta.env.DEV ? { events: [], hpByTick: {} } : null;
 
 // 개발용: 브라우저 콘솔에서 상태 확인 (window.__game.state)
 if (import.meta.env.DEV) {
-  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get myId() { return myId; }, get camera() { return renderer.camera; }, log: devLog };
+  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get myId() { return myId; }, get camera() { return renderer.camera; }, get selectedId() { return selectedId; }, log: devLog };
   window.__cam = renderer.camera;
   window.__aim = () => inputControl.getAim()?.skill ?? null;
 }

@@ -11,6 +11,7 @@ const FIELDS = [
   ['maxMana', '최대 마나', 10, 0],
   ['attackDamage', '공격력 (AD)', 1, 1],
   ['abilityPower', '주문력 (AP)', 1, 1],
+  ['abilityHaste', '스킬 가속', 1, 1],
   ['baseAttackSpeed', '공격속도 (초당, 0.2~3.003)', 0.05, 3],
   ['armor', '방어력', 1, 1],
   ['magicResist', '마법 저항력', 1, 1],

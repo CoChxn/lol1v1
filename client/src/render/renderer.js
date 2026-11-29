@@ -15,6 +15,7 @@ import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recal
 import { drawMinimap, minimapLayout, minimapToWorld } from './minimap.js';
 import { drawMatchHud } from './matchHud.js';
 import { drawScoreboard } from './scoreboard.js';
+import { targetInfo, drawTargetPanel, drawSelectionRing, findUnit } from './targetPanel.js';
 import { matchRuleText, MATCH } from '@lol1v1/shared';
 import { createBanner } from './banner.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
@@ -99,6 +100,14 @@ export function createRenderer(canvas) {
     drawMinions(ctx, prevState, state, alpha);
     if (ui.devMode) drawMinionDebug(ctx, prevState, state, alpha);
     drawRecallEffects(ctx, prevState, state, alpha); // 귀환 중 발밑 효과 (몸 아래)
+    // 대상 정보창으로 고른 유닛 발밑 원
+    if (ui.targetId) {
+      const sel = findUnit(state, ui.targetId);
+      if (sel) {
+        const pos = sel.kind === 'champion' ? lerpPlayerPos(prevState.players[ui.targetId], sel.unit, alpha) : sel.unit;
+        drawSelectionRing(ctx, pos.x, pos.y, sel.unit.gameplayRadius, sel.unit.team === me?.team);
+      }
+    }
     drawPlayers(ctx, prevState, state, alpha, myId, upright);
     if (ui.devMode) drawDebugOverlays(ctx, prevState, state, alpha, upright);
     drawProjectiles(ctx, prevState, state, alpha);
@@ -127,8 +136,11 @@ export function createRenderer(canvas) {
     if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
     // Tab 점수판 (5-4): 누르고 있는 동안, 다른 화면 고정 UI 위에
     if (ui.scoreboard) drawScoreboard(ctx, canvas.width, canvas.height, ui.matchState ?? state, myId);
+    // 대상 정보창 (왼쪽 위. 개발자 모드면 정보 패널 아래)
+    let panelY = 10;
+    if (ui.devMode) panelY = drawInfoPanel(ctx, state, myId, { fps, combatLog, net: ui.net }) + 8;
+    if (ui.targetId) drawTargetPanel(ctx, 10, panelY, targetInfo(ui.matchState ?? state, ui.targetId, myId));
     if (ui.devMode) {
-      drawInfoPanel(ctx, state, myId, { fps, combatLog, net: ui.net });
       drawOverlayLegend(ctx, canvas.width, canvas.height);
       if (ui.cameraControl) drawCameraDebug(ctx, camera, ui.cameraControl.status());
       if (ui.time) drawTimeBanner(ctx, canvas.width, state, ui.time);

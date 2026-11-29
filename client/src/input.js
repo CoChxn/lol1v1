@@ -13,6 +13,7 @@
 // - B: 귀환(recall). 스킬 조준·어택땅 모드 취소
 // - 미니맵(3-7): 좌클릭·끌기 = 카메라 이동(onMinimapPan, 떼면 onMinimapRelease). 스킬 조준·어택땅은 그대로 둔다
 //               우클릭·끌기 = 그 지점으로 이동(move). 스킬 조준·어택땅 취소
+// - 좌클릭 (조준·어택땅이 아닐 때): 유닛을 고르면 대상 정보창, 빈 땅이면 닫기 (onSelect)
 // - Tab (누르고 있는 동안): 점수판 (5-4). 게임 화면에서만, 브라우저의 Tab 포커스 이동은 막는다
 // - Alt+Q/W/E/R 또는 스킬 칸 위 "+" 좌클릭: 스킬 포인트로 스킬 올리기(levelSkill). 조준하지 않는다
 
@@ -29,6 +30,8 @@
  * @param {(sx: number, sy: number, clamp?: boolean) => {x: number, y: number}|null} [opts.pickMinimap]  화면 위치가 미니맵 위면 월드 좌표
  * @param {(x: number, y: number) => void} [opts.onMinimapPan]  미니맵 좌클릭·끌기 (카메라)
  * @param {() => void} [opts.onMinimapRelease]  미니맵 좌클릭을 뗌
+ * @param {(wx: number, wy: number) => string|null} [opts.pickUnit]  그 지점의 유닛 ID (아군·적·미니언·포탑)
+ * @param {(id: string|null) => void} [opts.onSelect]  대상 정보창 대상 바꾸기 (null이면 닫기)
  * @param {() => boolean} [opts.canScoreboard]  지금 Tab 점수판을 열 수 있는지 (게임 화면일 때)
  * @param {(sx: number, sy: number) => string|null} [opts.pickLevelButton]  그 화면 위치의 스킬 올리기 버튼 (스킬 키)
  * @returns {{ isAttackMoveMode: () => boolean, getAim: () => ({ skill: string, x: number, y: number } | null) }}
@@ -48,6 +51,8 @@ export function setupInput(
     onMinimapPan = () => {},
     onMinimapRelease = () => {},
     canScoreboard = () => false,
+    pickUnit = () => null,
+    onSelect = () => {},
   },
 ) {
   let rightHeld = false;
@@ -154,6 +159,10 @@ export function setupInput(
     } else if (e.button === 0 && attackMoveMode) {
       attackMoveMode = false;
       sendAttackMove(e);
+    } else if (e.button === 0) {
+      // 일반 좌클릭: 유닛이면 대상 정보창, 빈 땅이면 닫기
+      const { x, y } = screenToWorld(e.clientX, e.clientY);
+      onSelect(pickUnit(x, y));
     }
     updateCursor();
   });

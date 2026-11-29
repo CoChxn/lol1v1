@@ -121,6 +121,8 @@ try {
   }
   const snap = g2.snapshot();
   if (snap.map || snap.recentHits || snap.waves.queue) throw new Error('전송 상태에 서버 내부 값이 들어 있습니다');
+  const someMinion = Object.values(snap.minions)[0];
+  if (someMinion && !(someMinion.upgrade >= 1)) throw new Error('미니언 전송 값에 업그레이드 횟수가 없습니다');
   if (maxBytes > 10000) throw new Error(`전송 상태가 너무 큽니다 (${maxBytes}B, 미니언 ${maxMinions})`);
   console.log(`✓ 방 게임 (두 챔피언 시작 지점, 보낸 사람 캐릭터만 이동, 잘못된 입력·다른 방 무시, 개발용 서버만 개발자 입력, 전송 상태 최대 ${(maxBytes / 1024).toFixed(1)}KB·미니언 ${maxMinions})`);
 } catch (err) {
