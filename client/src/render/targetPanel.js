@@ -1,6 +1,6 @@
 // 대상 정보창 (롤의 대상 창과 비슷한 형식, 화면 쪽 기능). 유닛을 좌클릭하면 화면 왼쪽 위에 보인다.
 // 챔피언·미니언·포탑 모두 같은 틀이다.
-// 값이 0인 것과 그 유닛에 없는 값은 다르게 보인다: 0은 다른 값처럼 밝게 "0", 없는 값은 칸 전체(아이콘 포함)를 어둡게 하고 "없음"
+// 값이 0인 것과 그 유닛에 없는 값은 다르게 보인다: 0은 다른 값처럼 밝게 "0", 없는 값은 칸 전체(아이콘 포함)를 어둡게 하고 "—"
 //   왼쪽: 능력치 2열 × 4줄 (공격력·주문력 / 방어력·마법 저항력 / 공격속도·스킬 가속 / 치명타 확률·이동속도)
 //   가운데: 초상화 + 왼쪽 아래 레벨 배지 (미니언은 업그레이드 횟수)
 //   오른쪽: CS·킬/데스, 체력 막대(아군 초록·적 빨강), 마나 막대, 이름 줄
@@ -24,7 +24,7 @@ export function findUnit(state, id) {
 }
 
 /**
- * 창에 넣을 값. 모든 종류가 같은 항목을 갖고, 없는 값은 null ("없음"으로 표시), 값이 0이면 0
+ * 창에 넣을 값. 모든 종류가 같은 항목을 갖고, 없는 값은 null ("—"로 표시), 값이 0이면 0
  * @returns {null | { kind, team, ally, portrait, name, level, cs, kd, hp, maxHp, mana, maxMana, dead, respawn, stats: { ad, ap, armor, mr, as, haste, crit, ms } }}
  */
 export function targetInfo(state, id, myId) {
@@ -132,9 +132,8 @@ export function drawTargetPanel(ctx, x, y, info) {
     ctx.fillStyle = missing ? MISSING_ICON : '#b8a878';
     ctx.fillText(icon, cx, cy);
     if (missing) {
-      ctx.font = '11px sans-serif';
       ctx.fillStyle = MISSING_TEXT;
-      ctx.fillText('없음', cx + 17, cy);
+      ctx.fillText('—', cx + 17, cy);
     } else {
       ctx.fillStyle = '#e6e9ef';
       ctx.fillText(String(fmt(v)), cx + 17, cy);
@@ -177,11 +176,11 @@ export function drawTargetPanel(ctx, x, y, info) {
   ctx.fillStyle = info.cs === null ? MISSING_ICON : '#b8a878';
   ctx.fillText('CS', rx, y + 16);
   ctx.fillStyle = info.cs === null ? MISSING_TEXT : '#e6e9ef';
-  ctx.fillText(info.cs === null ? '없음' : String(info.cs), rx + 22, y + 16);
+  ctx.fillText(info.cs === null ? '—' : String(info.cs), rx + 22, y + 16);
   ctx.fillStyle = info.kd === null ? MISSING_ICON : '#b8a878';
   ctx.fillText('K/D', rx + 58, y + 16);
   ctx.fillStyle = info.kd === null ? MISSING_TEXT : '#e6e9ef';
-  ctx.fillText(info.kd === null ? '없음' : info.kd, rx + 86, y + 16);
+  ctx.fillText(info.kd === null ? '—' : info.kd, rx + 86, y + 16);
 
   // 체력·마나 막대
   const barW = w - (rx - x) - 10;
@@ -198,7 +197,7 @@ export function drawTargetPanel(ctx, x, y, info) {
     ctx.textAlign = 'center';
     ctx.font = 'bold 11px sans-serif';
     ctx.fillStyle = value === null ? MISSING_TEXT : '#fff';
-    ctx.fillText(value === null ? '없음' : `${Math.ceil(value)} / ${Math.round(max)}`, rx + barW / 2, by0 + 8);
+    ctx.fillText(value === null ? '—' : `${Math.ceil(value)} / ${Math.round(max)}`, rx + barW / 2, by0 + 8);
   };
   bar(y + 30, info.hp, info.maxHp, info.ally ? '#3fae4a' : '#c23b3b');
   bar(y + 49, info.mana, info.maxMana, '#3b6fd1');
