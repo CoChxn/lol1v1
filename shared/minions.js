@@ -23,6 +23,8 @@
 // - 대상 유지: 한 번 정하면 더 높은 순위가 생길 때만 바꾼다.
 //   다시 고르는 때: 평타를 쏠 때마다, 대상을 잃었을 때, 쫓는 중(사거리 밖)에는 매 틱
 //   대상을 잃는 때: 죽음·타겟 불가·leashRange보다 멀어짐
+// - 길 막기: 대상에게 가거나 라인을 걷다가 같은 적 챔피언에게 blockAggroTime 이상 막히고, 공격 사거리 안에 다른 대상이 없으면 그 챔피언을 노린다
+//   (그 챔피언이 자기 팀 포탑 사거리 안이면 이 이유로는 노리지 않음. 막힘 기록은 movement.js)
 // - 대상이 없으면 라인 끝으로 걷는다.
 //
 // - 첫 웨이브: 생성 후 18초 유체화, 적 웨이브를 만나기 전에는 아주 가까운(200) 챔피언만 노림,
@@ -115,6 +117,7 @@ export const MINION_COMBAT = {
   leashRange: 1000, // 대상이 이보다 멀어지면 놓는다
   attackingMemory: 2, // 최근 이 시간(초) 안에 피해를 줬으면 '공격 중'으로 본다
   windupCancelLeeway: 100, // 선딜레이 중 대상이 사거리 + 이 값보다 멀어지면 취소
+  blockAggroTime: 0.5, // 길 막기: 대상에게 가거나 걷다가 같은 적 챔피언에게 이 시간(초) 이상 막히고 공격 사거리 안에 다른 대상이 없으면 그 챔피언을 노린다 (그 챔피언이 자기 포탑 사거리 안이면 제외)
   projectileRadius: 10,
 };
 
@@ -353,6 +356,29 @@ function bestTarget(m, units, recent, minRank = 1) {
   return best ? { unit: best, rank: bestRank } : null;
 }
 
+/**
+ * 길 막기 어그로 대상 (없으면 null). 모두 만족할 때:
+ * - 같은 적 챔피언에게 blockAggroTime 이상 앞이 막힘 (대상에게 가는 중이거나 라인을 걷는 중)
+ * - 미니언의 공격 사거리 안에 공격할 수 있는 다른 대상이 없음 (지금 대상이 사거리 안이면 막힌 게 아니다)
+ * - 그 챔피언이 자기 팀 포탑(부서지지 않은)의 사거리(포탑 중심 ~ 챔피언 가장자리) 밖
+ */
+function blockAggroTarget(m, units) {
+  if (!m.blockedById || !((m.blockedTime ?? 0) + EPSILON >= MINION_COMBAT.blockAggroTime)) return null;
+  if (m.attackTargetId === m.blockedById) return null; // 이미 그 챔피언을 노리는 중
+  const c = units[m.blockedById];
+  if (!c || (c.unitType ?? 'champion') !== 'champion' || c.team === m.team || !canAttack(m, c)) return null;
+  for (const id in units) {
+    const u = units[id];
+    if (u !== c && canAttack(m, u) && edgeDistance(m, u) <= m.range) return null; // 사거리 안에 다른 대상이 있음
+  }
+  for (const id in units) {
+    const t = units[id];
+    if (t.unitType !== 'turret' || t.destroyed || t.team !== c.team) continue;
+    if (Math.hypot(c.x - t.x, c.y - t.y) - c.gameplayRadius <= t.range) return null; // 자기 포탑 사거리 안
+  }
+  return c;
+}
+
 /** 지금 대상보다 높은 순위가 있으면 바꾼다 (같은 순위로는 바꾸지 않음) */
 function reevaluate(m, units, recent) {
   const cur = m.attackTargetId && units[m.attackTargetId];
@@ -454,6 +480,11 @@ export function updateMinion(m, units, recent, map, dt, ctx) {
     if (!m.attackTargetId) reevaluate(m, units, recent);
     // 쫓는 중(선딜레이 아님, 사거리 밖)에는 매 틱 다시 고른다 → 도망치는 대상을 쫓다가도 더 높은 순위가 생기면 바로 바꾼다
     else if (m.windupTargetId === null && edgeDistance(m, units[m.attackTargetId]) > m.range) reevaluate(m, units, recent);
+    // 길 막기: 대상에게 가거나 라인을 걷는 중(공격 사거리 안에 대상 없음)에 적 챔피언이 앞을 막고 있으면 그 챔피언을 노린다
+    if (m.windupTargetId === null) {
+      const blocker = blockAggroTarget(m, units);
+      if (blocker) m.attackTargetId = blocker.id;
+    }
   }
 
   let shot = null;

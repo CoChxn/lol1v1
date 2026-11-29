@@ -64,7 +64,7 @@ function collectBodies(player, players, map) {
   const bodies = [];
   for (const id in players) {
     const o = players[id];
-    if (blocks(player, o)) bodies.push({ x: o.x, y: o.y, radius: o.pathingRadius });
+    if (blocks(player, o)) bodies.push({ x: o.x, y: o.y, radius: o.pathingRadius, id: o.id });
   }
   if (map?.obstacles) bodies.push(...map.obstacles);
   return bodies;
@@ -158,7 +158,12 @@ function chooseSide(player, dirX, dirY, blocker, bodies, map, tangent) {
  * - 목적지가 막는 몸 안이면 닿은 곳에서 멈춘다.
  */
 export function movePlayer(player, players, dt, map) {
-  if (!player.target || player.casting) return;
+  if (!player.target || player.casting) {
+    // 움직이지 않으면 막힌 것이 아니다 (길 막기 기록 초기화)
+    player.blockedById = null;
+    player.blockedTime = 0;
+    return;
+  }
 
   const dx = player.target.x - player.x;
   const dy = player.target.y - player.y;
@@ -175,6 +180,14 @@ export function movePlayer(player, players, dt, map) {
   let arrived = dist <= step;
 
   const blocker = len > 0 ? findBlocker(player.x, player.y, dirX, dirY, len, r, bodies) : null;
+  // 길 막기 기록 (미니언 어그로, minions.js): 앞을 막은 유닛과 그 유닛에 계속 막힌 시간. 둘레로 돌아가는 중에도 센다
+  if (blocker?.id) {
+    player.blockedTime = player.blockedById === blocker.id ? (player.blockedTime ?? 0) + dt : dt;
+    player.blockedById = blocker.id;
+  } else {
+    player.blockedById = null;
+    player.blockedTime = 0;
+  }
   if (blocker) {
     if (Math.hypot(player.target.x - blocker.x, player.target.y - blocker.y) < r + blocker.radius) {
       // 목적지가 막는 몸 안: 닿은 곳에서 멈춘다

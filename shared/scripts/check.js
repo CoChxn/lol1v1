@@ -3,6 +3,7 @@ import { CHAMPIONS } from '../champions/index.js';
 import { validateChampion } from '../champions/validate.js';
 import { createGameState as createRealGameState, addPlayer } from '../state.js';
 import { createLaneMap, clampToMap, worldToLane, laneDirection, laneToWorld as laneToWorldReal } from '../map.js';
+import { movePlayer } from '../movement.js';
 import { SUMMONER_SPELLS } from '../summoners.js';
 import { createPlayer as createPlayerReal } from '../player.js';
 // 기존 검사는 스킬을 바로 쓰므로 스킬 1레벨로 시작한다 (스킬 포인트 검사는 skillLevel: 0으로)
@@ -2540,6 +2541,52 @@ try {
   console.log(`✓ 스킬 가속 (Q ${base}초 → 가속 25: ${(base * 0.8).toFixed(2)}초, 100: ${(base / 2).toFixed(2)}초, 소환사 주문은 그대로)`);
 } catch (e) {
   fail(`스킬 가속: ${e.message}`);
+}
+
+// 미니언 길 막기 어그로: 대상에게 가다 적 챔피언에게 0.5초 막히면 그 챔피언을 노린다
+// (공격 사거리 안에 다른 대상이 있거나, 그 챔피언이 자기 포탑 사거리 안이거나, 아군 챔피언이면 아님)
+try {
+  const id = Object.keys(CHAMPIONS)[0];
+  const T = MINION_COMBAT.blockAggroTime;
+  // 막힘 기록 (movement): 정면을 막은 유닛 ID와 막힌 시간
+  {
+    let q = createGameState();
+    const cp = createPlayer({ id: 'c', name: 'C', team: 'red', championId: id, x: 0, y: 0 });
+    const mp = createMinion({ id: 'b', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP });
+    q = addPlayer(q, { ...cp, ...laneToWorldTest(3000 + cp.pathingRadius + mp.pathingRadius + 5) }); // 몸이 닿기 직전
+    const mm = { ...createMinion({ id: 'b', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(3000), laneEnd: null, ghosted: false };
+    mm.target = laneToWorldTest(3600);
+    const bodies = { c: q.players.c, b: mm };
+    movePlayer(mm, bodies, TICK_DT, TEST_MAP);
+    movePlayer(mm, bodies, TICK_DT, TEST_MAP);
+    if (mm.blockedById !== 'c' || Math.abs(mm.blockedTime - 2 * TICK_DT) > 1e-9) throw new Error(`막힘 기록이 다릅니다 (${mm.blockedById}, ${mm.blockedTime})`);
+    mm.target = null;
+    movePlayer(mm, bodies, TICK_DT, TEST_MAP);
+    if (mm.blockedById !== null || mm.blockedTime !== 0) throw new Error('멈췄는데 막힘 기록이 남아 있습니다');
+  }
+  // 어그로 판단 (minions): 파랑 근접 미니언이 사거리 밖의 빨강 미니언에게 가는 중, 막은 챔피언 c
+  const scene = ({ blockedTime, champTeam = 'red', champU = 3100, otherInRange = false, turret = false }) => {
+    let q = createGameState({ turrets: turret });
+    q = addPlayer(q, createPlayer({ id: 'c', name: 'C', team: champTeam, championId: id, ...laneToWorldTest(champU) }));
+    const b = { ...createMinion({ id: 'b', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(champU - 100), laneEnd: null, attackTargetId: 'r', blockedById: 'c', blockedTime };
+    const r = { ...createMinion({ id: 'r', team: 'red', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(champU + 380), laneEnd: null, moveSpeed: 0, attackSpeed: 0.001 };
+    const minions = { b, r };
+    if (otherInRange) minions.r2 = { ...createMinion({ id: 'r2', team: 'red', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(champU - 100, 80), laneEnd: null, moveSpeed: 0, attackSpeed: 0.001 };
+    q = { ...q, minions };
+    return step(q).minions.b.attackTargetId;
+  };
+  if (scene({ blockedTime: T }) !== 'c') throw new Error(`적 챔피언에게 ${T}초 막혔는데 그 챔피언을 노리지 않았습니다`);
+  if (scene({ blockedTime: T - 0.1 }) === 'c') throw new Error(`${T}초 전에 막은 챔피언을 노렸습니다`);
+  if (scene({ blockedTime: T, champTeam: 'blue' }) === 'c') throw new Error('아군 챔피언이 막았는데 노렸습니다');
+  if (scene({ blockedTime: T, otherInRange: true }) === 'c') throw new Error('공격 사거리 안에 다른 대상이 있는데 막은 챔피언을 노렸습니다');
+  // 빨강 포탑 사거리 안에 선 빨강 챔피언은 이 이유로 노리지 않는다
+  const tr = createGameState({ turrets: true }).turrets['turret-red'];
+  const trU = worldToLane(TEST_MAP, tr.x, tr.y).u;
+  if (scene({ blockedTime: T, turret: true, champU: trU - 300 }) === 'c') throw new Error('자기 포탑 사거리 안의 챔피언을 길 막기로 노렸습니다');
+  if (scene({ blockedTime: T, turret: true, champU: trU - 1300 }) !== 'c') throw new Error('포탑 사거리 밖인데 노리지 않았습니다');
+  console.log(`✓ 미니언 길 막기 (막힘 기록·멈추면 초기화, 적 챔피언에게 ${T}초 막히면 노림, 그 전·아군 챔피언·사거리 안 다른 대상·자기 포탑 사거리 안이면 아님)`);
+} catch (e) {
+  fail(`미니언 길 막기: ${e.message}`);
 }
 
 if (failed) {
