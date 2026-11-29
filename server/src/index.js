@@ -71,7 +71,7 @@ function syncGames() {
 io.on('connection', (socket) => {
   // 재접속 (4-7): 탭에 저장된 열쇠가 게임 중에 끊긴 플레이어 것이면 원래 자리로, 아니면 새 플레이어
   const resumed = lobby.resume(socket.handshake.auth?.token);
-  const { id, messages } = resumed ?? lobby.connect();
+  const { id, messages } = resumed ?? lobby.connect(socket.handshake.auth?.name);
   socketsByPlayer.set(id, socket);
   const lag = createLagLine();
   lagByPlayer.set(id, lag);
@@ -83,6 +83,7 @@ io.on('connection', (socket) => {
     if (game) emitTo(id, 'gameStart', { ...game.startPayload(id), resumed: true });
   }
 
+  socket.on('setName', (data) => send(lobby.setName(id, data?.name))); // 닉네임 (5-1)
   socket.on('joinQueue', () => send(lobby.joinQueue(id)));
   socket.on('leaveQueue', () => send(lobby.leaveQueue(id)));
   socket.on('leaveRoom', () => send(lobby.leaveRoom(id)));

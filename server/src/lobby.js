@@ -2,7 +2,9 @@
 // 소켓과 분리된 순수 로직이다. 각 함수는 보낼 메시지 목록 [{ to: 플레이어ID, type, data }]을 돌려주고,
 // 실제 전송은 index.js가 한다. (server/scripts/check.js에서 소켓 없이 검사)
 //
-// - 접속: 서버가 고유 ID(p1, p2, …)와 임시 이름(Player 1, …)을 발급한다 → welcome
+// - 접속: 서버가 고유 ID(p1, p2, …)를 발급한다 → welcome. 이름은 접속할 때 보낸 닉네임(5-1), 없으면 임시 이름(Player 1, …)
+// - 닉네임 (5-1): setName { name } → nameSet { name }. 메뉴에 있을 때(idle)만 바뀐다 (대기·방·게임 중에는 지금 이름을 그대로 돌려줌)
+//   다듬기(cleanName): 앞뒤 공백·제어 문자 제거, 한글·영문·숫자·공백·_- 만, 최대 NAME_MAX자. 비면 임시 이름. 같은 닉네임 허용
 // - 빠른 대전 (4-1): joinQueue → queued. 2명이 모이면 방을 만들어 둘을 배정한다 → matchFound
 //   먼저 들어온 사람이 파랑, 나중 사람이 빨강. leaveQueue → left
 // - 방 목록 (4-6):
@@ -25,6 +27,18 @@ export const ROOM_NAME_MAX = 20;
 export const ROOM_PASSWORD_MAX = 20;
 export const MAX_OPEN_ROOMS = 50;
 export const RECONNECT_GRACE_MS = 30000;
+export const NAME_MAX = 12;
+
+/** 닉네임 다듬기: 허용 문자만 남기고, 공백을 하나로, 앞뒤 공백 제거, 최대 NAME_MAX자. 쓸 수 없으면 '' */
+export function cleanName(v) {
+  if (typeof v !== 'string') return '';
+  return v
+    .replace(/[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ _-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, NAME_MAX)
+    .trim();
+}
 
 const defaultToken = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
 
@@ -36,7 +50,7 @@ const defaultToken = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().t
 export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultToken } = {}) {
   // status: 'idle' | 'queued' | 'hosting'(대기 중인 방의 방장) | 'inRoom'(게임 중)
   // online: 접속 중인지 (게임 중에 끊기면 false로 두고 graceMs 동안 기다린다), offlineSince: 끊긴 시각
-  const players = new Map(); // id → { id, name, status, roomId, token, online, offlineSince }
+  const players = new Map(); // id → { id, name, defaultName, status, roomId, token, online, offlineSince }
   const byToken = new Map(); // 열쇠 → 플레이어 ID
   const queue = []; // 빠른 대전 대기 중인 플레이어 ID (들어온 순서)
   // status: 'open'(대기 중) | 'playing'(게임 중). kind: 'quick'(빠른 대전) | 'custom'(방 목록)
@@ -140,13 +154,14 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
   const clean = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
   return {
-    /** 새 접속: ID 발급 */
-    connect() {
+    /** 새 접속: ID 발급. name: 저장해 둔 닉네임 (없거나 쓸 수 없으면 임시 이름) */
+    connect(name) {
       const n = nextPlayer++;
-      const p = { id: `p${n}`, name: `Player ${n}`, status: 'idle', roomId: null, token: makeToken(), online: true, offlineSince: null };
+      const defaultName = `Player ${n}`;
+      const p = { id: `p${n}`, name: cleanName(name) || defaultName, defaultName, status: 'idle', roomId: null, token: makeToken(), online: true, offlineSince: null };
       players.set(p.id, p);
       byToken.set(p.token, p.id);
-      return { id: p.id, messages: [msg(p.id, 'welcome', { ...info(p), token: p.token })] };
+      return { id: p.id, messages: [msg(p.id, 'welcome', { ...info(p), defaultName, token: p.token })] };
     },
 
     /**
@@ -159,10 +174,18 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
       if (!p || p.online || p.status !== 'inRoom') return null;
       p.online = true;
       p.offlineSince = null;
-      const out = [msg(id, 'welcome', { ...info(p), token: p.token, resumed: true })];
+      const out = [msg(id, 'welcome', { ...info(p), defaultName: p.defaultName, token: p.token, resumed: true })];
       const other = opponentOf(p);
       if (other) out.push(msg(other, 'opponentReconnected', {}));
       return { id, roomId: p.roomId, messages: out };
+    },
+
+    /** 닉네임 바꾸기 (메뉴에 있을 때만). 결과 이름을 nameSet으로 돌려준다 */
+    setName(id, name) {
+      const p = players.get(id);
+      if (!p) return [];
+      if (p.status === 'idle') p.name = cleanName(name) || p.defaultName;
+      return [msg(id, 'nameSet', { name: p.name, defaultName: p.defaultName })];
     },
 
     /** 빠른 대전 대기열 참가 (대기 중·방장·게임 중이면 무시) */

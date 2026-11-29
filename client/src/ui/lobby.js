@@ -111,13 +111,20 @@ export function createLobbyUI(actions) {
   };
 
   let rooms = []; // 방 목록 (서버가 보내 준 것)
+  let menuRefs = null; // 메뉴 화면의 접속 표시·버튼·닉네임 입력칸
   let passwordFor = null; // 비밀번호를 입력 중인 방 ID
 
   const ui = {
     /** 서버 접속 정보 (온라인 버튼 활성화) */
     setMe(info) {
       me = info;
-      if (ui.current === 'menu') ui.showMenu();
+      // 메뉴면 다시 그리지 않고 접속 표시·버튼만 바꾼다 (닉네임 입력 중인 글자가 지워지지 않게)
+      if (ui.current === 'menu' && menuRefs) {
+        menuRefs.status.textContent = me ? `접속됨 · ${me.name}` : '서버에 접속하는 중…';
+        menuRefs.quick.disabled = menuRefs.list.disabled = !me;
+        menuRefs.nick.placeholder = me?.defaultName ?? '닉네임';
+        if (document.activeElement !== menuRefs.nick) menuRefs.nick.value = actions.getNickname?.() ?? '';
+      } else if (ui.current === 'menu') ui.showMenu();
     },
     current: 'menu',
 
@@ -126,9 +133,24 @@ export function createLobbyUI(actions) {
       const quick = button('빠른 대전', () => actions.onOnline?.());
       const list = button('방 목록', () => actions.onRoomList?.());
       quick.disabled = list.disabled = !me;
+      // 닉네임 (5-1): 바꾸면 저장하고 서버에 알린다. 비우면 서버가 정한 임시 이름(Player N)
+      const nick = input(me?.defaultName ?? '닉네임', 'text', 12);
+      nick.value = actions.getNickname?.() ?? '';
+      const commit = () => {
+        const v = nick.value.trim();
+        if (v !== (actions.getNickname?.() ?? '')) actions.onNameChange?.(v);
+      };
+      nick.addEventListener('change', commit);
+      nick.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') nick.blur();
+      });
+      const status = txt('div', me ? `접속됨 · ${me.name}` : '서버에 접속하는 중…', 'me');
+      menuRefs = { status, quick, list, nick };
       card(
         el('h1', 'LoL 1v1'),
-        el('div', me ? `접속됨 · ${me.name}` : '서버에 접속하는 중…', 'me'),
+        el('p', '닉네임 (최대 12자, 비우면 임시 이름)'),
+        nick,
+        status,
         button('연습 모드', () => actions.onPractice?.(), 'secondary'),
         el('p', '혼자 허수아비와 연습 (개발자 모드 F2)'),
         quick,

@@ -15,7 +15,7 @@ import { createSettings } from './ui/settings.js';
 import { createSettingsPanel } from './ui/settingsPanel.js';
 import { createCameraControl } from './ui/cameraControl.js';
 import { createLobbyUI } from './ui/lobby.js';
-import { createConnection } from './net/connection.js';
+import { createConnection, loadNickname } from './net/connection.js';
 import { hydrateSnapshot } from './net/snapshot.js';
 import { createSnapshotBuffer } from './net/interpolation.js';
 
@@ -46,7 +46,7 @@ const hudState = () => (isOnlineGame() && latestState) || state;
 function createInitialState() {
   let s = createGameState();
   const spawn = s.map.spawns.blue;
-  s = addPlayer(s, createPlayer({ id: PRACTICE_ID, name: 'Player', team: 'blue', x: spawn.x, y: spawn.y }));
+  s = addPlayer(s, createPlayer({ id: PRACTICE_ID, name: loadNickname() || 'Player', team: 'blue', x: spawn.x, y: spawn.y }));
   // 연습용 허수아비: 빨강 진영 시작 지점 (실제 상대가 나오고 부활하는 자리). 개발자 모드에서 행동·위치를 바꿀 수 있다
   const red = s.map.spawns.red;
   s = addPlayer(s, createPlayer({ id: 'dummy', name: 'Dummy', team: 'red', x: red.x, y: red.y, isDummy: true }));
@@ -97,7 +97,12 @@ function pickEnemy(wx, wy) {
   return best;
 }
 
+/** 온라인 시작 카운트다운 남은 초 (없으면 0) */
+const onlineCountdown = () => (isOnlineGame() ? latestState?.countdown ?? 0 : 0);
+
 function sendInput(input) {
+  // 시작 카운트다운 중에는 스킬 찍기만 보낸다 (서버도 나머지는 버린다)
+  if (onlineCountdown() > 0 && input.type !== 'levelSkill') return;
   // 온라인: 입력만 서버로 (보낸 사람은 서버가 정한다). 연습: 다음 틱에 브라우저에서 처리
   if (isOnlineGame()) connection.sendInput(input);
   else pendingInputs.push({ ...input, playerId: myId });
@@ -152,6 +157,7 @@ const inputControl = setupInput(canvas, {
   },
   onInput(input) {
     sendInput(input);
+    if (onlineCountdown() > 0) return; // 카운트다운 중에는 보내지 않았으니 클릭 표시도 없음
     if (input.type === 'move') renderer.clickMarker.show(input.x, input.y);
     if (input.type === 'attackMove') renderer.clickMarker.show(input.x, input.y, '255, 90, 90');
   },
@@ -185,14 +191,16 @@ startLoop({
         prevState = s.prev;
         state = s.curr;
         drawAlpha = s.alpha;
+        const wasCounting = (latestState?.countdown ?? 0) > 0;
         latestState = s.latest;
+        if (wasCounting && !(latestState.countdown > 0)) renderer.banner.show('시작!', '#ffd84a'); // 카운트다운 끝
         handleEvents(s.events);
       }
       net = netBuffer.stats(nowSec());
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null });
+    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.players } : null });
   },
 });
 
@@ -248,6 +256,11 @@ function handleEvents(events) {
 
 // --- 시작 화면과 온라인 매칭 (4-1) ---
 const lobbyUI = createLobbyUI({
+  // 닉네임 (5-1)
+  getNickname: loadNickname,
+  onNameChange(name) {
+    connection.setName(name);
+  },
   onPractice() {
     mode = 'menu';
     resetGame();
@@ -301,6 +314,9 @@ const lobbyUI = createLobbyUI({
 });
 
 const connection = createConnection({
+  onNameSet(me) {
+    lobbyUI.setMe(me);
+  },
   onWelcome(me) {
     lobbyUI.setMe(me);
     // 게임 중에 끊겼다가 다시 연결됐는데 서버가 원래 자리를 못 찾으면(기다림 시간이 지났거나 서버가 다시 켜짐) 시작 화면으로

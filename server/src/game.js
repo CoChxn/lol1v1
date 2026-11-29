@@ -6,7 +6,12 @@
 //   개발자 입력(debug)은 개발용 서버(allowDebug)에서만 받는다.
 // - 전송용 상태 (snapshot): 화면에 필요한 값만. 미니언은 줄인 값, 좌표·미니언 체력은 소수 첫째 자리까지.
 //   서버 내부용 값(최근 피해 기록, 웨이브 대기열, 맵)은 빼고, 맵은 게임 시작 때 한 번만 보낸다.
-import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS } from '@lol1v1/shared';
+import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill } from '@lol1v1/shared';
+
+// 시작 카운트다운 (5-1): 이 시간 동안 게임은 멈춰 있다 (게임 시간·미니언 일정·자동 골드 모두).
+// 입력은 스킬 찍기(levelSkill)만 처리하고 나머지는 버린다. 전송 상태에는 countdown(남은 초)을 넣고,
+// time은 -countdown으로 보내서(0을 향해 늘어남) 클라이언트 보간이 같은 시각 상태를 버리지 않게 한다.
+export const START_COUNTDOWN = 3;
 
 const MOVE_TYPES = ['move', 'attackMove'];
 const SUMMONER_SLOTS = ['F'];
@@ -92,8 +97,9 @@ export function snapshot(state) {
  * @param {string} opts.roomId
  * @param {{ id: string, name: string, team: 'blue'|'red' }[]} opts.players
  * @param {boolean} [opts.allowDebug]  개발자 입력 허용 (개발용 서버)
+ * @param {number} [opts.countdown]  시작 카운트다운 (초)
  */
-export function createRoomGame({ roomId, players, allowDebug = false, seed = 1 }) {
+export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, countdown = START_COUNTDOWN }) {
   let state = createGameState({ seed });
   for (const p of players) {
     const spawn = state.map.spawns[p.team];
@@ -101,6 +107,20 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1 }
   }
   let inputs = [];
   const ids = new Set(players.map((p) => p.id));
+  let remaining = Math.max(0, countdown); // 시작 카운트다운 남은 시간
+
+  /** 카운트다운 중 스킬 찍기: 그 챔피언만 복사해서 바꾼다 (게임은 진행하지 않음) */
+  function levelSkillNow(input) {
+    const p = state.players[input.playerId];
+    if (!p) return;
+    const skills = {};
+    for (const k in p.skills) skills[k] = { ...p.skills[k] };
+    const copy = { ...p, skills };
+    if (levelUpSkill(copy, input.skill)) state = { ...state, players: { ...state.players, [copy.id]: copy } };
+  }
+
+  /** 전송용 상태 + 카운트다운 */
+  const snap = () => (remaining > 0 ? { ...snapshot(state), time: -remaining, countdown: remaining } : snapshot(state));
 
   return {
     roomId,
@@ -117,19 +137,27 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1 }
       return true;
     },
 
-    /** 한 틱 진행 */
+    /** 한 틱 진행 (카운트다운 중에는 스킬 찍기만) */
     step() {
+      if (remaining > 0) {
+        for (const input of inputs) if (input.type === 'levelSkill') levelSkillNow(input);
+        inputs = [];
+        remaining -= TICK_DT;
+        if (remaining < 1e-6) remaining = 0;
+        return state;
+      }
       state = update(state, inputs, TICK_DT);
       inputs = [];
       return state;
     },
 
-    snapshot: () => snapshot(state),
+    snapshot: snap,
+    countdown: () => remaining,
 
     /** 게임 시작 때 한 명에게 보낼 정보 */
     startPayload(playerId) {
       const me = players.find((p) => p.id === playerId);
-      return { roomId, you: { id: playerId, team: me?.team }, players, map: state.map, allowDebug, state: snapshot(state) };
+      return { roomId, you: { id: playerId, team: me?.team }, players, map: state.map, allowDebug, countdown: remaining, state: snap() };
     },
   };
 }

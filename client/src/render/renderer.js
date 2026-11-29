@@ -118,6 +118,7 @@ export function createRenderer(canvas) {
     drawMinimap(ctx, minimapLayout(canvas.width, canvas.height), state, myId, camera);
     banner.draw(ctx, canvas.width);
     if (ui.notice) drawNotice(ctx, canvas.width, ui.notice);
+    if (ui.countdown) drawStartCountdown(ctx, canvas.width, canvas.height, ui.countdown);
     if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
     if (ui.devMode) {
       drawInfoPanel(ctx, state, myId, { fps, combatLog, net: ui.net });
@@ -137,6 +138,53 @@ export function createRenderer(canvas) {
   }
 
   return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, recallArrivals, banner };
+}
+
+/** 시작 카운트다운 (5-1): 가운데 큰 숫자와 "파랑 닉네임 vs 빨강 닉네임" */
+function drawStartCountdown(ctx, width, height, { remaining, players }) {
+  const byTeam = (team) => Object.values(players ?? {}).find((p) => p.team === team)?.name ?? '';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.fillRect(0, 0, width, height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  // 닉네임 vs 닉네임
+  // 화면 위쪽에 둔다 (가운데의 내 챔피언을 가리지 않게)
+  const cy = Math.round(height * 0.16);
+  ctx.font = 'bold 26px sans-serif';
+  const vs = '  vs  ';
+  const blue = byTeam('blue');
+  const red = byTeam('red');
+  const wBlue = ctx.measureText(blue).width;
+  const wVs = ctx.measureText(vs).width;
+  const wRed = ctx.measureText(red).width;
+  let x = width / 2 - (wBlue + wVs + wRed) / 2;
+  ctx.textAlign = 'left';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+  for (const [text, color, w] of [[blue, '#6fa8ff', wBlue], [vs, '#ddd', wVs], [red, '#ff7a7a', wRed]]) {
+    ctx.strokeText(text, x, cy);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, cy);
+    x += w;
+  }
+  // 남은 초 (3 → 2 → 1). 각 숫자가 나타날 때 크게 시작해서 줄어든다
+  const n = Math.ceil(remaining);
+  const frac = n - remaining; // 이 숫자가 보인 지 얼마나 지났는지 (0 → 1)
+  const size = Math.round(120 - 30 * frac);
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${size}px sans-serif`;
+  ctx.lineWidth = 8;
+  ctx.strokeText(String(n), width / 2, cy + 95);
+  ctx.fillStyle = `rgba(255, 216, 74, ${1 - 0.4 * frac})`;
+  ctx.fillText(String(n), width / 2, cy + 95);
+  ctx.font = '15px sans-serif';
+  ctx.fillStyle = '#ccd';
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+  ctx.lineWidth = 3;
+  ctx.strokeText('곧 시작합니다 · 스킬 찍기(Alt+Q/W/E/R)는 지금 할 수 있어요', width / 2, cy + 170);
+  ctx.fillText('곧 시작합니다 · 스킬 찍기(Alt+Q/W/E/R)는 지금 할 수 있어요', width / 2, cy + 170);
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
 }
 
 /** 내가 죽어 있을 때 화면을 어둡게 하고 부활까지 남은 시간을 크게 보여 준다 */

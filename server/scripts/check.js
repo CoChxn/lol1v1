@@ -1,6 +1,6 @@
 // 서버 검사: 로비(대기열·매치룸) 로직을 소켓 없이 확인한다. (루트 `npm run check`에서 함께 실행)
-import { createLobby } from '../src/lobby.js';
-import { createRoomGame, sanitizeInput } from '../src/game.js';
+import { createLobby, cleanName, NAME_MAX } from '../src/lobby.js';
+import { createRoomGame, sanitizeInput, START_COUNTDOWN } from '../src/game.js';
 import { createLagLine } from '../src/lag.js';
 
 let failed = false;
@@ -71,7 +71,7 @@ try {
 // 방 게임 (4-2): 입력은 보낸 사람 캐릭터만, 허용된 입력만, 전송 상태 크기
 try {
   const players = [{ id: 'p1', name: 'Player 1', team: 'blue' }, { id: 'p2', name: 'Player 2', team: 'red' }];
-  const game = createRoomGame({ roomId: 'room1', players });
+  const game = createRoomGame({ roomId: 'room1', players, countdown: 0 }); // 카운트다운 없이 (5-1 검사는 따로)
   const s0 = game.state();
   if (!s0.players.p1 || !s0.players.p2 || s0.players.p1.team !== 'blue' || s0.players.p2.team !== 'red') throw new Error('방 게임에 두 챔피언이 없습니다');
   if (Math.hypot(s0.players.p1.x - s0.map.spawns.blue.x, s0.players.p1.y - s0.map.spawns.blue.y) > 1e-6) throw new Error('파랑이 시작 지점에 있지 않습니다');
@@ -105,7 +105,7 @@ try {
   if (sanitizeInput('p1', { type: 'debug', action: 'restore', playerId: 'p2' }, { allowDebug: true }).playerId !== 'p1') throw new Error('개발자 입력의 보낸 사람을 바꿀 수 있습니다');
 
   // 전송 상태: 맵·내부 값 없음, 크기 기준 이하 (미니언이 많을 때)
-  const g2 = createRoomGame({ roomId: 'room2', players });
+  const g2 = createRoomGame({ roomId: 'room2', players, countdown: 0 });
   let maxBytes = 0;
   let maxMinions = 0;
   for (let i = 0; i < 30 * 60 * 3; i++) {
@@ -130,7 +130,7 @@ try {
 // 전투 동기화 (4-4): 입력만으로 서버 판정대로 전투가 진행된다
 try {
   const players = [{ id: 'p1', name: 'Player 1', team: 'blue' }, { id: 'p2', name: 'Player 2', team: 'red' }];
-  const game = createRoomGame({ roomId: 'room3', players });
+  const game = createRoomGame({ roomId: 'room3', players, countdown: 0 });
   // 두 챔피언을 라인 가운데 근처에 붙여 둔다 (검사 준비: 서버 상태를 직접 옮김)
   const st = game.state();
   const mid = { x: st.map.width / 2, y: st.map.height / 2 };
@@ -326,6 +326,91 @@ try {
   console.log('✓ 재접속 (접속마다 열쇠·상태에 안 보임, 게임 중 끊기면 방 유지·상대 알림, 열쇠로 같은 ID·방, 틀린·접속 중 열쇠 거절, 기다림 시간 뒤 정리·열쇠 무효, 둘 다 끊김, 대기열·방장은 바로 정리)');
 } catch (err) {
   fail(`재접속: ${err.message}`);
+}
+
+// 닉네임 (5-1): 다듬기, 비면 임시 이름, 메뉴에서만 바뀜, 방 목록·matchFound에 반영
+try {
+  const cases = [
+    ['  레인저  장인 ', '레인저 장인'],
+    ['abc<script>', 'abcscript'],
+    ['a\nb\tc', 'abc'], // 제어 문자(줄바꿈·탭)는 지운다
+    ['가나다라마바사아자차카타파하', '가나다라마바사아자차카타'],
+    ['   ', ''],
+    [123, ''],
+    ['😀😀', ''],
+    ['Faker_1-2', 'Faker_1-2'],
+  ];
+  for (const [input, expect] of cases) {
+    if (cleanName(input) !== expect) throw new Error(`닉네임 다듬기 ${JSON.stringify(input)} → ${JSON.stringify(cleanName(input))} (예상 ${JSON.stringify(expect)})`);
+  }
+  if (cleanName('가'.repeat(30)).length !== NAME_MAX) throw new Error(`닉네임이 ${NAME_MAX}자로 잘리지 않았습니다`);
+  const lobby = createLobby();
+  const a = lobby.connect('  해적 선장 ');
+  const b = lobby.connect('');
+  const welcomeA = a.messages.find((m) => m.type === 'welcome').data;
+  const welcomeB = b.messages.find((m) => m.type === 'welcome').data;
+  if (welcomeA.name !== '해적 선장' || welcomeB.name !== welcomeB.defaultName || !/^Player \d+$/.test(welcomeB.name)) throw new Error(`접속 닉네임이 다릅니다 (${welcomeA.name}, ${welcomeB.name})`);
+  // 메뉴에서 바꾸기, 비우면 임시 이름
+  let r = lobby.setName(b.id, '미드 장인');
+  if (r[0]?.type !== 'nameSet' || r[0].data.name !== '미드 장인') throw new Error('메뉴에서 닉네임이 바뀌지 않았습니다');
+  r = lobby.setName(b.id, '  ');
+  if (r[0].data.name !== welcomeB.defaultName) throw new Error('닉네임을 비우면 임시 이름이 되어야 합니다');
+  lobby.setName(b.id, '미드 장인');
+  // 방 목록에 방장 닉네임
+  lobby.createRoom(a.id, {});
+  const list = lobby.listRooms(b.id)[0].data.rooms;
+  if (list[0]?.host !== '해적 선장' || list[0]?.name !== '해적 선장의 방') throw new Error(`방 목록에 방장 닉네임이 없습니다 (${list[0]?.host}, ${list[0]?.name})`);
+  // 방장(대기 중)일 때는 바뀌지 않는다
+  r = lobby.setName(a.id, '다른 이름');
+  if (r[0].data.name !== '해적 선장') throw new Error('방장 대기 중에 닉네임이 바뀌었습니다');
+  // 들어가면 matchFound에 서로의 닉네임
+  const roomId = list[0].id;
+  const out = lobby.joinRoom(b.id, { roomId });
+  const mfA = out.find((m) => m.to === a.id && m.type === 'matchFound')?.data;
+  if (mfA?.you.name !== '해적 선장' || mfA?.opponent.name !== '미드 장인') throw new Error('matchFound에 닉네임이 들어가지 않았습니다');
+  // 게임 중에도 바뀌지 않는다
+  r = lobby.setName(b.id, '바꿈');
+  if (r[0].data.name !== '미드 장인') throw new Error('게임 중에 닉네임이 바뀌었습니다');
+  console.log(`✓ 닉네임 (다듬기: 공백·허용 문자·${NAME_MAX}자, 비면 임시 이름, 메뉴에서만 바뀜, 방 목록·matchFound에 반영)`);
+} catch (err) {
+  fail(`닉네임: ${err.message}`);
+}
+
+// 시작 카운트다운 (5-1): 게임이 멈춰 있고 스킬 찍기만, 끝나면 정상 진행
+try {
+  const players = [{ id: 'p1', name: '해적 선장', team: 'blue' }, { id: 'p2', name: '미드 장인', team: 'red' }];
+  const game = createRoomGame({ roomId: 'roomC', players });
+  const start = game.startPayload('p1');
+  if (!(start.countdown === START_COUNTDOWN && start.state.countdown === START_COUNTDOWN)) throw new Error('시작 정보에 카운트다운이 없습니다');
+  if (start.state.players.p1.name !== '해적 선장') throw new Error('게임 상태에 닉네임이 없습니다');
+  const p0 = { ...game.state().players.p1 };
+  game.submit('p1', { type: 'move', x: p0.x + 500, y: p0.y });
+  game.submit('p1', { type: 'levelSkill', skill: 'Q' });
+  game.submit('p2', { type: 'recall' });
+  const times = [];
+  const ticks = Math.round(START_COUNTDOWN * 30);
+  for (let i = 0; i < ticks - 1; i++) {
+    game.step();
+    times.push(game.snapshot().time);
+  }
+  const st = game.state();
+  if (st.time !== 0 || st.tick !== 0) throw new Error(`카운트다운 중에 게임 시간이 흘렀습니다 (${st.time})`);
+  if (st.players.p1.x !== p0.x || st.players.p1.target) throw new Error('카운트다운 중에 이동했습니다');
+  if (st.players.p2.recall) throw new Error('카운트다운 중에 귀환이 시작되었습니다');
+  if (st.players.p1.skills.Q.level !== 1 || st.players.p1.skillPoints !== 0) throw new Error('카운트다운 중에 스킬을 찍지 못했습니다');
+  if (!times.every((t, i) => t < 0 && (i === 0 || t > times[i - 1]))) throw new Error('카운트다운 중 전송 시각이 0을 향해 늘어나지 않습니다');
+  const snapMid = game.snapshot();
+  if (!(snapMid.countdown > 0 && snapMid.countdown < 0.1)) throw new Error(`전송 상태의 남은 카운트다운이 다릅니다 (${snapMid.countdown})`);
+  // 카운트다운 중 재접속하면 남은 시간부터
+  if (Math.abs(game.startPayload('p2').countdown - snapMid.countdown) > 1e-9) throw new Error('재접속 시작 정보의 카운트다운이 남은 시간이 아닙니다');
+  game.step(); // 마지막 카운트다운 틱
+  if (game.countdown() !== 0 || 'countdown' in game.snapshot()) throw new Error('카운트다운이 끝나지 않았습니다');
+  game.submit('p1', { type: 'move', x: p0.x + 500, y: p0.y });
+  for (let i = 0; i < 10; i++) game.step();
+  if (!(game.state().players.p1.x !== p0.x) || !(game.state().time > 0)) throw new Error('카운트다운이 끝난 뒤 움직이지 않았습니다');
+  console.log(`✓ 시작 카운트다운 (${START_COUNTDOWN}초 동안 게임 시간·이동·귀환 멈춤, 스킬 찍기는 됨, 전송 시각 −남은 시간, 재접속 시 남은 시간부터, 끝나면 정상 진행)`);
+} catch (err) {
+  fail(`시작 카운트다운: ${err.message}`);
 }
 
 if (failed) {

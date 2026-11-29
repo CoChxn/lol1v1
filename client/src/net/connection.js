@@ -4,7 +4,8 @@
 //   opponentDisconnected, opponentReconnected (재접속, 4-7)
 // 재접속 (4-7): 서버가 welcome으로 준 비밀 열쇠를 이 탭(sessionStorage)에 저장하고, 접속할 때마다 보낸다.
 //   새로고침해도 같은 탭이면 열쇠가 남아 있어서, 게임 중에 끊겼던 자리로 돌아간다. 새 탭은 새 플레이어
-// 클라이언트 → 서버: joinQueue, leaveQueue, leaveRoom, input (게임 입력만. 좌표·체력은 보내지 않는다),
+// 닉네임 (5-1): 이 브라우저(localStorage)에 저장하고 접속할 때 함께 보낸다. 메뉴에서 바꾸면 setName → nameSet
+// 클라이언트 → 서버: setName, joinQueue, leaveQueue, leaveRoom, input (게임 입력만. 좌표·체력은 보내지 않는다),
 //   netPing (1초마다, 핑 측정), setLag ([개발용] 내 연결에 인위적 지연),
 //   listRooms, createRoom, joinRoom, closeRoom (방 목록, 4-6)
 import { io } from 'socket.io-client';
@@ -28,10 +29,28 @@ function saveToken(token) {
   }
 }
 
+const NAME_KEY = 'lol1v1.nickname';
+/** 저장해 둔 닉네임 (없으면 '') */
+export function loadNickname() {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+function saveNickname(name) {
+  try {
+    if (name) localStorage.setItem(NAME_KEY, name);
+    else localStorage.removeItem(NAME_KEY);
+  } catch {
+    // 저장할 수 없으면 이번 접속에서만 쓴다
+  }
+}
+
 export function createConnection(handlers = {}) {
   // 접속(재접속 포함)할 때마다 이 탭의 열쇠를 함께 보낸다
-  const socket = io({ auth: (cb) => cb({ token: loadToken() }) });
-  let me = null; // { id, name } (서버가 발급)
+  const socket = io({ auth: (cb) => cb({ token: loadToken(), name: loadNickname() }) });
+  let me = null; // { id, name, defaultName } (서버가 발급)
 
   socket.on('connect', () => console.log('Connected to server', socket.id));
   socket.on('disconnect', (reason) => {
@@ -41,8 +60,14 @@ export function createConnection(handlers = {}) {
   });
   socket.on('welcome', (data) => {
     saveToken(data.token);
-    me = { id: data.id, name: data.name };
+    me = { id: data.id, name: data.name, defaultName: data.defaultName };
     handlers.onWelcome?.({ ...me, resumed: !!data.resumed });
+  });
+  socket.on('nameSet', (data) => {
+    // 서버가 다듬은 이름으로 저장 (임시 이름이면 비워 둔다)
+    saveNickname(data.name === data.defaultName ? '' : data.name);
+    if (me) me = { ...me, name: data.name, defaultName: data.defaultName ?? me.defaultName };
+    handlers.onNameSet?.(me);
   });
   socket.on('opponentDisconnected', (data) => handlers.onOpponentDisconnected?.(data));
   socket.on('opponentReconnected', (data) => handlers.onOpponentReconnected?.(data));
@@ -80,6 +105,11 @@ export function createConnection(handlers = {}) {
     setLag: (ms, jitter) => socket.emit('setLag', { ms, jitter }),
     lag: () => lag,
     isConnected: () => socket.connected && !!me,
+    /** 닉네임 바꾸기: 저장하고 서버에 알린다 (서버가 다듬은 이름을 nameSet으로 돌려줌) */
+    setName(name) {
+      saveNickname(name);
+      if (socket.connected) socket.emit('setName', { name });
+    },
     joinQueue: () => socket.emit('joinQueue'),
     leaveQueue: () => socket.emit('leaveQueue'),
     leaveRoom: () => socket.emit('leaveRoom'),
