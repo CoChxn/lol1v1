@@ -12,6 +12,7 @@ import { drawSkillIndicator } from './skillIndicator.js';
 import { drawSkillBar } from './skillBar.js';
 import { createFlashEffects } from './flashEffect.js';
 import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recall.js';
+import { drawMinimap, minimapLayout, minimapToWorld } from './minimap.js';
 import { createBanner } from './banner.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
 import { drawInfoPanel, drawModeBadge, drawTimeBanner } from './debug/infoPanel.js';
@@ -27,6 +28,7 @@ export function createRenderer(canvas) {
   const recallArrivals = createRecallArrivals();
   const combatLog = createCombatLog();
   const banner = createBanner();
+  let minimapMap = null; // 마지막으로 미니맵에 그린 맵 (클릭 판정용)
 
   // FPS 측정용
   let frames = 0;
@@ -111,6 +113,9 @@ export function createRenderer(canvas) {
     // 스킬바·골드·레벨: 온라인이면 가장 최근에 받은 내 상태(ui.hud) — 쿨타임·마나가 보간 지연 없이 보인다
     const hudMe = ui.hud ?? me;
     if (hudMe) drawSkillBar(ctx, canvas.width, canvas.height, hudMe);
+    // 미니맵 (오른쪽 아래)
+    minimapMap = state.map;
+    drawMinimap(ctx, minimapLayout(canvas.width, canvas.height), state, myId, camera);
     banner.draw(ctx, canvas.width);
     if (ui.notice) drawNotice(ctx, canvas.width, ui.notice);
     if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
@@ -125,7 +130,13 @@ export function createRenderer(canvas) {
     if (ui.ping !== undefined) drawPing(ctx, ui.devMode ? canvas.width - 285 : canvas.width, ui.ping);
   }
 
-  return { render, camera, clickMarker, damageNumbers, combatLog, flashEffects, recallArrivals, banner };
+  /** 화면 좌표가 미니맵 위면 그 월드 좌표, 아니면 null (clamp: 미니맵 밖이어도 가장 가까운 지점) */
+  function pickMinimap(sx, sy, clamp = false) {
+    if (!minimapMap) return null;
+    return minimapToWorld(minimapLayout(canvas.width, canvas.height), minimapMap, sx, sy, clamp);
+  }
+
+  return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, recallArrivals, banner };
 }
 
 /** 내가 죽어 있을 때 화면을 어둡게 하고 부활까지 남은 시간을 크게 보여 준다 */

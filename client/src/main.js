@@ -139,6 +139,9 @@ const inputControl = setupInput(canvas, {
   isDevMode: devActive,
   getCastMode,
   pickLevelButton,
+  pickMinimap: (sx, sy, clamp) => renderer.pickMinimap(sx, sy, clamp),
+  onMinimapPan: (x, y) => cameraControl.minimapPan(x, y),
+  onMinimapRelease: () => cameraControl.minimapRelease(),
   // 쿨타임이 선입력 허용 시간(queueTime)보다 많이 남았으면 범위 표시를 띄우지 않는다
   canAim(skill) {
     const me = hudState().players[myId];
@@ -383,7 +386,7 @@ const devLog = import.meta.env.DEV ? { events: [], hpByTick: {} } : null;
 
 // 개발용: 브라우저 콘솔에서 상태 확인 (window.__game.state)
 if (import.meta.env.DEV) {
-  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get myId() { return myId; }, log: devLog };
+  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get myId() { return myId; }, get camera() { return renderer.camera; }, log: devLog };
   window.__cam = renderer.camera;
   window.__aim = () => inputControl.getAim()?.skill ?? null;
 }

@@ -6,6 +6,8 @@
 // - 자유 모드: 마우스를 화면 끝 15픽셀 안에 대면 그 방향으로 이동
 // - Y: 고정 ↔ 자유 전환 (설정에 저장)
 // - Space / F1: 짧게 누르면 내 캐릭터로 한 번 이동, 누르고 있으면 계속 따라감
+// - 미니맵 좌클릭(3-7): 고정 모드는 누르고 있는 동안 그곳을 비추고(끌면 따라감) 떼면 내 캐릭터로,
+//     자유 모드는 그곳으로 옮기고 그대로 머문다
 // - 마우스 휠: 화면 가운데 기준 확대 (1.0 ~ 1.5배). 개발자 모드에서는 0.05 ~ 3배
 import { ZOOM_RANGE } from './settings.js';
 
@@ -32,6 +34,7 @@ export function createCameraControl({ camera, canvas, settings, isDevMode }) {
   let freeX = null; // 자유 모드에서 보고 있는 지점
   let freeY = null;
   let mouse = null; // 화면 좌표 (창 밖이면 null)
+  let peek = null; // 고정 모드에서 미니맵을 누르고 있는 동안 비출 지점
   let lastTime = performance.now();
 
   // 설정 창에서 모드를 바꾸면 반영
@@ -62,6 +65,7 @@ export function createCameraControl({ camera, canvas, settings, isDevMode }) {
   });
   window.addEventListener('blur', () => {
     followHeld = false;
+    peek = null;
     mouse = null;
   });
 
@@ -115,7 +119,10 @@ export function createCameraControl({ camera, canvas, settings, isDevMode }) {
       if (!isDevMode()) zoom = clamp(zoom, ZOOM_RANGE.min, ZOOM_RANGE.max);
       camera.zoom = zoom;
 
-      if (mode === 'locked' || followHeld || snapPending || freeX === null) {
+      if (peek && mode === 'locked' && !followHeld) {
+        // 미니맵을 누르고 있는 동안 그곳을 비춘다 (떼면 다시 내 캐릭터)
+        camera.lookAt(peek.x, peek.y, map.width, map.height);
+      } else if (mode === 'locked' || followHeld || snapPending || freeX === null) {
         snapPending = false;
         const c = lockedCenter(focus, team, map);
         camera.lookAt(c.x, c.y, map.width, map.height);
@@ -132,12 +139,27 @@ export function createCameraControl({ camera, canvas, settings, isDevMode }) {
       freeY = camera.y;
     },
 
+    /** 미니맵 좌클릭·끌기: 고정 모드는 누르는 동안만, 자유 모드는 그 자리로 옮긴다 */
+    minimapPan(x, y) {
+      if (mode === 'locked') peek = { x, y };
+      else {
+        freeX = x;
+        freeY = y;
+        snapPending = false;
+      }
+    },
+
+    /** 미니맵에서 좌클릭을 뗌: 고정 모드면 내 캐릭터로 돌아간다 */
+    minimapRelease() {
+      peek = null;
+    },
+
     /** 다음 프레임에 카메라를 내 캐릭터로 한 번 옮긴다 (게임 시작 때. 자유 모드여도 내 진영에서 시작) */
     snapToPlayer() {
       snapPending = true;
     },
 
     /** [개발자 모드] 표시용 */
-    status: () => ({ mode, zoom, followHeld, mouse, edge: mode === 'free' && !followHeld ? edgeDirection() : { x: 0, y: 0 } }),
+    status: () => ({ mode, zoom, followHeld, mouse, peek, edge: mode === 'free' && !followHeld ? edgeDirection() : { x: 0, y: 0 } }),
   };
 }

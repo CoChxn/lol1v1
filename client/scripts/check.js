@@ -1,5 +1,7 @@
-// 클라이언트 검사: 스냅샷 보간(4-3) 로직을 화면 없이 확인한다. (루트 `npm run check`에서 함께 실행)
+// 클라이언트 검사: 스냅샷 보간(4-3), 미니맵 좌표 변환(3-7) 로직을 화면 없이 확인한다. (루트 `npm run check`에서 함께 실행)
 import { createSnapshotBuffer, INTERP_DELAY } from '../src/net/interpolation.js';
+import { minimapLayout, worldToMinimap, minimapToWorld, MINIMAP_SIZE, MINIMAP_MARGIN } from '../src/render/minimap.js';
+import { createLaneMap } from '@lol1v1/shared';
 
 let failed = false;
 const fail = (m) => {
@@ -79,6 +81,32 @@ try {
   console.log(`✓ 스냅샷 보간 (그리는 시점 약 ${INTERP_DELAY * 1000}ms 뒤·거꾸로 가지 않음, 프레임 이동량 고름, 들쭉날쭉·순서 바뀐 도착, 끊기면 멈췄다가 이어짐, 이벤트 한 번씩·순서대로)`);
 } catch (err) {
   fail(`스냅샷 보간: ${err.message}`);
+}
+
+// 미니맵 좌표 변환 (3-7)
+try {
+  const map = createLaneMap();
+  const L = minimapLayout(1300, 800);
+  if (L.x !== 1300 - MINIMAP_MARGIN - MINIMAP_SIZE || L.y !== 800 - MINIMAP_MARGIN - MINIMAP_SIZE || L.size !== MINIMAP_SIZE) throw new Error('미니맵 위치가 오른쪽 아래가 아닙니다');
+  // 맵 모서리·진영 시작 지점이 미니맵 안에 들어가고, 되돌리면 같은 지점
+  const pts = [{ x: 0, y: 0 }, { x: map.width, y: map.height }, map.spawns.blue, map.spawns.red];
+  for (const w of pts) {
+    const m = worldToMinimap(L, map, w.x, w.y);
+    if (m.x < L.x || m.x > L.x + L.size || m.y < L.y || m.y > L.y + L.size) throw new Error(`(${w.x}, ${w.y})가 미니맵 밖에 그려집니다`);
+    const back = minimapToWorld(L, map, m.x, m.y);
+    if (!back || !near(back.x, w.x, 1e-6) || !near(back.y, w.y, 1e-6)) throw new Error(`좌표를 되돌리면 다른 지점입니다 (${w.x}, ${w.y})`);
+  }
+  // 파랑 진영은 왼쪽 아래, 빨강 진영은 오른쪽 위
+  const b = worldToMinimap(L, map, map.spawns.blue.x, map.spawns.blue.y);
+  const r = worldToMinimap(L, map, map.spawns.red.x, map.spawns.red.y);
+  if (!(b.x < r.x && b.y > r.y)) throw new Error('진영 방향이 다릅니다 (파랑 왼쪽 아래, 빨강 오른쪽 위)');
+  // 미니맵 밖 클릭은 null, 끌기(clamp)는 가장 가까운 맵 안 지점
+  if (minimapToWorld(L, map, L.x - 5, L.y + 10) !== null || minimapToWorld(L, map, 10, 10) !== null) throw new Error('미니맵 밖 클릭이 월드 좌표가 되었습니다');
+  const c = minimapToWorld(L, map, L.x - 500, L.y - 500, true);
+  if (!c || c.x !== 0 || c.y !== 0) throw new Error('미니맵 밖으로 끈 위치가 맵 안으로 맞춰지지 않았습니다');
+  console.log(`✓ 미니맵 (오른쪽 아래 ${MINIMAP_SIZE}px, 맵 모서리·진영 안에 그림·되돌리면 같은 지점, 파랑 왼쪽 아래·빨강 오른쪽 위, 밖 클릭 무시, 끌기는 맵 안으로)`);
+} catch (e) {
+  fail(`미니맵: ${e.message}`);
 }
 
 if (failed) {

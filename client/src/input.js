@@ -11,6 +11,8 @@
 //   조준 취소: 우클릭, Esc, A, S
 // - F: 점멸 (소환사 주문). 누르는 순간 커서 위치로 (입력 방식 설정과 상관없이)
 // - B: 귀환(recall). 스킬 조준·어택땅 모드 취소
+// - 미니맵(3-7): 좌클릭·끌기 = 카메라 이동(onMinimapPan, 떼면 onMinimapRelease). 스킬 조준·어택땅은 그대로 둔다
+//               우클릭·끌기 = 그 지점으로 이동(move). 스킬 조준·어택땅 취소
 // - Alt+Q/W/E/R 또는 스킬 칸 위 "+" 좌클릭: 스킬 포인트로 스킬 올리기(levelSkill). 조준하지 않는다
 
 /**
@@ -23,6 +25,9 @@
  * @param {() => boolean} [opts.isDevMode]  개발자 모드 여부 (테스트 키는 개발자 모드에서만 동작)
  * @param {(skill: string) => string} [opts.getCastMode]  스킬 키의 입력 방식 ('normal' | 'quick' | 'quickIndicator')
  * @param {(skill: string) => boolean} [opts.canAim]  지금 그 스킬의 범위 표시를 띄울 수 있는지 (쿨타임 중이면 false)
+ * @param {(sx: number, sy: number, clamp?: boolean) => {x: number, y: number}|null} [opts.pickMinimap]  화면 위치가 미니맵 위면 월드 좌표
+ * @param {(x: number, y: number) => void} [opts.onMinimapPan]  미니맵 좌클릭·끌기 (카메라)
+ * @param {() => void} [opts.onMinimapRelease]  미니맵 좌클릭을 뗌
  * @param {(sx: number, sy: number) => string|null} [opts.pickLevelButton]  그 화면 위치의 스킬 올리기 버튼 (스킬 키)
  * @returns {{ isAttackMoveMode: () => boolean, getAim: () => ({ skill: string, x: number, y: number } | null) }}
  */
@@ -37,11 +42,15 @@ export function setupInput(
     getCastMode = () => 'quickIndicator',
     canAim = () => true,
     pickLevelButton = () => null,
+    pickMinimap = () => null,
+    onMinimapPan = () => {},
+    onMinimapRelease = () => {},
   },
 ) {
   let rightHeld = false;
   let attackMoveMode = false;
   let lastMouse = null;
+  let minimapDrag = false; // 미니맵에서 좌클릭을 누르고 있는 중
   let aimingSkill = null; // 범위 표시 중인 스킬 키
   let aimingMode = null; // 조준 중인 스킬의 입력 방식
   const SKILL_KEYS = ['q', 'w', 'e', 'r'];
@@ -84,6 +93,10 @@ export function setupInput(
       return;
     }
     if (!lastMouse) return;
+    if (minimapDrag || pickMinimap(lastMouse.x, lastMouse.y)) {
+      canvas.style.cursor = 'pointer';
+      return;
+    }
     const { x, y } = screenToWorld(lastMouse.x, lastMouse.y);
     // 적 위에 마우스를 올리면 커서 변경
     canvas.style.cursor = pickEnemy(x, y) ? 'crosshair' : 'default';
@@ -92,8 +105,13 @@ export function setupInput(
   // 브라우저 우클릭 메뉴 차단
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // 우클릭: 적 위면 평타, 아니면 이동
+  // 우클릭: 미니맵 위면 그 지점으로 이동, 적 위면 평타, 아니면 이동
   function sendRightClick(e) {
+    const mm = pickMinimap(e.clientX, e.clientY);
+    if (mm) {
+      onInput({ type: 'move', x: mm.x, y: mm.y });
+      return;
+    }
     const { x, y } = screenToWorld(e.clientX, e.clientY);
     const enemyId = pickEnemy(x, y);
     if (enemyId) onInput({ type: 'attack', targetId: enemyId });
@@ -114,6 +132,11 @@ export function setupInput(
       cancelAim(); // 우클릭(이동·공격 명령): 스킬 조준 취소
       rightHeld = true;
       sendRightClick(e);
+    } else if (e.button === 0 && pickMinimap(e.clientX, e.clientY)) {
+      // 미니맵 좌클릭: 카메라만 (조준·어택땅·시전 없음)
+      minimapDrag = true;
+      const mm = pickMinimap(e.clientX, e.clientY);
+      onMinimapPan(mm.x, mm.y);
     } else if (e.button === 0 && pickLevelButton(e.clientX, e.clientY)) {
       // 스킬 올리기 "+" 버튼 (조준 중이어도 시전하지 않는다)
       onInput({ type: 'levelSkill', skill: pickLevelButton(e.clientX, e.clientY) });
@@ -134,15 +157,26 @@ export function setupInput(
   canvas.addEventListener('mousemove', (e) => {
     lastMouse = { x: e.clientX, y: e.clientY };
     updateCursor();
+    if (minimapDrag) {
+      // 미니맵을 누른 채 끌면 카메라가 따라간다 (미니맵 밖으로 나가도 가장자리 기준)
+      const mm = pickMinimap(e.clientX, e.clientY, true);
+      if (mm) onMinimapPan(mm.x, mm.y);
+    }
     // 우클릭을 누른 채 움직이면 명령을 계속 갱신 (LoL 방식)
     if (rightHeld) sendRightClick(e);
   });
 
   window.addEventListener('mouseup', (e) => {
     if (e.button === 2) rightHeld = false;
+    if (e.button === 0 && minimapDrag) {
+      minimapDrag = false;
+      onMinimapRelease();
+    }
   });
   window.addEventListener('blur', () => {
     rightHeld = false;
+    if (minimapDrag) onMinimapRelease();
+    minimapDrag = false;
     attackMoveMode = false;
     cancelAim();
   });
