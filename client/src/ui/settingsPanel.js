@@ -193,7 +193,7 @@ export function createSettingsPanel(settings, game = {}) {
   const hint = el('div', '', 'hint');
   hint.innerHTML =
     '일반: 키를 누르면 범위 표시 → 좌클릭으로 시전<br>' +
-    '빠른(스마트키): 키를 누르는 순간 커서 방향으로 시전<br>' +
+    '빠른: 키를 누르는 순간 커서 방향으로 시전<br>' +
     '표시기와 함께 빠른: 누르는 동안 범위 표시 → 떼면 시전<br>' +
     '조준 취소: 우클릭, A, S (빠른 시전은 취소 불가)';
   control.appendChild(hint);

@@ -13,7 +13,7 @@ const STORAGE_KEY = 'lol1v1.settings';
 
 export const CAST_MODES = {
   normal: '일반 시전',
-  quick: '빠른 시전 (스마트키)',
+  quick: '빠른 시전',
   quickIndicator: '표시기와 함께 빠른 시전',
 };
 
