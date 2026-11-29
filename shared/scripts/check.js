@@ -2325,6 +2325,79 @@ try {
   fail(`귀환: ${e.message}`);
 }
 
+// 레인저 W 포탑 적중: 미니언은 통과, 포탑에 표식, 평타로 터짐 (강화 방어 적용, 마나 60), 4초 뒤 사라짐, 부서진 포탑 통과, Q는 포탑 안 맞음
+try {
+  const mkWorld = () => {
+    let q = createGameState({ map: TEST_MAP, turrets: true, minions: false });
+    const t = q.turrets['turret-red'];
+    q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', championId: 'ranger', x: t.x - 1000, y: t.y }));
+    q = { ...q, players: { ...q.players, a: { ...q.players.a, mana: 200 } } };
+    return q;
+  };
+  const runAll = (q, n, inputs = []) => {
+    let evs = [];
+    for (let i = 0; i < n; i++) {
+      q = step(q, i === 0 ? inputs : []);
+      evs = evs.concat(q.events);
+    }
+    return { q, evs };
+  };
+  const castAt = (q, skill) => {
+    const t = q.turrets['turret-red'];
+    return runAll(q, 30, [{ playerId: 'a', type: 'cast', skill, x: t.x, y: t.y }]);
+  };
+
+  // 사이에 적 미니언이 있어도 통과해서 포탑에 표식 (피해 없음)
+  let q = mkWorld();
+  const t0 = q.turrets['turret-red'];
+  const mid = { ...createMinion({ id: 'm', team: 'red', type: 'melee', upgrade: 0, wave: 2, map: TEST_MAP }), x: t0.x - 500, y: t0.y, laneEnd: null, ghosted: true };
+  q = { ...q, minions: { m: mid } };
+  let r = castAt(q, 'W');
+  const tm = r.q.turrets['turret-red'].marks;
+  if (!tm.some((m) => m.ownerId === 'a' && m.skill === 'W')) throw new Error('W가 포탑에 표식을 붙이지 않았습니다');
+  if (r.evs.some((e) => e.type === 'damage' && e.targetId === 'm')) throw new Error('W가 미니언을 맞혔습니다 (통과해야 함)');
+  if (r.evs.some((e) => e.type === 'damage' && e.targetId === 'turret-red')) throw new Error('W가 맞는 순간 포탑에 피해를 줬습니다 (표식만 붙어야 함)');
+  if (r.q.projectiles.some((p) => p.skill === 'W')) throw new Error('W가 포탑에 맞고도 계속 날아갑니다');
+
+  // 평타로 터짐: 마법 피해(마법 저항력·강화 방어 적용), 마나 +60
+  q = mkWorld();
+  r = castAt(q, 'W');
+  q = r.q;
+  const tt = q.turrets['turret-red'];
+  q = { ...q, minions: {}, players: { ...q.players, a: { ...q.players.a, x: tt.x - 600, y: tt.y, mana: 0, manaRegen: 0, target: null } } };
+  r = runAll(q, 60, [{ playerId: 'a', type: 'attack', targetId: 'turret-red' }]);
+  const det = r.evs.find((e) => e.type === 'markDetonate' && e.targetId === 'turret-red');
+  const md = r.evs.find((e) => e.type === 'damage' && e.targetId === 'turret-red' && e.mark);
+  if (!det || !md) throw new Error('평타로 포탑의 W 표식이 터지지 않았습니다');
+  if (md.damageType !== 'magic') throw new Error('포탑에서 터진 W 피해가 마법 피해가 아닙니다');
+  const mr = r.q.turrets['turret-red'].magicResist;
+  const expectRatio = (100 / (100 + mr)) * (1 - TURRET.reinforcedReduction);
+  if (Math.abs(md.amount / md.raw - expectRatio) > 1e-6) throw new Error(`포탑 W 피해 비율 ${(md.amount / md.raw).toFixed(4)} (예상 ${expectRatio.toFixed(4)}: 마법 저항력·강화 방어)`);
+  const mana = r.evs.find((e) => e.type === 'manaRestore' && e.targetId === 'a');
+  if (!mana || Math.abs(mana.amount - 60) > 1e-6) throw new Error(`포탑 표식을 평타로 터뜨렸는데 마나 회복이 60이 아닙니다 (${mana?.amount})`);
+  if (r.q.turrets['turret-red'].marks.length) throw new Error('터진 표식이 남아 있습니다');
+
+  // 4초 뒤 사라짐
+  q = mkWorld();
+  r = castAt(q, 'W');
+  r = runAll(r.q, 4 * 30 + 2);
+  if (r.q.turrets['turret-red'].marks.length) throw new Error('포탑 표식이 4초 뒤에도 남아 있습니다');
+
+  // 부서진 포탑은 통과
+  q = mkWorld();
+  q = { ...q, turrets: { ...q.turrets, 'turret-red': { ...q.turrets['turret-red'], destroyed: true, hp: 0, targetable: false } } };
+  r = castAt(q, 'W');
+  if (r.q.turrets['turret-red'].marks.length) throw new Error('부서진 포탑에 W 표식이 붙었습니다');
+
+  // Q는 여전히 포탑을 맞히지 않는다
+  q = mkWorld();
+  r = castAt(q, 'Q');
+  if (r.evs.some((e) => e.type === 'damage' && e.targetId === 'turret-red')) throw new Error('Q가 포탑을 맞혔습니다');
+  console.log('✓ 레인저 W 포탑 (미니언 통과·포탑에 표식만, 평타로 터짐: 마법 피해·마법 저항력·강화 방어·마나 60, 4초 뒤 사라짐, 부서진 포탑 통과, Q는 포탑 안 맞음)');
+} catch (e) {
+  fail(`W 포탑: ${e.message}`);
+}
+
 if (failed) {
   console.log('\n검사 실패: 위 항목을 고친 뒤 다시 실행하세요.');
   process.exit(1);

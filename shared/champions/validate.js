@@ -13,6 +13,9 @@ export function skillMaxLevel(key) {
   return key === 'R' ? ULTIMATE_MAX_LEVEL : SKILL_MAX_LEVEL;
 }
 export const SKILL_KEYS = ['Q', 'W', 'E', 'R'];
+// 투사체 targets: 이름으로 정한 묶음, 또는 유닛 종류 목록
+export const TARGET_PRESETS = ['all', 'champions'];
+export const TARGET_UNIT_TYPES = ['champion', 'minion', 'turret'];
 
 // 스킬 규칙: 조준(targeting) / 발동(activation) / 효과(effects) 세 축 (docs/SKILL_DESIGN.md)
 // 구현된 값만 허용한다. 새 방식을 구현하면 oneOf와 아래 규칙에 추가한다.
@@ -47,7 +50,8 @@ const EFFECT_SCHEMAS = {
     speed: { type: 'number', minExclusive: 0 },
     radius: { type: 'number', minExclusive: 0 },
     collision: { type: 'string', oneOf: ['first', 'pierce'] }, // first: 처음 맞은 적만, pierce: 관통
-    targets: { type: 'string', oneOf: ['all', 'champions'], optional: true }, // 맞을 수 있는 대상 (기본 all)
+    // 맞을 수 있는 대상 (기본 all = 챔피언 + 미니언). 'champions' 또는 유닛 종류 목록 (예: ['champion', 'turret'])
+    targets: { type: 'targets', optional: true },
     shape: { type: 'string', oneOf: ['bolt', 'orb', 'wave'], optional: true }, // 화면에 그리는 모양 (기본 bolt)
     origin: { type: 'string', oneOf: ['castEnd', 'castStart'], optional: true }, // 발사 위치: 시전이 끝날 때(기본) / 시작할 때의 시전자 위치
     onHit: { type: 'list', of: 'onHit' },
@@ -210,6 +214,13 @@ function checkFields(data, schema, path, errors, ctx = { levels: SKILL_MAX_LEVEL
         value.length === ctx.levels &&
         value.every((v) => typeof v === 'number' && Number.isFinite(v) && (rule.min === undefined || v >= rule.min));
       if (!ok) errors.push(`${where}: 숫자 ${ctx.levels}개짜리 배열이어야 합니다${rule.min !== undefined ? ` (각 ${rule.min} 이상)` : ''} (지금: ${JSON.stringify(value)})`);
+      continue;
+    }
+    if (rule.type === 'targets') {
+      const ok =
+        TARGET_PRESETS.includes(value) ||
+        (Array.isArray(value) && value.length > 0 && value.every((v) => TARGET_UNIT_TYPES.includes(v)) && new Set(value).size === value.length);
+      if (!ok) errors.push(`${where}: ${TARGET_PRESETS.join(' / ')} 또는 [${TARGET_UNIT_TYPES.join(', ')}] 중 겹치지 않는 목록이어야 합니다 (지금: ${JSON.stringify(value)})`);
       continue;
     }
     if (rule.type === 'boolean') {

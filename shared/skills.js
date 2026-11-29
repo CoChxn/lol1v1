@@ -8,7 +8,9 @@
 // - 조준: direction (마우스 방향, 사거리 밖이면 최대 사거리로)
 //         location (땅 클릭, 사거리 밖이면 그 방향으로 최대 사거리. 방향·거리를 저장해서 발동 순간 위치 기준으로 적용)
 // - 발동: normal (+ 시전 시간)
-// - 효과: projectile (직선, collision: first | pierce, targets: all | champions, origin: castEnd | castStart)
+// - 효과: projectile (직선, collision: first | pierce, targets: all | champions | 유닛 종류 목록, origin: castEnd | castStart)
+//   targets: 'all' = 챔피언 + 미니언, 'champions' = 챔피언만, ['champion', 'turret'] 처럼 목록이면 그 종류만.
+//   포탑은 목록에 'turret'이 있을 때만 맞는다 (부서진 포탑은 통과)
 //         blink (조준한 위치로 순간이동)
 //         homingProjectile (자동 대상 선택 → 유도 투사체)
 //         → 적중 시 onHit: damage(physical·magic·true), reduceCooldowns, applyMark(표식, marks.js), reveal(시야)
@@ -278,6 +280,15 @@ function closestOnSegment(px, py, ax, ay, bx, by) {
  * - collision 'pierce': 닿는 적 모두에게 한 번씩 적중하고 계속 날아감
  * @returns {boolean} 투사체를 계속 유지할지 (false면 제거)
  */
+/** 직선 투사체가 이 유닛을 맞힐 수 있는 종류인지 (targets: 'all' | 'champions' | 유닛 종류 목록) */
+export function canHitUnit(targets, unit) {
+  const type = unit.unitType ?? 'champion';
+  if (unit.destroyed) return false;
+  if (Array.isArray(targets)) return targets.includes(type);
+  if (targets === 'champions') return type === 'champion';
+  return type !== 'turret'; // 'all': 챔피언 + 미니언
+}
+
 export function updateSkillshot(proj, players, dt, ctx) {
   const step = Math.min(proj.speed * dt, proj.remaining);
   const ax = proj.x;
@@ -289,7 +300,7 @@ export function updateSkillshot(proj, players, dt, ctx) {
   for (const id in players) {
     const p = players[id];
     if (p.team === proj.team || p.hp <= 0 || p.targetable === false || proj.hitIds.includes(id)) continue;
-    if (proj.targets === 'champions' && p.unitType !== 'champion') continue; // 챔피언만 맞는 투사체는 다른 유닛을 통과
+    if (!canHitUnit(proj.targets, p)) continue; // 맞을 수 없는 종류는 통과
     const { t, dist } = closestOnSegment(p.x, p.y, ax, ay, bx, by);
     if (dist <= p.gameplayRadius + proj.radius) hits.push({ p, t });
   }

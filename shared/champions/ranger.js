@@ -79,7 +79,7 @@ export default {
           speed: 1700,
           radius: 50,
           collision: 'first',
-          targets: 'champions',
+          targets: ['champion', 'turret'],
           shape: 'orb',
           onHit: [
             {

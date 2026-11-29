@@ -98,10 +98,14 @@ function drawBody(ctx, prevState, state, alpha, myId, id, upright) {
 
 /** 캐릭터에 붙은 표식: 체력바 위쪽에 빛나는 구슬 + 남은 시간 */
 function drawMarks(ctx, p, x, y) {
-  if (!p.marks?.length) return;
-  const top = y - p.gameplayRadius - 66;
-  p.marks.forEach((m, i) => {
-    const mx = x + (i - (p.marks.length - 1) / 2) * 34;
+  drawMarkIcons(ctx, p.marks, x, y - p.gameplayRadius - 66);
+}
+
+/** 표식 아이콘 (빛나는 원 + 스킬 키·남은 시간). 챔피언·포탑이 같이 쓴다. top: 아이콘 중심 높이 */
+export function drawMarkIcons(ctx, marks, x, top) {
+  if (!marks?.length) return;
+  marks.forEach((m, i) => {
+    const mx = x + (i - (marks.length - 1) / 2) * 34;
     const pulse = 1 + 0.12 * Math.sin(performance.now() / 120);
     const r = 11 * pulse;
     const glow = ctx.createRadialGradient(mx, top, 0, mx, top, r * 1.8);

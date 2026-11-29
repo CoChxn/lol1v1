@@ -1,5 +1,6 @@
 // 포탑 그리기: 팀 색 큰 원 + 체력바. 파괴되면 회색 잔해.
 // [개발자 모드] 공격 사거리 원, 지형 원, 대상 선, 피해 증가(%), 공격 상태(포착·선딜레이·쿨다운)와 진행 바.
+import { drawMarkIcons } from './players.js';
 import { TURRET } from '@lol1v1/shared';
 
 const TEAM_COLORS = {
@@ -69,6 +70,7 @@ export function drawTurretBars(ctx, state, upright = NO_ROTATION) {
       ctx.fillStyle = '#fff';
       ctx.fillText(`${Math.ceil(t.hp)}`, x, top - 4);
       ctx.textAlign = 'start';
+      drawMarkIcons(ctx, t.marks, x, top - 34); // 포탑에 붙은 표식 (레인저 W 등)
     });
   }
 }

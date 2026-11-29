@@ -97,7 +97,10 @@ export function update(state, inputs, dt) {
     tickFountain(players[id], state.map, dt); // 진영 회복 (recall.js)
     tickRespawn(players[id], state.map, dt, ctx.events); // 죽어 있으면 부활 대기 (death.js)
   }
-  for (const id in turrets) tickTurret(turrets[id], time + dt, dt);
+  for (const id in turrets) {
+    tickTurret(turrets[id], time + dt, dt);
+    tickMarks(turrets[id], dt); // 포탑에 붙은 표식 (레인저 W 등)
+  }
 
   // 0-1. 미니언 웨이브: 일정에 맞춰 한 마리씩 생성
   for (const spec of updateWaves(waves, time + dt, state.map)) {
@@ -159,7 +162,7 @@ export function update(state, inputs, dt) {
 
   // 4. 투사체 이동·적중
   projectiles = projectiles.filter((proj) => {
-    if (proj.kind === 'skillshot') return updateSkillshot(proj, skillUnits, dt, ctx);
+    if (proj.kind === 'skillshot') return updateSkillshot(proj, units, dt, ctx); // 포탑은 targets에 'turret'이 있을 때만 (skills.js)
     if (proj.kind === 'homingSkill') return updateHomingSkill(proj, skillUnits, dt, ctx);
     if (proj.kind === 'turret') return updateTurretShot(proj, units, dt, ctx);
     if (proj.kind === 'minion') return updateMinionShot(proj, units, dt, ctx);
