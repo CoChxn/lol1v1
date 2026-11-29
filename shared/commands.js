@@ -13,8 +13,10 @@
 //    - 쿨타임이 끝나는 틱에 시전 (행동 불가 중이면 그것이 끝난 뒤). 둘 이상이면 먼저 준비된 것부터
 // 정지(stop)와 테스트 입력(debug)은 저장하지 않고 항상 바로 처리한다. 정지는 ①② 모두 지운다.
 // 소환사 주문(summoner, 예: 점멸)도 저장하지 않고 항상 바로 처리한다 (summoners.js).
-// 귀환(recall)도 저장하지 않고 바로 시작한다 (recall.js). 귀환 중 이동·평타·어택땅·정지 명령, 실제로 시전된 스킬,
-// 사용된 소환사 주문은 귀환을 끊는다 (쿨타임·마나 부족으로 막힌 스킬은 끊지 않음).
+// 귀환(recall)도 저장하지 않고 바로 시작한다 (recall.js).
+// - 귀환 준비 동작(windup) 중: 스킬 찍기·개발자 입력 말고는 모두 무시한다 (저장하지 않음, 귀환은 계속)
+// - 그 뒤 귀환 중: 이동·평타·어택땅·정지 명령, 실제로 시전된 스킬, 사용된 소환사 주문은 귀환을 끊는다
+//   (쿨타임·마나 부족으로 막힌 스킬은 끊지 않음)
 // 실행하는 순간 마나가 부족하면 시전 조건에서 막혀 아무 일도 일어나지 않는다 (버린 것과 같음).
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
@@ -24,7 +26,7 @@ import { orderCast, getSkillData, SKILL_KEYS } from './skills.js';
 import { applyDebugInput } from './debug.js';
 import { orderSummoner } from './summoners.js';
 import { levelUpSkill } from './leveling.js';
-import { startRecall, cancelRecall } from './recall.js';
+import { startRecall, cancelRecall, isRecallWindup } from './recall.js';
 
 const EPSILON = 1e-6;
 
@@ -76,6 +78,8 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
   }
   // 죽어 있는 동안에는 개발자 입력만 받는다 (death.js)
   if (player.dead && cmd.type !== 'debug') return;
+  // 귀환 준비 동작 중: 개발자 입력만 받고 나머지(이동·평타·스킬·점멸·정지·귀환)는 버린다
+  if (isRecallWindup(player) && cmd.type !== 'debug') return;
   if (cmd.type === 'recall') {
     startRecall(player, ctx);
     return;

@@ -16,7 +16,7 @@ import { ECONOMY, levelFromXp } from '../economy.js';
 import { DEATH, respawnTimeFor } from '../death.js';
 import { growthFactor, ULTIMATE_LEVELS } from '../leveling.js';
 import { computeAttackSpeed } from '../attack.js';
-import { RECALL } from '../recall.js';
+import { RECALL, updateRecall } from '../recall.js';
 import { MATCH } from '../match.js';
 
 // 기존 검사는 시작 지점 근처에서 하므로 진영 회복을 끈다 (귀환 검사에서 다시 켠다)
@@ -2254,8 +2254,39 @@ try {
   if (!(r.q.players.a.recall?.windup > 0) || r.q.players.a.recall.remaining !== T) throw new Error('준비 동작 중에 귀환 시간이 줄었습니다');
   const after = run(r.q, 3).q.players.a.recall;
   if (!after || after.windup !== 0) throw new Error(`준비 동작이 끝났는데 windup이 0이 아닙니다 (${after?.windup})`);
-  r = run(r.q, 3, [{ playerId: 'a', type: 'move', ...laneToWorldTest(5500) }]);
-  if (r.q.players.a.recall || r.q.players.a.queuedCommand || !(r.q.players.a.x > laneToWorldTest(5000).x + 5)) throw new Error('준비 동작 중 이동으로 끊기고 바로 움직이지 않았습니다');
+  // 준비 동작 중에는 이동·평타·어택땅·스킬·점멸·S를 쓸 수 없다 (무시, 저장 없음, 귀환 계속). 스킬 찍기는 된다
+  const blocked = [
+    ['이동', { type: 'move', ...laneToWorldTest(5500) }],
+    ['평타', { type: 'attack', targetId: 'b' }],
+    ['어택땅', { type: 'attackMove', ...laneToWorldTest(5500) }],
+    ['스킬', { type: 'cast', skill: 'Q', ...laneToWorldTest(5500) }],
+    ['점멸', { type: 'summoner', slot: 'F', ...laneToWorldTest(5300) }],
+    ['정지(S)', { type: 'stop' }],
+  ];
+  for (const [name, cmd] of blocked) {
+    q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }, { id: 'b', name: 'B', team: 'red', ...laneToWorldTest(5400) }]);
+    r = run(q, 2, B());
+    r = run(r.q, 2, [{ playerId: 'a', ...cmd }]);
+    const a = r.q.players.a;
+    if (!a.recall) throw new Error(`준비 동작 중 ${name} 명령이 귀환을 끊었습니다`);
+    if (a.target || a.attackTargetId || a.attackMoveTarget || a.casting || a.queuedCommand || Object.keys(a.queuedCasts ?? {}).length || a.skills.Q.cooldown > 0 || a.summoners.F.cooldown > 0) throw new Error(`준비 동작 중 ${name} 명령이 실행되거나 저장되었습니다`);
+    // 준비 동작이 끝나도 실행되지 않고, 귀환은 계속된다
+    r = run(r.q, ticks(W) + 3);
+    const a2 = r.q.players.a;
+    if (!a2.recall || Math.hypot(a2.x - laneToWorldTest(5000).x, a2.y - laneToWorldTest(5000).y) > 1) throw new Error(`준비 동작 뒤에 ${name} 명령이 실행되었습니다`);
+  }
+  q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, skills: { ...q.players.a.skills, W: { ...q.players.a.skills.W, level: 0 } } } } };
+  r = run(q, 2, B());
+  r = run(r.q, 1, [{ playerId: 'a', type: 'levelSkill', skill: 'W' }]);
+  if (!r.q.players.a.recall || r.q.players.a.skills.W.level !== 1) throw new Error('준비 동작 중에 스킬을 찍지 못했습니다');
+  // 준비 동작 중에도 피해를 받으면 끊긴다
+  {
+    const pa = { ...r.q.players.a, recall: { ...r.q.players.a.recall } };
+    const ctxD = { events: [{ type: 'damage', targetId: 'a', amount: 10 }] };
+    updateRecall(pa, TEST_MAP, ctxD, TICK_DT);
+    if (pa.recall || !ctxD.events.some((e) => e.type === 'recallCancel')) throw new Error('준비 동작 중 피해를 받았는데 귀환이 끊기지 않았습니다');
+  }
   // 명령으로 끊기: 이동·S·어택땅·평타·스킬
   const cancels = [
     ['이동', { type: 'move', ...laneToWorldTest(5500) }],
@@ -2326,7 +2357,7 @@ try {
   if (heal(TEST_MAP.spawns.red).hp > 0.01) throw new Error('상대 진영에서 회복되었습니다');
   if (heal(spawn, 'blue', { hp: 0 }).hp > 0.01) throw new Error('죽어 있는데 진영에서 회복되었습니다');
 
-  console.log(`✓ 귀환·진영 회복 (준비 동작 ${W}초 + ${T}초 뒤 시작 지점, 준비 동작 중 이동하면 끊김·선입력 없음, 시작하면 멈춤, B 다시 눌러도 유지, 이동·S·어택땅·스킬로 끊김, 막힌 스킬·스킬 찍기는 안 끊김, 시전 중·죽음엔 시작 불가, 챔피언·미니언·포탑 피해로 끊김, 진영 회복 초당 ${RECALL.fountainHeal * 100}%·범위 ${FOUNTAIN_RADIUS}·상대 진영·죽음 제외)`);
+  console.log(`✓ 귀환·진영 회복 (준비 동작 ${W}초 + ${T}초 뒤 시작 지점, 준비 동작 중 이동·평타·어택땅·스킬·점멸·S 무시(저장 없음)·스킬 찍기 가능·피해로 끊김, 시작하면 멈춤, B 다시 눌러도 유지, 이동·S·어택땅·스킬로 끊김, 막힌 스킬·스킬 찍기는 안 끊김, 시전 중·죽음엔 시작 불가, 챔피언·미니언·포탑 피해로 끊김, 진영 회복 초당 ${RECALL.fountainHeal * 100}%·범위 ${FOUNTAIN_RADIUS}·상대 진영·죽음 제외)`);
 } catch (e) {
   fail(`귀환: ${e.message}`);
 }

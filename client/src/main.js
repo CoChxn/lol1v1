@@ -3,7 +3,7 @@
 // - 연습 모드: 혼자 허수아비와 (게임 로직을 브라우저에서 실행, 개발자 모드 사용 가능)
 // - 온라인 대전: 서버 대기열 → 매치룸 배정 (4-1) → 서버가 게임을 돌리고 상태를 보낸다 (4-2).
 //   온라인 게임 중에는 브라우저에서 update를 돌리지 않고, 입력만 서버로 보내고 받은 상태를 그린다.
-import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, matchReasonText } from '@lol1v1/shared';
+import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, matchReasonText, isRecallWindup } from '@lol1v1/shared';
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
@@ -129,9 +129,17 @@ function checkMatchEnd() {
 /** 온라인 시작 카운트다운 남은 초 (없으면 0) */
 const onlineCountdown = () => (isOnlineGame() ? latestState?.countdown ?? 0 : 0);
 
+/** 지금 막혀 있는 입력인지: 시작 카운트다운·귀환 준비 동작 중에는 스킬 찍기(와 개발자 입력)만 된다 (판정은 shared가 한다) */
+function inputBlocked(input) {
+  if (input.type === 'levelSkill' || input.type === 'debug') return false;
+  if (onlineCountdown() > 0) return true;
+  const me = hudState().players[myId];
+  return !!me && isRecallWindup(me);
+}
+
 function sendInput(input) {
-  // 시작 카운트다운 중에는 스킬 찍기만 보낸다 (서버도 나머지는 버린다)
-  if (onlineCountdown() > 0 && input.type !== 'levelSkill') return;
+  // 막힌 입력은 보내지 않는다 (서버·연습 로직도 버린다)
+  if (inputBlocked(input)) return;
   // 온라인: 입력만 서버로 (보낸 사람은 서버가 정한다). 연습: 다음 틱에 브라우저에서 처리
   if (isOnlineGame()) connection.sendInput(input);
   else pendingInputs.push({ ...input, playerId: myId });
@@ -181,6 +189,7 @@ const inputControl = setupInput(canvas, {
   // 쿨타임이 선입력 허용 시간(queueTime)보다 많이 남았으면 범위 표시를 띄우지 않는다
   canAim(skill) {
     const me = hudState().players[myId];
+    if (me && isRecallWindup(me)) return false; // 귀환 준비 동작 중에는 범위 표시 없음
     const st = me?.skills[skill];
     const data = me && getSkillData(me, skill);
     if (!st || !data) return false;
@@ -188,7 +197,7 @@ const inputControl = setupInput(canvas, {
   },
   onInput(input) {
     sendInput(input);
-    if (onlineCountdown() > 0) return; // 카운트다운 중에는 보내지 않았으니 클릭 표시도 없음
+    if (inputBlocked(input)) return; // 보내지 않았으니 클릭 표시도 없음
     if (input.type === 'move') renderer.clickMarker.show(input.x, input.y);
     if (input.type === 'attackMove') renderer.clickMarker.show(input.x, input.y, '255, 90, 90');
   },
