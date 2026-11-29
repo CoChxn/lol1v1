@@ -109,11 +109,12 @@ function checkMatchEnd() {
   const ended = state.match?.ended;
   if (!ended || resultShownFor === ended) return;
   resultShownFor = ended;
-  rematch = 'none';
+  // 재대결 상태는 여기서 지우지 않는다: 결과 화면이 뜨기 전에 상대의 재대결 요청이 먼저 올 수 있다
+  // (예: 탭이 뒤에 있으면 브라우저가 화면 그리기를 멈춰서 결과 화면이 늦게 뜬다). 새 게임이 시작될 때 지운다
   showResultScreen();
 }
 
-// 재대결 상태 (5-3): 'none' | 'waiting'(내가 누름) | 'requested'(상대가 누름)
+// 재대결 상태 (5-3): 'none' | 'waiting'(내가 누름) | 'requested'(상대가 누름). 게임 시작(onGameStart)·메뉴로 갈 때 초기화
 let rematch = 'none';
 let opponentGone = false; // 경기가 끝난 뒤 상대가 나감 (재대결 불가)
 
@@ -138,6 +139,7 @@ function showResultScreen() {
   const toMenu = () => {
     if (isOnlineGame()) connection.leaveRoom();
     resultShownFor = null;
+    rematch = 'none';
     mode = 'menu';
     lobbyUI.showMenu();
   };
@@ -157,7 +159,7 @@ function showResultScreen() {
     const rematchBtn =
       rematch === 'waiting'
         ? ['재대결 취소', () => { rematch = 'none'; connection.cancelRematch(); showResultScreen(); }]
-        : ['재대결', () => connection.rematch(), { disabled: opponentGone }];
+        : [rematch === 'requested' && !opponentGone ? '재대결 수락' : '재대결', () => connection.rematch(), { disabled: opponentGone }];
     buttons = [rematchBtn, ['메뉴로', toMenu]];
   }
   lobbyUI.showResult({ result, reason: matchReasonText(ended.reason), time, stats: { me: row(me), opponent: row(opp) }, note, buttons });
