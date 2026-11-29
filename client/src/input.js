@@ -2,13 +2,13 @@
 //
 // - 우클릭: 적 위면 평타(attack), 아니면 이동(move). 누른 채 끌면 계속 갱신
 // - A: 어택땅 모드 → 좌클릭: 적 위면 평타, 땅이면 어택땅(attackMove)
-//      우클릭·Esc로 모드 취소 (우클릭은 원래 동작도 한다)
+//      우클릭·S로 모드 취소 (우클릭은 원래 동작도 한다)
 // - S: 정지(stop)
 // - Q/W/E/R: 스킬 시전(cast). 키별 입력 방식(getCastMode)에 따라
 //     normal         키를 누르면 범위 표시 → 좌클릭으로 시전
 //     quick          키를 누르는 순간 커서 방향으로 시전 (범위 표시 없음)
 //     quickIndicator 누르는 동안 범위 표시 → 키를 떼면(또는 좌클릭하면) 시전
-//   조준 취소: 우클릭, Esc, A, S
+//   조준 취소: 우클릭, A, S (Esc는 설정 창, ui/settingsPanel.js)
 // - F: 점멸 (소환사 주문). 누르는 순간 커서 위치로 (입력 방식 설정과 상관없이)
 // - B: 귀환(recall). 스킬 조준·어택땅 모드 취소
 // - 미니맵(3-7): 좌클릭·끌기 = 카메라 이동(onMinimapPan, 떼면 onMinimapRelease). 스킬 조준·어택땅은 그대로 둔다
@@ -31,6 +31,7 @@
  * @param {(x: number, y: number) => void} [opts.onMinimapPan]  미니맵 좌클릭·끌기 (카메라)
  * @param {() => void} [opts.onMinimapRelease]  미니맵 좌클릭을 뗌
  * @param {(wx: number, wy: number) => string|null} [opts.pickUnit]  그 지점의 유닛 ID (아군·적·미니언·포탑)
+ * @param {() => boolean} [opts.isMenuOpen]  설정 창이 열려 있으면 게임 키를 받지 않는다
  * @param {(id: string|null) => void} [opts.onSelect]  대상 정보창 대상 바꾸기 (null이면 닫기)
  * @param {() => boolean} [opts.canScoreboard]  지금 Tab 점수판을 열 수 있는지 (게임 화면일 때)
  * @param {(sx: number, sy: number) => string|null} [opts.pickLevelButton]  그 화면 위치의 스킬 올리기 버튼 (스킬 키)
@@ -53,6 +54,7 @@ export function setupInput(
     canScoreboard = () => false,
     pickUnit = () => null,
     onSelect = () => {},
+    isMenuOpen = () => false,
   },
 ) {
   let rightHeld = false;
@@ -199,6 +201,7 @@ export function setupInput(
   const DEBUG_KEYS = { 1: 'damage', 2: 'spendMana', 3: 'restoreAll', 4: 'slow', 5: 'haste', 6: 'attackSpeed', 7: 'crit', 9: 'toggleNoCooldown' };
 
   window.addEventListener('keydown', (e) => {
+    if (isMenuOpen()) return; // 설정 창이 열린 동안은 게임 키를 받지 않는다
     // 개발자 패널 입력칸에 글자를 치는 중에는 게임 키를 무시한다
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -233,9 +236,6 @@ export function setupInput(
     } else if (key === 'a') {
       cancelAim(); // 공격 명령: 스킬 조준 취소
       attackMoveMode = true;
-    } else if (key === 'escape') {
-      attackMoveMode = false;
-      cancelAim();
     } else if (key === 's') {
       attackMoveMode = false;
       cancelAim();
@@ -265,6 +265,15 @@ export function setupInput(
   return {
     isAttackMoveMode: () => attackMoveMode,
     isScoreboardOpen: () => scoreboardHeld && canScoreboard(),
+    /** 조준·어택땅·누르고 있는 상태 모두 풀기 (설정 창을 열 때) */
+    cancelAll() {
+      cancelAim();
+      attackMoveMode = false;
+      rightHeld = false;
+      scoreboardHeld = false;
+      if (minimapDrag) onMinimapRelease();
+      minimapDrag = false;
+    },
     getAim() {
       if (!aimingSkill || !lastMouse) return null;
       return { skill: aimingSkill, ...screenToWorld(lastMouse.x, lastMouse.y) };

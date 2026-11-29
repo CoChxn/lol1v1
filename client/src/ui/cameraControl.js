@@ -26,7 +26,7 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
  * @param {object} opts.settings  ui/settings.js
  * @param {() => boolean} opts.isDevMode
  */
-export function createCameraControl({ camera, canvas, settings, isDevMode }) {
+export function createCameraControl({ camera, canvas, settings, isDevMode, isMenuOpen = () => false }) {
   let mode = settings.getCamera().mode;
   let zoom = settings.getCamera().zoom;
   let followHeld = false; // Space / F1을 누르고 있는 중
@@ -45,7 +45,7 @@ export function createCameraControl({ camera, canvas, settings, isDevMode }) {
   const typing = (e) => ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName);
 
   window.addEventListener('keydown', (e) => {
-    if (typing(e)) return;
+    if (typing(e) || isMenuOpen()) return; // 설정 창이 열린 동안은 무시
     const key = e.key.toLowerCase();
     if (key === ' ' || e.key === 'F1') {
       e.preventDefault(); // 페이지 스크롤, 브라우저 도움말 막기

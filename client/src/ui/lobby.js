@@ -45,14 +45,11 @@ const CSS = `
 @keyframes lobby-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 .lobby-toast { position: fixed; top: 90px; left: 50%; transform: translateX(-50%); padding: 10px 18px; z-index: 30;
   background: rgba(120, 30, 30, 0.92); color: #fff; font: bold 15px sans-serif; border-radius: 6px; }
-.lobby-menu-btn.surrender { left: 152px; color: #fbb; border-color: #7a4040; }
 .lobby .stats { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 14px; }
 .lobby .stats th, .lobby .stats td { padding: 4px 6px; border-bottom: 1px solid #2a3140; text-align: center; }
 .lobby .stats th { color: #9fb0c8; font-weight: normal; }
 .lobby .stats td.label { color: #8fa3bb; text-align: left; }
 .lobby .note { color: #ffd84a; font-size: 14px; min-height: 18px; }
-.lobby-menu-btn { position: fixed; bottom: 10px; left: 86px; z-index: 15; padding: 6px 10px; font: 13px sans-serif;
-  color: #dde; background: rgba(20, 26, 36, 0.85); border: 1px solid #4a5260; border-radius: 4px; cursor: pointer; }
 `;
 
 const TEAM = { blue: '파랑', red: '빨강' };
@@ -75,19 +72,7 @@ export function createLobbyUI(actions) {
   root.className = 'lobby';
   document.body.appendChild(root);
 
-  const menuBtn = document.createElement('button');
-  menuBtn.className = 'lobby-menu-btn';
-  menuBtn.textContent = '메뉴로';
-  menuBtn.style.display = 'none';
-  menuBtn.onclick = () => actions.onMenu?.();
-  document.body.appendChild(menuBtn);
-  // 항복 (5-3): 게임 중 "메뉴로" 옆
-  const surrenderBtn = document.createElement('button');
-  surrenderBtn.className = 'lobby-menu-btn surrender';
-  surrenderBtn.textContent = '항복';
-  surrenderBtn.style.display = 'none';
-  surrenderBtn.onclick = () => actions.onSurrender?.();
-  document.body.appendChild(surrenderBtn);
+  // 게임 중 "메뉴로"·"항복"은 설정 창(Esc)의 게임 탭에 있다 (ui/settingsPanel.js)
 
   let me = null; // 서버가 준 { id, name }
   let toastTimer = null;
@@ -107,8 +92,6 @@ export function createLobbyUI(actions) {
     c.append(...children);
     root.appendChild(c);
     root.style.display = 'flex';
-    menuBtn.style.display = 'none';
-    surrenderBtn.style.display = 'none';
   }
   const el = (tag, html, cls = '') => {
     const e = document.createElement(tag);
@@ -298,13 +281,6 @@ export function createLobbyUI(actions) {
     hide() {
       ui.current = 'hidden';
       root.style.display = 'none';
-      menuBtn.style.display = 'block';
-      surrenderBtn.style.display = actions.canSurrender?.() ? 'block' : 'none';
-    },
-
-    /** 항복 버튼 보이기 (경기가 끝나면 숨긴다) */
-    setSurrenderVisible(v) {
-      if (ui.current === 'hidden') surrenderBtn.style.display = v ? 'block' : 'none';
     },
 
     toast(text, ms = 2500) {

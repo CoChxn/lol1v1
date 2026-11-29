@@ -67,8 +67,14 @@ const devMode = createDevMode();
 const devActive = () => devMode.isEnabled() && (isPractice() || (isOnlineGame() && serverAllowsDebug));
 const timeControl = createTimeControl(() => isPractice() && devMode.isEnabled());
 const settings = createSettings();
-createSettingsPanel(settings);
-const cameraControl = createCameraControl({ camera: renderer.camera, canvas, settings, isDevMode: devActive });
+// 설정 창 (Esc): 게임 탭의 항복·메뉴로 나가기는 아래 함수로
+const settingsPanel = createSettingsPanel(settings, {
+  canSurrender: () => canSurrender(),
+  onSurrender: () => surrenderWithConfirm(),
+  canLeave: () => isPractice() || isOnlineGame(),
+  onLeave: () => leaveToMenu(),
+});
+const cameraControl = createCameraControl({ camera: renderer.camera, canvas, settings, isDevMode: devActive, isMenuOpen: () => settingsPanel.isOpen() });
 
 // 스킬 키의 실제 입력 방식: 설정값. 단, 지정할 대상이 없는 스킬(자동·자기·근접 조준)은 항상 빠른 시전
 const ALWAYS_QUICK_TARGETING = ['auto', 'self', 'proximity'];
@@ -124,7 +130,6 @@ let selectedId = null; // 대상 정보창에 보이는 유닛
  */
 function checkMatchEnd() {
   if (!(isPractice() || isOnlineGame())) return;
-  lobbyUI.setSurrenderVisible(canSurrender());
   const ended = state.match?.ended;
   if (!ended || resultShownFor === ended) return;
   resultShownFor = ended;
@@ -189,6 +194,36 @@ function canSurrender() {
   if (!(isPractice() || isOnlineGame())) return false;
   if (onlineCountdown() > 0) return false;
   return !hudState().match?.ended;
+}
+
+/** 메뉴로 나가기 (설정 창 게임 탭). 온라인 경기가 끝나기 전이면 확인 (나가면 패배, 5-3) */
+function leaveToMenu() {
+  const leave = () => {
+    if (isOnlineGame()) connection.leaveRoom();
+    resultShownFor = null;
+    mode = 'menu';
+    lobbyUI.showMenu();
+  };
+  if (isOnlineGame() && !hudState().match?.ended) {
+    lobbyUI.confirm('나가면 패배 처리돼요. 나갈까요?', leave, backToConfirmOrigin, '나가기');
+    return;
+  }
+  leave();
+}
+
+/** 항복 (5-3, 설정 창 게임 탭): 확인 → 상대 승리 */
+function surrenderWithConfirm() {
+  if (!canSurrender()) return;
+  lobbyUI.confirm('정말 항복할까요?', () => {
+    sendInput({ type: 'surrender' });
+    backToConfirmOrigin();
+  }, backToConfirmOrigin, '항복');
+}
+
+/** 확인 창을 닫고 원래 화면으로 (결과 화면이 떠 있었으면 결과 화면) */
+function backToConfirmOrigin() {
+  if (resultShownFor) showResultScreen();
+  else lobbyUI.hide();
 }
 
 /** 확인 창을 닫고 게임 화면으로 */
@@ -259,7 +294,8 @@ const inputControl = setupInput(canvas, {
   onMinimapPan: (x, y) => cameraControl.minimapPan(x, y),
   onMinimapRelease: () => cameraControl.minimapRelease(),
   // Tab 점수판 (5-4): 연습·온라인 게임 화면에서만 (결과 화면·메뉴·확인 창이 떠 있으면 안 됨)
-  canScoreboard: () => (isPractice() || isOnlineGame()) && lobbyUI.current === 'hidden',
+  canScoreboard: () => (isPractice() || isOnlineGame()) && lobbyUI.current === 'hidden' && !settingsPanel.isOpen(),
+  isMenuOpen: () => settingsPanel.isOpen(),
   // 대상 정보창
   pickUnit,
   onSelect: (id) => (selectedId = id),
@@ -278,7 +314,9 @@ const inputControl = setupInput(canvas, {
     if (input.type === 'move') renderer.clickMarker.show(input.x, input.y);
     if (input.type === 'attackMove') renderer.clickMarker.show(input.x, input.y, '255, 90, 90');
   },
-});
+});// 설정 창을 열면 조준·어택땅·누르고 있던 키를 모두 푼다
+settingsPanel.onOpen(() => inputControl.cancelAll());
+
 
 // --- 게임 루프 ---
 startLoop({
@@ -388,29 +426,7 @@ const lobbyUI = createLobbyUI({
     cameraControl.snapToPlayer();
     lobbyUI.hide();
   },
-  onMenu() {
-    const leave = () => {
-      if (isOnlineGame()) connection.leaveRoom();
-      resultShownFor = null;
-      mode = 'menu';
-      lobbyUI.showMenu();
-    };
-    // 온라인 경기가 끝나기 전에 나가면 패배 (5-3): 확인
-    if (isOnlineGame() && !hudState().match?.ended) {
-      lobbyUI.confirm('나가면 패배 처리돼요. 나갈까요?', leave, backToGame, '나가기');
-      return;
-    }
-    leave();
-  },
-  // 항복 (5-3): 확인 → 상대 승리
-  canSurrender,
-  onSurrender() {
-    if (!canSurrender()) return;
-    lobbyUI.confirm('정말 항복할까요?', () => {
-      sendInput({ type: 'surrender' });
-      backToGame();
-    }, backToGame, '항복');
-  },
+  onMenu: () => leaveToMenu(),
   onOnline() {
     if (!connection.isConnected()) return;
     mode = 'online';
