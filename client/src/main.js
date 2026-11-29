@@ -3,7 +3,7 @@
 // - 연습 모드: 혼자 허수아비와 (게임 로직을 브라우저에서 실행, 개발자 모드 사용 가능)
 // - 온라인 대전: 서버 대기열 → 매치룸 배정 (4-1) → 서버가 게임을 돌리고 상태를 보낸다 (4-2).
 //   온라인 게임 중에는 브라우저에서 update를 돌리지 않고, 입력만 서버로 보내고 받은 상태를 그린다.
-import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, matchReasonText, isRecallWindup } from '@lol1v1/shared';
+import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, matchReasonText, isRecallWindup, fogView, rosterOf } from '@lol1v1/shared';
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
@@ -88,12 +88,29 @@ function getCastMode(skill) {
 // --- 입력 ---
 // 클릭한 지점의 적 찾기: 선택 반경(selectionRadius) 안에 있는 적 중 마우스에 가장 가까운 적.
 // (클릭은 넉넉하게 선택 반경, 공격 판정은 정확하게 게임플레이 반경. 실제 공격 가능 여부는 shared 로직이 다시 확인한다)
+// --- 전장의 안개 ---
+let seeAll = false; // [개발자] 시야 전체 보기 (연습: 이 화면에서, 온라인: 개발용 서버에 요청)
+let lastView = null; // 마지막으로 그린 화면용 상태 (클릭 판정도 보이는 것만)
+/** 화면용 상태: 연습 모드는 내 팀 시야로 거르고, 온라인 상태는 서버가 이미 걸렀으므로 그대로 */
+function viewOf(s) {
+  if (!s || isOnlineGame()) return s;
+  if (seeAll) return { ...s, roster: rosterOf(s) };
+  return fogView(s, s.players[myId]?.team ?? 'blue');
+}
+/** 시야 전체 보기 켜기/끄기 (개발자 패널) */
+function setSeeAll(on) {
+  seeAll = !!on;
+  if (isOnlineGame()) connection.setSeeAll(seeAll);
+}
+
 function pickEnemy(wx, wy) {
-  const me = state.players[myId];
+  const view = (isOnlineGame() ? state : lastView) ?? state; // 보이는 것만 (전장의 안개)
+  const me = view.players[myId];
+  if (!me) return null;
   let best = null;
   let bestDist = Infinity;
   // 챔피언·포탑·미니언 모두 우클릭으로 평타 대상이 된다
-  const units = [...Object.values(state.players), ...Object.values(state.turrets ?? {}), ...Object.values(state.minions ?? {})];
+  const units = [...Object.values(view.players), ...Object.values(view.turrets ?? {}), ...Object.values(view.minions ?? {})];
   for (const p of units) {
     const id = p.id;
     if (p.team === me.team || p.hp <= 0 || p.targetable === false) continue;
@@ -108,7 +125,7 @@ function pickEnemy(wx, wy) {
 
 /** 그 지점의 유닛 (대상 정보창): 살아 있는 챔피언·미니언, 부서지지 않은 포탑 중 가장 가까운 것 */
 function pickUnit(wx, wy) {
-  const s = hudState();
+  const s = (isOnlineGame() ? hudState() : lastView) ?? hudState(); // 보이는 것만 (전장의 안개)
   let best = null;
   let bestDist = Infinity;
   const units = [...Object.values(s.players), ...Object.values(s.turrets ?? {}).filter((t) => !t.destroyed), ...Object.values(s.minions ?? {})];
@@ -276,6 +293,12 @@ const statPanel = createStatPanel({
   timeControl,
   onReset: () => resetGame(),
   // [개발용] 온라인 게임 중 내 연결에 인위적 지연 (개발용 서버에서만)
+  // [개발자] 전장의 안개 끄기: 연습은 이 화면에서, 온라인은 개발용 서버에서만
+  fogControl: {
+    available: () => isPractice() || (isOnlineGame() && serverAllowsDebug),
+    get: () => seeAll,
+    set: (on) => setSeeAll(on),
+  },
   lagControl: {
     available: () => isOnlineGame() && serverAllowsDebug,
     get: () => connection.lag(),
@@ -333,7 +356,7 @@ startLoop({
     prevState = state;
     state = update(state, pendingInputs, dt);
     pendingInputs = [];
-    handleEvents(state.events);
+    handleEvents(viewOf(state).events); // 전장의 안개: 안 보이는 곳의 피해 숫자 등은 띄우지 않는다
   },
   render(alpha) {
     // 온라인: 버퍼에서 "추정 서버 시각 − 100ms" 시점의 두 상태를 골라 보간해서 그린다.
@@ -355,9 +378,13 @@ startLoop({
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : state, scoreboard: inputControl.isScoreboardOpen(), targetId: selectedId });
+    // 전장의 안개: 연습 모드는 여기서 내 팀 시야로 거른다 (온라인은 서버가 이미 거른 상태)
+    const view = viewOf(state);
+    const prevView = viewOf(prevState);
+    lastView = view;
+    renderer.render(prevView, view, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.roster ?? latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : view, fogOff: seeAll, scoreboard: inputControl.isScoreboardOpen(), targetId: selectedId });
     // 대상이 사라지면(미니언 죽음·포탑 파괴·게임이 바뀜) 정보창을 닫는다
-    if (selectedId && !findUnit(hudState(), selectedId)) selectedId = null;
+    if (selectedId && !findUnit(isOnlineGame() ? hudState() : view, selectedId)) selectedId = null;
     checkMatchEnd();
   },
 });
@@ -524,6 +551,7 @@ const connection = createConnection({
     rematch = 'none';
     opponentGone = false;
     selectedId = null;
+    if (seeAll && data.allowDebug) connection.setSeeAll(true); // 새 게임에도 시야 전체 보기 유지 (개발용 서버)
     reconnecting = false;
     opponentOfflineUntil = null;
     resultShownFor = null;

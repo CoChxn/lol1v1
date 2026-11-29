@@ -11,7 +11,8 @@ function formatTime(sec) {
 
 /** @param {object} state  그릴 상태 (온라인이면 가장 최근 상태) */
 export function drawMatchHud(ctx, width, state) {
-  const players = Object.values(state.players ?? {});
+  // 전장의 안개: 안 보이는 상대도 공개 값(roster)으로 이름·킬·CS를 보여 준다
+  const players = Object.values(state.roster ?? state.players ?? {});
   const blue = players.find((p) => p.team === 'blue');
   const red = players.find((p) => p.team === 'red');
   const rule = state.match?.rule ?? 'free';

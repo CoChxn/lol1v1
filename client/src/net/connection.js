@@ -123,6 +123,8 @@ export function createConnection(handlers = {}) {
     joinRoom: (roomId, password) => socket.emit('joinRoom', { roomId, password }),
     closeRoom: () => socket.emit('closeRoom'),
     rematch: () => socket.emit('rematch'),
+    /** [개발용 서버] 전장의 안개 끄기 (내 화면만 시야 전체 보기) */
+    setSeeAll: (on) => socket.emit('setSeeAll', !!on),
     cancelRematch: () => socket.emit('cancelRematch'),
     /** 게임 입력 보내기 (보낸 사람은 서버가 정한다) */
     sendInput: (input) => socket.emit('input', input),

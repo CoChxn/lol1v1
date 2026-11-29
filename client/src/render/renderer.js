@@ -16,6 +16,8 @@ import { drawMinimap, minimapLayout, minimapToWorld } from './minimap.js';
 import { drawMatchHud } from './matchHud.js';
 import { drawScoreboard } from './scoreboard.js';
 import { targetInfo, drawTargetPanel } from './targetPanel.js';
+import { drawWorldFog } from './fog.js';
+import { visionSources } from '@lol1v1/shared';
 import { matchRuleText, MATCH } from '@lol1v1/shared';
 import { createBanner } from './banner.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
@@ -90,6 +92,9 @@ export function createRenderer(canvas) {
     // 월드
     camera.apply(ctx);
     drawArena(ctx, state.map);
+    // 전장의 안개: 우리 팀 시야 밖 땅을 어둡게 (유닛보다 먼저 그려서 유닛은 밝게). 시야 전체 보기면 없음
+    const fogSources = me && !ui.fogOff ? visionSources(state, me.team) : null;
+    if (fogSources) drawWorldFog(ctx, camera, canvas.width, canvas.height, fogSources);
     // 사거리 원: 어택땅 모드일 때 (LoL처럼)
     if (me && ui.attackMoveMode) drawRangeRing(ctx, me, focus.x, focus.y, true);
     if (me && ui.aim) drawSkillIndicator(ctx, me, focus.x, focus.y, ui.aim);
@@ -121,7 +126,7 @@ export function createRenderer(canvas) {
     drawMatchHud(ctx, canvas.width, ui.matchState ?? state);
     // 미니맵 (오른쪽 아래)
     minimapMap = state.map;
-    drawMinimap(ctx, minimapLayout(canvas.width, canvas.height), state, myId, camera);
+    drawMinimap(ctx, minimapLayout(canvas.width, canvas.height), state, myId, camera, fogSources);
     banner.draw(ctx, canvas.width);
     if (ui.notice) drawNotice(ctx, canvas.width, ui.notice);
     if (ui.countdown) drawStartCountdown(ctx, canvas.width, canvas.height, ui.countdown);

@@ -19,6 +19,7 @@ import { growthFactor, ULTIMATE_LEVELS } from '../leveling.js';
 import { computeAttackSpeed } from '../attack.js';
 import { RECALL, updateRecall } from '../recall.js';
 import { MATCH } from '../match.js';
+import { VISION, visibleSet, fogView } from '../vision.js';
 
 // 기존 검사는 시작 지점 근처에서 하므로 진영 회복을 끈다 (귀환 검사에서 다시 켠다)
 const FOUNTAIN_RADIUS = RECALL.fountainRadius;
@@ -2589,6 +2590,53 @@ try {
   console.log(`✓ 미니언 길 막기 (다가간 정도 기록, 적 챔피언이 앞에 닿아 ${T}초 거의 못 나아가면 노림, 잘 나아가는 중·그 전·아군 챔피언·사거리 안 다른 대상·자기 포탑 사거리 안이면 아님)`);
 } catch (e) {
   fail(`미니언 길 막기: ${e.message}`);
+}
+
+// 전장의 안개: 시야 거리, 죽은 챔피언·부서진 포탑은 시야 없음, revealed면 보임, 포탑은 항상, fogView 거르기
+try {
+  const id = Object.keys(CHAMPIONS)[0];
+  const at = (u) => laneToWorldTest(u);
+  const base = () => {
+    let q = createGameState({ turrets: false });
+    q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', championId: id, ...at(3000) }));
+    return q;
+  };
+  const withEnemy = (q, u, patch = {}) => addPlayer(q, { ...createPlayer({ id: 'b', name: 'B', team: 'red', championId: id, ...at(u) }), ...patch });
+  // 챔피언 시야 1200 안/밖
+  if (!visibleSet(withEnemy(base(), 3000 + VISION.champion - 1), 'blue').has('b')) throw new Error('챔피언 시야 안의 상대가 안 보입니다');
+  if (visibleSet(withEnemy(base(), 3000 + VISION.champion + 1), 'blue').has('b')) throw new Error('챔피언 시야 밖의 상대가 보입니다');
+  // 죽은 내 챔피언은 시야를 주지 않는다
+  let q = withEnemy(base(), 3500);
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, dead: true, hp: 0 } } };
+  if (visibleSet(q, 'blue').has('b')) throw new Error('죽은 챔피언의 시야로 상대가 보입니다');
+  // 시야가 밝혀진 상대(revealed)는 멀어도 보인다
+  if (!visibleSet(withEnemy(base(), 9000, { revealed: 1 }), 'blue').has('b')) throw new Error('시야가 밝혀진 상대가 안 보입니다');
+  // 미니언 시야 1100
+  q = withEnemy(base(), 6000);
+  const m = { ...createMinion({ id: 'm', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...at(6000 - VISION.minion + 10) };
+  if (!visibleSet({ ...q, minions: { m } }, 'blue').has('b')) throw new Error('미니언 시야 안의 상대가 안 보입니다');
+  // 포탑: 항상 보이고, 시야(1350)를 준다. 부서지면 시야 없음
+  let t = createGameState({ turrets: true });
+  const bt = t.turrets['turret-blue'];
+  t = addPlayer(t, createPlayer({ id: 'a', name: 'A', team: 'blue', championId: id, ...at(100) }));
+  t = addPlayer(t, createPlayer({ id: 'b', name: 'B', team: 'red', championId: id, x: bt.x + TURRET.visionRange - 50, y: bt.y }));
+  if (!visibleSet(t, 'blue').has('b') || !visibleSet(t, 'red').has('turret-blue')) throw new Error('포탑 시야·포탑 보임이 다릅니다');
+  const t2 = { ...t, turrets: { ...t.turrets, 'turret-blue': { ...bt, destroyed: true } } };
+  if (visibleSet(t2, 'blue').has('b')) throw new Error('부서진 포탑의 시야로 상대가 보입니다');
+  // fogView: 안 보이는 상대는 players에서 빠지고 roster에 공개 값만, 보이는 상대도 골드는 빠짐, 이벤트 거르기
+  q = withEnemy(base(), 9000);
+  q = { ...q, events: [{ type: 'damage', targetId: 'b', sourceId: 'x' }, { type: 'gold', targetId: 'b', amount: 20 }, { type: 'gold', targetId: 'a', amount: 20 }, { type: 'championKill', victimId: 'b' }] };
+  const v = fogView(q, 'blue');
+  if (v.players.b || !v.players.a || v.roster.b?.name !== 'B' || 'x' in v.roster.b || 'hp' in v.roster.b) throw new Error('안 보이는 상대 처리가 다릅니다');
+  if (v.events.map((e) => e.type).join() !== 'gold,championKill' || v.events[0].targetId !== 'a') throw new Error(`이벤트 거르기가 다릅니다 (${JSON.stringify(v.events)})`);
+  const v2 = fogView(withEnemy(base(), 3500), 'blue');
+  if (!v2.players.b || 'gold' in v2.players.b || !('gold' in v2.players.a)) throw new Error('보이는 상대의 골드가 빠지지 않았습니다');
+  // 경기가 끝나면 안개 없음
+  const v3 = fogView({ ...withEnemy(base(), 9000), match: { rule: 'free', ended: { winner: 'blue' } } }, 'blue');
+  if (!v3.players.b) throw new Error('경기가 끝났는데 안개가 남아 있습니다');
+  console.log(`✓ 전장의 안개 (챔피언 ${VISION.champion}·미니언 ${VISION.minion}·포탑 ${TURRET.visionRange} 시야, 죽은 챔피언·부서진 포탑 시야 없음, 시야 밝힘, 포탑 항상 보임, 안 보이는 상대는 공개 값만, 상대 골드 제외, 이벤트 거르기, 경기 끝나면 안개 없음)`);
+} catch (e) {
+  fail(`전장의 안개: ${e.message}`);
 }
 
 if (failed) {

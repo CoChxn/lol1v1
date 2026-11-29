@@ -10,7 +10,8 @@ const COLORS = { blue: { main: '#4a90ff', text: '#9fc4ff' }, red: { main: '#ff5a
 
 /** 표에 넣을 값 (파랑 먼저) */
 export function scoreboardRows(state, myId) {
-  const players = Object.values(state.players ?? {});
+  // 전장의 안개: 안 보이는 상대도 공개 값(roster)으로 보여 준다 (롤 점수판처럼)
+  const players = Object.values(state.roster ?? state.players ?? {});
   players.sort((a, b) => TEAM_ORDER.indexOf(a.team) - TEAM_ORDER.indexOf(b.team));
   return players.map((p) => {
     const mine = p.id === myId;

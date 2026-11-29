@@ -5,6 +5,7 @@
 //
 // 좌표 변환(미니맵 ↔ 월드)은 순수 함수라 client/scripts/check.js에서 검사한다.
 import { laneToWorld, RECALL } from '@lol1v1/shared';
+import { drawFogLayer } from './fog.js';
 
 export const MINIMAP_SIZE = 220; // 픽셀
 export const MINIMAP_MARGIN = 16; // 화면 끝에서 떨어진 거리
@@ -54,7 +55,7 @@ export function minimapToWorld(layout, map, sx, sy, clamp = false) {
  * 미니맵 그리기 (화면 고정 좌표에서)
  * @param {object} camera  render/camera.js (지금 보이는 범위 표시)
  */
-export function drawMinimap(ctx, layout, state, myId, camera) {
+export function drawMinimap(ctx, layout, state, myId, camera, fogSources = null) {
   const map = state.map;
   if (!map) return;
   const P = (x, y) => worldToMinimap(layout, map, x, y);
@@ -98,6 +99,15 @@ export function drawMinimap(ctx, layout, state, myId, camera) {
     ctx.beginPath();
     ctx.arc(s.x, s.y, Math.max(RECALL.fountainRadius * f.scale, 4), 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // 전장의 안개: 시야 밖을 어둡게 (유닛 점보다 먼저)
+  if (fogSources) {
+    const circles = fogSources.map((s) => {
+      const p = P(s.x, s.y);
+      return { x: p.x, y: p.y, r: s.r * f.scale };
+    });
+    drawFogLayer(ctx, 'minimap', { x: lx, y: ly, w: size, h: size }, circles, 0.55);
   }
 
   // 포탑: 팀 색 네모, 부서지면 회색 X

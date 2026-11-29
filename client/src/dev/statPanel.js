@@ -63,7 +63,7 @@ const CSS = `
  * @param {() => void} opts.onReset  전체 초기화
  * @returns {{ update: (devMode: boolean) => void }}
  */
-export function createStatPanel({ getState, getMyId, getOpponentId, onInput, timeControl, onReset, lagControl }) {
+export function createStatPanel({ getState, getMyId, getOpponentId, onInput, timeControl, onReset, lagControl, fogControl }) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -254,7 +254,7 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
 
   // 미니언 (게임 전체)
   const minionTitle = document.createElement('h3');
-  minionTitle.textContent = '미니언 · 게임 시간 · 승리 조건';
+  minionTitle.textContent = '미니언 · 게임 시간 · 승리 조건 · 시야';
   const minionGrid = document.createElement('div');
   minionGrid.className = 'grid';
   const world = (input) => onInput({ type: 'debug', ...input });
@@ -275,7 +275,10 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
   // 승리 조건 (5-2): 자유 대전 ↔ 롤 1대1 (바꾸면 퍼스트 블러드 기록도 새로)
   const ruleToggle = document.createElement('button');
   ruleToggle.onclick = () => world({ action: 'setMatchRule', value: getState().match?.rule === 'classic' ? 'free' : 'classic' });
-  minionGrid.append(spawnToggle, ruleToggle, ...minionButtons);
+  // 전장의 안개: 시야 전체 보기 (연습 모드, 개발용 서버의 온라인 게임)
+  const fogToggle = document.createElement('button');
+  fogToggle.onclick = () => fogControl?.set(!fogControl.get());
+  minionGrid.append(spawnToggle, ruleToggle, fogToggle, ...minionButtons);
   function refreshMinions() {
     const on = !!getState().waves?.enabled;
     spawnToggle.textContent = `웨이브 생성: ${on ? '켜짐' : '꺼짐'}`;
@@ -283,6 +286,11 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     const classic = getState().match?.rule === 'classic';
     ruleToggle.textContent = `승리 조건: ${classic ? '롤 1대1' : '자유 대전'}`;
     ruleToggle.classList.toggle('on', classic);
+    const fogAvail = !!fogControl?.available();
+    fogToggle.style.display = fogAvail ? '' : 'none';
+    const all = !!fogControl?.get();
+    fogToggle.textContent = `시야 전체 보기: ${all ? '켜짐' : '꺼짐'}`;
+    fogToggle.classList.toggle('on', all);
   }
 
   // 네트워크 지연 (온라인 게임 + 개발용 서버에서만 보임): 내 연결의 왕복 지연과 흔들림

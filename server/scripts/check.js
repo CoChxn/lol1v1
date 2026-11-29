@@ -504,6 +504,33 @@ try {
   fail(`경기 종료·재대결: ${err.message}`);
 }
 
+// 전장의 안개 (서버): 플레이어마다 자기 시야로 거른 상태, 시야 전체 보기(개발용 서버만)
+try {
+  const players = [{ id: 'p1', name: 'A', team: 'blue' }, { id: 'p2', name: 'B', team: 'red' }];
+  const game = createRoomGame({ roomId: 'roomF', players, countdown: 0, rule: 'free' });
+  game.step();
+  // 시작 지점끼리는 멀다 → 서로 안 보임 (공개 값만)
+  let s1 = game.snapshotFor('p1');
+  if (s1.players.p2 || !s1.players.p1 || s1.roster?.p2?.name !== 'B' || s1.roster.p2.x !== undefined) throw new Error('시야 밖 상대의 위치가 전송되었습니다');
+  if (!s1.turrets['turret-red']) throw new Error('포탑이 전송 상태에 없습니다 (항상 보여야 함)');
+  // 가까이 오면 보이고, 상대 골드는 없다
+  const st = game.state();
+  st.players.p2 = { ...st.players.p2, x: st.players.p1.x + 300, y: st.players.p1.y };
+  s1 = game.snapshotFor('p1');
+  if (!s1.players.p2 || 'gold' in s1.players.p2 || !('gold' in s1.players.p1)) throw new Error('시야 안 상대 전송이 다릅니다');
+  // 시야 전체 보기: 개발용 서버에서만
+  st.players.p2 = { ...st.players.p2, x: st.map.spawns.red.x, y: st.map.spawns.red.y };
+  if (game.setSeeAll('p1', true)) throw new Error('개발용 서버가 아닌데 시야 전체 보기가 켜졌습니다');
+  const dev = createRoomGame({ roomId: 'roomF2', players, countdown: 0, rule: 'free', allowDebug: true });
+  dev.step();
+  if (dev.snapshotFor('p1').players.p2) throw new Error('검사 준비: 시작부터 상대가 보입니다');
+  dev.setSeeAll('p1', true);
+  if (!dev.snapshotFor('p1').players.p2 || dev.snapshotFor('p2').players.p1) throw new Error('시야 전체 보기가 그 플레이어에게만 적용되지 않았습니다');
+  console.log('✓ 전장의 안개 서버 (플레이어별 시야 전송, 시야 밖 상대는 공개 값만, 포탑 항상, 상대 골드 제외, 시야 전체 보기는 개발용 서버·본인만)');
+} catch (err) {
+  fail(`전장의 안개 서버: ${err.message}`);
+}
+
 if (failed) {
   console.log('\n서버 검사 실패');
   process.exit(1);
