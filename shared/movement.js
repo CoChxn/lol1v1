@@ -159,9 +159,7 @@ function chooseSide(player, dirX, dirY, blocker, bodies, map, tangent) {
  */
 export function movePlayer(player, players, dt, map) {
   if (!player.target || player.casting) {
-    // 움직이지 않으면 막힌 것이 아니다 (길 막기 기록 초기화)
-    player.blockedById = null;
-    player.blockedTime = 0;
+    player.moveProgress = null; // 움직이지 않음 (길 막기 판정용 기록, 아래)
     return;
   }
 
@@ -180,14 +178,6 @@ export function movePlayer(player, players, dt, map) {
   let arrived = dist <= step;
 
   const blocker = len > 0 ? findBlocker(player.x, player.y, dirX, dirY, len, r, bodies) : null;
-  // 길 막기 기록 (미니언 어그로, minions.js): 앞을 막은 유닛과 그 유닛에 계속 막힌 시간. 둘레로 돌아가는 중에도 센다
-  if (blocker?.id) {
-    player.blockedTime = player.blockedById === blocker.id ? (player.blockedTime ?? 0) + dt : dt;
-    player.blockedById = blocker.id;
-  } else {
-    player.blockedById = null;
-    player.blockedTime = 0;
-  }
   if (blocker) {
     if (Math.hypot(player.target.x - blocker.x, player.target.y - blocker.y) < r + blocker.radius) {
       // 목적지가 막는 몸 안: 닿은 곳에서 멈춘다
@@ -264,6 +254,10 @@ export function movePlayer(player, players, dt, map) {
   }
 
   const clamped = clampToMap(nx, ny, r, map);
+  // 이번 틱에 목표 쪽으로 다가간 정도 (이동량 대비, 1이면 막힘 없이 곧장). 미니언 길 막기 판정에 쓴다 (minions.js)
+  const before = Math.hypot(player.target.x - player.x, player.target.y - player.y);
+  const after = Math.hypot(player.target.x - clamped.x, player.target.y - clamped.y);
+  player.moveProgress = step > 0 ? (before - after) / Math.min(step, before || step) : 1;
   player.x = clamped.x;
   player.y = clamped.y;
   if (arrived) player.target = null;

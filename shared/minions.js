@@ -23,8 +23,9 @@
 // - 대상 유지: 한 번 정하면 더 높은 순위가 생길 때만 바꾼다.
 //   다시 고르는 때: 평타를 쏠 때마다, 대상을 잃었을 때, 쫓는 중(사거리 밖)에는 매 틱
 //   대상을 잃는 때: 죽음·타겟 불가·leashRange보다 멀어짐
-// - 길 막기: 대상에게 가거나 라인을 걷다가 같은 적 챔피언에게 blockAggroTime 이상 막히고, 공격 사거리 안에 다른 대상이 없으면 그 챔피언을 노린다
-//   (그 챔피언이 자기 팀 포탑 사거리 안이면 이 이유로는 노리지 않음. 막힘 기록은 movement.js)
+// - 길 막기: 대상에게 가거나 라인을 걷는 중에 적 챔피언이 앞에 닿아 있어 거의 못 나아가는(이동량의 blockProgress 미만) 시간이
+//   blockAggroTime 이어지고, 공격 사거리 안에 다른 대상이 없으면 그 챔피언을 노린다
+//   (그 챔피언이 자기 팀 포탑 사거리 안이면 이 이유로는 노리지 않음. 다가간 정도 기록은 movement.js의 moveProgress)
 // - 대상이 없으면 라인 끝으로 걷는다.
 //
 // - 첫 웨이브: 생성 후 18초 유체화, 적 웨이브를 만나기 전에는 아주 가까운(200) 챔피언만 노림,
@@ -117,7 +118,10 @@ export const MINION_COMBAT = {
   leashRange: 1000, // 대상이 이보다 멀어지면 놓는다
   attackingMemory: 2, // 최근 이 시간(초) 안에 피해를 줬으면 '공격 중'으로 본다
   windupCancelLeeway: 100, // 선딜레이 중 대상이 사거리 + 이 값보다 멀어지면 취소
-  blockAggroTime: 0.5, // 길 막기: 대상에게 가거나 걷다가 같은 적 챔피언에게 이 시간(초) 이상 막히고 공격 사거리 안에 다른 대상이 없으면 그 챔피언을 노린다 (그 챔피언이 자기 포탑 사거리 안이면 제외)
+  // 길 막기: 대상에게 가거나 걷는 중에 적 챔피언이 앞에 닿아 있고, 목표 쪽으로 다가간 정도가 이동량의 blockProgress 미만인 시간이
+  // blockAggroTime(초) 이어지면 그 챔피언을 노린다 (공격 사거리 안에 다른 대상이 있거나, 그 챔피언이 자기 포탑 사거리 안이면 제외)
+  blockAggroTime: 0.5,
+  blockProgress: 0.5,
   projectileRadius: 10,
 };
 
@@ -356,16 +360,52 @@ function bestTarget(m, units, recent, minRank = 1) {
   return best ? { unit: best, rank: bestRank } : null;
 }
 
+// 몸이 닿았다고 보는 여유 (두 이동 충돌 반경 합 + 이 값 안)
+const BLOCK_CONTACT = 15;
+
+/**
+ * 길 막기 시간 갱신 (매 틱, 지난 틱의 이동 기록으로): 적 챔피언이 목표 쪽 앞에 닿아 있고
+ * 목표 쪽으로 다가간 정도(movement.js의 moveProgress)가 blockProgress 미만이면 그 챔피언에게 막힌 시간을 더한다.
+ * 쉽게 돌아 나가면(다가간 정도가 크면) 세지 않는다. m.blockAggro = { id, time } | null
+ */
+function updateBlockState(m, units, dt) {
+  const prog = m.moveProgress;
+  if (!m.target || prog === null || prog === undefined || prog >= MINION_COMBAT.blockProgress) {
+    m.blockAggro = null;
+    return;
+  }
+  const gx = m.target.x - m.x;
+  const gy = m.target.y - m.y;
+  let best = null;
+  let bestD = Infinity;
+  for (const id in units) {
+    const c = units[id];
+    if ((c.unitType ?? 'champion') !== 'champion' || c.team === m.team || !canAttack(m, c)) continue;
+    const dx = c.x - m.x;
+    const dy = c.y - m.y;
+    const d = Math.hypot(dx, dy);
+    if (d - (m.pathingRadius + c.pathingRadius) > BLOCK_CONTACT) continue; // 닿아 있지 않음
+    if (dx * gx + dy * gy <= 0) continue; // 목표 쪽 앞이 아님
+    if (d < bestD) {
+      best = c;
+      bestD = d;
+    }
+  }
+  if (!best) m.blockAggro = null;
+  else m.blockAggro = m.blockAggro?.id === best.id ? { id: best.id, time: m.blockAggro.time + dt } : { id: best.id, time: dt };
+}
+
 /**
  * 길 막기 어그로 대상 (없으면 null). 모두 만족할 때:
- * - 같은 적 챔피언에게 blockAggroTime 이상 앞이 막힘 (대상에게 가는 중이거나 라인을 걷는 중)
+ * - 같은 적 챔피언 때문에 blockAggroTime 이상 거의 못 나아감 (updateBlockState)
  * - 미니언의 공격 사거리 안에 공격할 수 있는 다른 대상이 없음 (지금 대상이 사거리 안이면 막힌 게 아니다)
  * - 그 챔피언이 자기 팀 포탑(부서지지 않은)의 사거리(포탑 중심 ~ 챔피언 가장자리) 밖
  */
 function blockAggroTarget(m, units) {
-  if (!m.blockedById || !((m.blockedTime ?? 0) + EPSILON >= MINION_COMBAT.blockAggroTime)) return null;
-  if (m.attackTargetId === m.blockedById) return null; // 이미 그 챔피언을 노리는 중
-  const c = units[m.blockedById];
+  const b = m.blockAggro;
+  if (!b || !(b.time + EPSILON >= MINION_COMBAT.blockAggroTime)) return null;
+  if (m.attackTargetId === b.id) return null; // 이미 그 챔피언을 노리는 중
+  const c = units[b.id];
   if (!c || (c.unitType ?? 'champion') !== 'champion' || c.team === m.team || !canAttack(m, c)) return null;
   for (const id in units) {
     const u = units[id];
@@ -469,6 +509,8 @@ export function updateMinion(m, units, recent, map, dt, ctx) {
 
   // [첫 웨이브] 유체화 시간, 적 웨이브와 만남, 공격 나누기
   if (m.firstWave) updateFirstWave(m, units, dt);
+  // 길 막기 시간 (지난 틱의 이동 기록으로)
+  updateBlockState(m, units, dt);
 
   if (m.assignedTargetId) {
     // 배정된 대상이 살아 있는 동안은 거리·우선순위와 상관없이 그 대상만 노린다

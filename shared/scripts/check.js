@@ -2548,27 +2548,27 @@ try {
 try {
   const id = Object.keys(CHAMPIONS)[0];
   const T = MINION_COMBAT.blockAggroTime;
-  // 막힘 기록 (movement): 정면을 막은 유닛 ID와 막힌 시간
+  // 다가간 정도 기록 (movement): 막힘 없으면 1, 바로 앞이 막히면 1보다 작음, 멈추면 null
   {
-    let q = createGameState();
     const cp = createPlayer({ id: 'c', name: 'C', team: 'red', championId: id, x: 0, y: 0 });
-    const mp = createMinion({ id: 'b', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP });
-    q = addPlayer(q, { ...cp, ...laneToWorldTest(3000 + cp.pathingRadius + mp.pathingRadius + 5) }); // 몸이 닿기 직전
-    const mm = { ...createMinion({ id: 'b', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(3000), laneEnd: null, ghosted: false };
-    mm.target = laneToWorldTest(3600);
-    const bodies = { c: q.players.c, b: mm };
-    movePlayer(mm, bodies, TICK_DT, TEST_MAP);
-    movePlayer(mm, bodies, TICK_DT, TEST_MAP);
-    if (mm.blockedById !== 'c' || Math.abs(mm.blockedTime - 2 * TICK_DT) > 1e-9) throw new Error(`막힘 기록이 다릅니다 (${mm.blockedById}, ${mm.blockedTime})`);
+    const mk = (u) => ({ ...createMinion({ id: 'b', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(u), laneEnd: null, ghosted: false, target: laneToWorldTest(3600) });
+    const free = mk(3000);
+    movePlayer(free, { b: free }, TICK_DT, TEST_MAP);
+    if (Math.abs(free.moveProgress - 1) > 1e-6) throw new Error(`막힘 없이 이동했는데 다가간 정도가 1이 아닙니다 (${free.moveProgress})`);
+    const mm = mk(3000);
+    const c = { ...cp, ...laneToWorldTest(3000 + cp.pathingRadius + mm.pathingRadius + 2) }; // 몸이 닿기 직전
+    movePlayer(mm, { c, b: mm }, TICK_DT, TEST_MAP);
+    if (!(mm.moveProgress < MINION_COMBAT.blockProgress)) throw new Error(`정면이 막혔는데 다가간 정도가 큽니다 (${mm.moveProgress})`);
     mm.target = null;
-    movePlayer(mm, bodies, TICK_DT, TEST_MAP);
-    if (mm.blockedById !== null || mm.blockedTime !== 0) throw new Error('멈췄는데 막힘 기록이 남아 있습니다');
+    movePlayer(mm, { c, b: mm }, TICK_DT, TEST_MAP);
+    if (mm.moveProgress !== null) throw new Error('멈췄는데 다가간 정도 기록이 남아 있습니다');
   }
   // 어그로 판단 (minions): 파랑 근접 미니언이 사거리 밖의 빨강 미니언에게 가는 중, 막은 챔피언 c
-  const scene = ({ blockedTime, champTeam = 'red', champU = 3100, otherInRange = false, turret = false }) => {
+  const scene = ({ blockedTime, champTeam = 'red', champU = 3100, otherInRange = false, turret = false, progress = 0 }) => {
     let q = createGameState({ turrets: turret });
     q = addPlayer(q, createPlayer({ id: 'c', name: 'C', team: champTeam, championId: id, ...laneToWorldTest(champU) }));
-    const b = { ...createMinion({ id: 'b', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(champU - 100), laneEnd: null, attackTargetId: 'r', blockedById: 'c', blockedTime };
+    // 지난 틱까지 blockedTime - 한 틱 동안 막혀 있었고(거의 못 나아감), 챔피언이 목표 쪽 앞에 닿아 있음 → 이번 틱에 blockedTime
+    const b = { ...createMinion({ id: 'b', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(champU - 66), laneEnd: null, attackTargetId: 'r', target: laneToWorldTest(champU + 380), moveProgress: progress, blockAggro: { id: 'c', time: blockedTime - TICK_DT } };
     const r = { ...createMinion({ id: 'r', team: 'red', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(champU + 380), laneEnd: null, moveSpeed: 0, attackSpeed: 0.001 };
     const minions = { b, r };
     if (otherInRange) minions.r2 = { ...createMinion({ id: 'r2', team: 'red', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(champU - 100, 80), laneEnd: null, moveSpeed: 0, attackSpeed: 0.001 };
@@ -2576,6 +2576,8 @@ try {
     return step(q).minions.b.attackTargetId;
   };
   if (scene({ blockedTime: T }) !== 'c') throw new Error(`적 챔피언에게 ${T}초 막혔는데 그 챔피언을 노리지 않았습니다`);
+  // 잘 나아가고 있었으면(다가간 정도가 크면) 세지 않는다
+  if (scene({ blockedTime: T, progress: 0.9 }) === 'c') throw new Error('잘 나아가는 중인데 막은 챔피언을 노렸습니다');
   if (scene({ blockedTime: T - 0.1 }) === 'c') throw new Error(`${T}초 전에 막은 챔피언을 노렸습니다`);
   if (scene({ blockedTime: T, champTeam: 'blue' }) === 'c') throw new Error('아군 챔피언이 막았는데 노렸습니다');
   if (scene({ blockedTime: T, otherInRange: true }) === 'c') throw new Error('공격 사거리 안에 다른 대상이 있는데 막은 챔피언을 노렸습니다');
@@ -2584,7 +2586,7 @@ try {
   const trU = worldToLane(TEST_MAP, tr.x, tr.y).u;
   if (scene({ blockedTime: T, turret: true, champU: trU - 300 }) === 'c') throw new Error('자기 포탑 사거리 안의 챔피언을 길 막기로 노렸습니다');
   if (scene({ blockedTime: T, turret: true, champU: trU - 1300 }) !== 'c') throw new Error('포탑 사거리 밖인데 노리지 않았습니다');
-  console.log(`✓ 미니언 길 막기 (막힘 기록·멈추면 초기화, 적 챔피언에게 ${T}초 막히면 노림, 그 전·아군 챔피언·사거리 안 다른 대상·자기 포탑 사거리 안이면 아님)`);
+  console.log(`✓ 미니언 길 막기 (다가간 정도 기록, 적 챔피언이 앞에 닿아 ${T}초 거의 못 나아가면 노림, 잘 나아가는 중·그 전·아군 챔피언·사거리 안 다른 대상·자기 포탑 사거리 안이면 아님)`);
 } catch (e) {
   fail(`미니언 길 막기: ${e.message}`);
 }
