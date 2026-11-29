@@ -1,12 +1,14 @@
 // 아레나 그리기: 직사각형 맵 전체는 벽, 그 안의 대각선 통로(라인)가 바닥.
 // 통로 위에 격자, 가운데 선과 원, 진영 시작 지점을 그린다. (맵 모양은 shared/map.js)
 
+import { RECALL } from '@lol1v1/shared';
+
 export const WALL_THICKNESS = 60; // 맵 바깥 테두리 두께 (카메라가 맵 밖을 얼마나 보여 줄지)
 const GRID = 100;
 
 const TEAM_COLORS = {
-  blue: { fill: 'rgba(60, 130, 255, 0.25)', stroke: '#3c82ff' },
-  red: { fill: 'rgba(255, 70, 70, 0.25)', stroke: '#ff4646' },
+  blue: { fill: 'rgba(60, 130, 255, 0.25)', zone: 'rgba(60, 130, 255, 0.08)', stroke: '#3c82ff' },
+  red: { fill: 'rgba(255, 70, 70, 0.25)', zone: 'rgba(255, 70, 70, 0.08)', stroke: '#ff4646' },
 };
 
 export function drawArena(ctx, map) {
@@ -78,12 +80,20 @@ export function drawArena(ctx, map) {
   ctx.stroke();
   ctx.restore();
 
-  // 진영 시작 지점
+  // 진영: 회복 범위(바깥 원, shared/recall.js의 fountainRadius)와 시작 지점(안쪽 원)
   for (const team of Object.keys(spawns)) {
     const { x, y } = spawns[team];
     const color = TEAM_COLORS[team];
-    ctx.fillStyle = color.fill;
+    ctx.fillStyle = color.zone;
     ctx.strokeStyle = color.stroke;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([24, 16]);
+    ctx.beginPath();
+    ctx.arc(x, y, RECALL.fountainRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = color.fill;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(x, y, 220, 0, Math.PI * 2);

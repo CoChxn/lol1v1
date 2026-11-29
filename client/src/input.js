@@ -10,6 +10,7 @@
 //     quickIndicator 누르는 동안 범위 표시 → 키를 떼면(또는 좌클릭하면) 시전
 //   조준 취소: 우클릭, Esc, A, S
 // - F: 점멸 (소환사 주문). 누르는 순간 커서 위치로 (입력 방식 설정과 상관없이)
+// - B: 귀환(recall). 스킬 조준·어택땅 모드 취소
 // - Alt+Q/W/E/R 또는 스킬 칸 위 "+" 좌클릭: 스킬 포인트로 스킬 올리기(levelSkill). 조준하지 않는다
 
 /**
@@ -171,6 +172,10 @@ export function setupInput(
       }
     } else if (SKILL_KEYS.includes(key)) {
       pressSkill(key.toUpperCase());
+    } else if (key === 'b') {
+      attackMoveMode = false;
+      cancelAim();
+      onInput({ type: 'recall' });
     } else if (key === 'a') {
       cancelAim(); // 공격 명령: 스킬 조준 취소
       attackMoveMode = true;

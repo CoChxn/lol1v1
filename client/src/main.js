@@ -234,6 +234,11 @@ function handleEvents(events) {
     // 내가 부활하면 카메라를 내 캐릭터로 (자유 카메라 모드여도)
     if (ev.type === 'respawn' && ev.targetId === myId) cameraControl.snapToPlayer();
     if (ev.type === 'flash') renderer.flashEffects.add(ev);
+    // 귀환 도착: 시작 지점에 빛, 내가 도착했으면 카메라를 내 캐릭터로 (자유 카메라 모드여도)
+    if (ev.type === 'recallDone') {
+      renderer.recallArrivals.add(ev, state.players[ev.targetId]?.team);
+      if (ev.targetId === myId) cameraControl.snapToPlayer();
+    }
     renderer.combatLog.add(ev, state);
   }
 }

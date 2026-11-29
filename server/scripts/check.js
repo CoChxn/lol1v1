@@ -173,6 +173,14 @@ try {
   run(30 * 8);
   const p2 = game.state().players.p2;
   if (p2.dead || Math.hypot(p2.x - st.map.spawns.red.x, p2.y - st.map.spawns.red.y) > 1 || !events.some((e) => e.type === 'respawn' && e.targetId === 'p2')) throw new Error('p2가 빨강 시작 지점에서 부활하지 않았습니다');
+  // 귀환 (3-6): p2가 B로 8초 뒤 빨강 시작 지점, 전송 상태에 귀환 진행이 실린다
+  game.state().players.p2 = { ...game.state().players.p2, x: mid.x + dir.x * 1500, y: mid.y + dir.y * 1500, target: null };
+  if (!game.submit('p2', { type: 'recall' })) throw new Error('서버가 귀환 입력을 받지 않았습니다');
+  run(30 * 4);
+  if (!(game.snapshot().players.p2.recall?.remaining > 0)) throw new Error('전송 상태에 귀환 진행이 없습니다');
+  run(30 * 4 + 2);
+  const p2r = game.state().players.p2;
+  if (p2r.recall || Math.hypot(p2r.x - st.map.spawns.red.x, p2r.y - st.map.spawns.red.y) > 1 || !events.some((e) => e.type === 'recallDone' && e.targetId === 'p2')) throw new Error('온라인 귀환으로 빨강 시작 지점에 가지 않았습니다');
   // 포탑: p1이 빨강 포탑 사거리 안에 들어가면 맞는다
   const t = game.state().turrets['turret-red'];
   game.state().players.p1 = { ...game.state().players.p1, x: t.x - dir.x * 500, y: t.y - dir.y * 500, target: null, attackTargetId: null };
@@ -180,7 +188,7 @@ try {
   if (!events.some((e) => e.type === 'damage' && e.sourceId === 'turret-red' && e.targetId === 'p1')) throw new Error('포탑이 사거리 안의 p1을 공격하지 않았습니다');
   // 전송 상태에 이벤트가 그대로 실린다 (두 플레이어가 같은 걸 받는다)
   if (JSON.stringify(game.snapshot().events) !== JSON.stringify(game.state().events)) throw new Error('전송 상태의 이벤트가 서버 이벤트와 다릅니다');
-  console.log('✓ 전투 동기화 (서버 판정: Q 적중, 평타 처치·보상, 죽은 플레이어 입력 무시, 시작 지점 부활, 포탑 공격, 이벤트 그대로 전송)');
+  console.log('✓ 전투 동기화 (서버 판정: Q 적중, 평타 처치·보상, 죽은 플레이어 입력 무시, 시작 지점 부활, 귀환, 포탑 공격, 이벤트 그대로 전송)');
 } catch (err) {
   fail(`전투 동기화: ${err.message}`);
 }

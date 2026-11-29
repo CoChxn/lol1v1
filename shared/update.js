@@ -11,6 +11,7 @@ import { updateAttack, updateAttackMove, updateProjectile, computeAttackSpeed } 
 import { tickPassiveGold, rewardMinionKill, rewardTurretKill } from './economy.js';
 import { updateDeaths, tickRespawn } from './death.js';
 import { tickRegen } from './regen.js';
+import { updateRecall, tickFountain } from './recall.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits } from './minions.js';
 
@@ -28,6 +29,8 @@ export const WORLD_DEBUG = ['skipTime', 'setMinionSpawning', 'spawnWave', 'clear
  *   - { playerId, type: 'stop' }  정지
  *   - { playerId, type: 'cast', skill: 'Q', x, y }  스킬 시전 (x, y: 방향을 정하는 지점)
  *   - { playerId, type: 'summoner', slot: 'F', x, y }  소환사 주문 (점멸 등)
+ *   - { playerId, type: 'recall' }  귀환 (recall.js)
+ *   - { playerId, type: 'levelSkill', skill }  스킬 포인트로 스킬 올리기 (leveling.js)
  * @param {number} dt  흐른 시간(초)
  * @returns {object} 다음 게임 상태
  */
@@ -41,7 +44,7 @@ export function update(state, inputs, dt) {
     for (const key in p.skills) skills[key] = { ...p.skills[key] };
     const summoners = {};
     for (const slot in p.summoners) summoners[slot] = { ...p.summoners[slot] };
-    players[id] = { ...p, skills, summoners, casting: p.casting && { ...p.casting }, marks: p.marks.map((m) => ({ ...m })), passive: { ...p.passive } };
+    players[id] = { ...p, skills, summoners, casting: p.casting && { ...p.casting }, recall: p.recall && { ...p.recall }, marks: p.marks.map((m) => ({ ...m })), passive: { ...p.passive } };
   }
   // 게임 전체에 적용되는 개발자 입력 (시간 건너뛰기, 미니언 생성 켜기/끄기 등)
   let time = state.time;
@@ -91,6 +94,7 @@ export function update(state, inputs, dt) {
     if (players[id].revealed > 0) players[id].revealed = Math.max(0, players[id].revealed - dt);
     tickPassiveGold(players[id], time + dt, dt);
     tickRegen(players[id], dt); // 체력·마나 자연 회복 (regen.js)
+    tickFountain(players[id], state.map, dt); // 진영 회복 (recall.js)
     tickRespawn(players[id], state.map, dt, ctx.events); // 죽어 있으면 부활 대기 (death.js)
   }
   for (const id in turrets) tickTurret(turrets[id], time + dt, dt);
@@ -164,6 +168,9 @@ export function update(state, inputs, dt) {
 
   // 4-0. 체력이 0이 된 챔피언은 사망 (처치 인정·보상, death.js)
   updateDeaths(players, ctx.events, time + dt);
+
+  // 4-0-1. 귀환 진행: 이번 틱에 피해를 받았거나 죽었으면 취소, 다 채우면 시작 지점으로 (recall.js)
+  for (const id in players) updateRecall(players[id], state.map, ctx, dt, skillUnits);
 
   // 4-1. 체력이 0이 된 미니언은 사라진다 (막타: 이번 틱 마지막으로 피해를 준 유닛)
   for (const id in minions) {

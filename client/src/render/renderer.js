@@ -11,6 +11,7 @@ import { createDamageNumbers } from './damageNumbers.js';
 import { drawSkillIndicator } from './skillIndicator.js';
 import { drawSkillBar } from './skillBar.js';
 import { createFlashEffects } from './flashEffect.js';
+import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recall.js';
 import { createBanner } from './banner.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
 import { drawInfoPanel, drawModeBadge, drawTimeBanner } from './debug/infoPanel.js';
@@ -23,6 +24,7 @@ export function createRenderer(canvas) {
   const clickMarker = createClickMarker();
   const damageNumbers = createDamageNumbers();
   const flashEffects = createFlashEffects();
+  const recallArrivals = createRecallArrivals();
   const combatLog = createCombatLog();
   const banner = createBanner();
 
@@ -91,15 +93,18 @@ export function createRenderer(canvas) {
     clickMarker.draw(ctx);
     drawMinions(ctx, prevState, state, alpha);
     if (ui.devMode) drawMinionDebug(ctx, prevState, state, alpha);
+    drawRecallEffects(ctx, prevState, state, alpha); // 귀환 중 발밑 효과 (몸 아래)
     drawPlayers(ctx, prevState, state, alpha, myId, upright);
     if (ui.devMode) drawDebugOverlays(ctx, prevState, state, alpha, upright);
     drawProjectiles(ctx, prevState, state, alpha);
     flashEffects.draw(ctx);
+    recallArrivals.draw(ctx);
     damageNumbers.draw(ctx, upright);
     // 체력바는 무조건 맨 앞: 월드의 다른 모든 것(몸체·투사체·효과·피해 숫자) 다음에 그린다
     drawTurretBars(ctx, state, upright);
     drawMinionBars(ctx, prevState, state, alpha, upright);
     drawPlayerBars(ctx, prevState, state, alpha, myId, upright);
+    drawRecallBars(ctx, prevState, state, alpha, upright);
 
     // 화면 고정 UI
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -120,7 +125,7 @@ export function createRenderer(canvas) {
     if (ui.ping !== undefined) drawPing(ctx, ui.devMode ? canvas.width - 285 : canvas.width, ui.ping);
   }
 
-  return { render, camera, clickMarker, damageNumbers, combatLog, flashEffects, banner };
+  return { render, camera, clickMarker, damageNumbers, combatLog, flashEffects, recallArrivals, banner };
 }
 
 /** 내가 죽어 있을 때 화면을 어둡게 하고 부활까지 남은 시간을 크게 보여 준다 */

@@ -70,6 +70,7 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     skillPoints: 1, // 남은 스킬 포인트 (1레벨에 1개, 레벨업마다 1개, leveling.js)
     growthAttackSpeed: 0, // 레벨업으로 쌓인 추가 공격속도 (leveling.js)
     summoners: createSummonerStates(), // 소환사 주문 { F: { spell: 'flash', cooldown } } (summoners.js)
+    recall: null, // 귀환 중이면 { remaining, total } (recall.js)
     casting: null, // 시전 중인 스킬 { skill, dirX, dirY, remaining }
     unitType: 'champion', // 유닛 종류 (나중에 'minion', 'monster' 등)
     marks: [], // 이 캐릭터에 붙은 표식 [{ ownerId, skill, remaining }] (marks.js)

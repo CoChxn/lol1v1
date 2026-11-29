@@ -16,6 +16,11 @@ import { ECONOMY, levelFromXp } from '../economy.js';
 import { DEATH, respawnTimeFor } from '../death.js';
 import { growthFactor, ULTIMATE_LEVELS } from '../leveling.js';
 import { computeAttackSpeed } from '../attack.js';
+import { RECALL } from '../recall.js';
+
+// 기존 검사는 시작 지점 근처에서 하므로 진영 회복을 끈다 (귀환 검사에서 다시 켠다)
+const FOUNTAIN_RADIUS = RECALL.fountainRadius;
+RECALL.fountainRadius = -1;
 
 // 대부분의 검사는 같은 맵 코드를 '가로 통로'(각도 0)에서 돌린다: 좌표를 x 방향 거리로 쓰기 쉽게.
 // 실제 게임의 대각선 통로는 아래 '대각선 맵' 검사에서 따로 확인한다.
@@ -2196,6 +2201,119 @@ try {
   console.log(`✓ 레벨업 성장·스킬 포인트 (18레벨 = 기본 + 성장 × 17·2레벨 × 0.72, 체력 같이 오름, 추가 공격력 유지, 시작 0레벨·포인트 1, 레벨 ÷ 2 제한, R ${ULTIMATE_LEVELS.join('·')}레벨부터·남긴 포인트로, 최대 레벨, 죽어서도 찍기, 경험치 레벨업 포인트)`);
 } catch (e) {
   fail(`레벨업: ${e.message}`);
+}
+
+// 귀환과 진영 회복 (3-6)
+try {
+  RECALL.fountainRadius = FOUNTAIN_RADIUS;
+  const id = Object.keys(CHAMPIONS)[0];
+  const T = RECALL.channelTime;
+  const ticks = (sec) => Math.round(sec * 30);
+  const world = (players, { turrets = false } = {}) => {
+    let q = createGameState({ map: TEST_MAP, turrets, minions: false });
+    for (const p of players) q = addPlayer(q, createPlayer({ championId: id, ...p }));
+    return q;
+  };
+  const run = (q, n, inputs = []) => {
+    let evs = [];
+    for (let i = 0; i < n; i++) {
+      q = step(q, i === 0 ? inputs : []);
+      evs = evs.concat(q.events);
+    }
+    return { q, evs };
+  };
+  const B = (pid = 'a') => [{ playerId: pid, type: 'recall' }];
+  const spawn = TEST_MAP.spawns.blue;
+
+  // 8초 뒤 시작 지점으로. 하던 이동은 멈춘다
+  let q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
+  q = step(q, [{ playerId: 'a', type: 'move', ...laneToWorldTest(6000) }]);
+  let r = run(q, ticks(T) - 2, B());
+  if (!r.q.players.a.recall || r.q.players.a.target) throw new Error('귀환 중이 아니거나 이동을 멈추지 않았습니다');
+  if (Math.abs(r.q.players.a.x - laneToWorldTest(5000).x) > 15) throw new Error('귀환 중에 움직였습니다');
+  r = run(r.q, 3);
+  if (r.q.players.a.recall || Math.hypot(r.q.players.a.x - spawn.x, r.q.players.a.y - spawn.y) > 1) throw new Error(`${T}초 뒤 시작 지점으로 가지 않았습니다`);
+  if (!r.evs.some((e) => e.type === 'recallDone')) throw new Error('도착 이벤트가 없습니다');
+
+  // B를 다시 눌러도 처음부터 다시 시작하지 않는다
+  q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
+  r = run(q, ticks(4), B());
+  r = run(r.q, ticks(T - 4) + 1, B());
+  if (r.q.players.a.recall) throw new Error('B를 다시 누르자 귀환이 처음부터 다시 시작되었습니다');
+
+  // 명령으로 끊기: 이동·S·어택땅·평타·스킬
+  const cancels = [
+    ['이동', { type: 'move', ...laneToWorldTest(5500) }],
+    ['정지(S)', { type: 'stop' }],
+    ['어택땅', { type: 'attackMove', ...laneToWorldTest(5500) }],
+    ['스킬', { type: 'cast', skill: 'Q', ...laneToWorldTest(5500) }],
+  ];
+  for (const [name, cmd] of cancels) {
+    q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
+    r = run(q, ticks(2), B());
+    r = run(r.q, 2, [{ playerId: 'a', ...cmd }]);
+    if (r.q.players.a.recall) throw new Error(`${name} 명령으로 귀환이 끊기지 않았습니다`);
+    if (!r.evs.some((e) => e.type === 'recallCancel')) throw new Error(`${name}: 취소 이벤트가 없습니다`);
+  }
+  // 마나가 없어 막힌 스킬은 귀환을 끊지 않는다
+  q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, mana: 0 } } };
+  r = run(q, ticks(1), B());
+  r = run(r.q, 2, [{ playerId: 'a', type: 'cast', skill: 'Q', ...laneToWorldTest(5500) }]);
+  if (!r.q.players.a.recall) throw new Error('마나 부족으로 막힌 스킬이 귀환을 끊었습니다');
+  // 스킬 포인트 찍기는 귀환을 끊지 않는다
+  r = run(r.q, 2, [{ playerId: 'a', type: 'levelSkill', skill: 'W' }]);
+  if (!r.q.players.a.recall) throw new Error('스킬 찍기가 귀환을 끊었습니다');
+
+  // 시작할 수 없는 때: 죽어 있음, 시전 중
+  q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
+  q = step(q, [{ playerId: 'a', type: 'cast', skill: 'Q', ...laneToWorldTest(5500) }]);
+  if (!q.players.a.casting) throw new Error('검사 준비: Q 시전이 안 됐습니다');
+  q = step(q, B());
+  if (q.players.a.recall) throw new Error('시전 중에 귀환이 시작되었습니다');
+  q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000), hp: 0 }]);
+  q = { ...q, players: { ...q.players, a: { ...q.players.a, hp: 0 } } };
+  q = step(q);
+  q = step(q, B());
+  if (q.players.a.recall) throw new Error('죽어 있는데 귀환이 시작되었습니다');
+
+  // 피해를 받으면 끊긴다: 챔피언 평타
+  q = world([
+    { id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) },
+    { id: 'b', name: 'B', team: 'red', ...laneToWorldTest(5400) },
+  ]);
+  r = run(q, ticks(1), B());
+  r = run(r.q, ticks(3), [{ playerId: 'b', type: 'attack', targetId: 'a' }]);
+  if (r.q.players.a.recall || r.q.players.a.hp >= r.q.players.a.maxHp) throw new Error('챔피언에게 맞았는데 귀환이 끊기지 않았습니다');
+  // 미니언
+  q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
+  const m = { ...createMinion({ id: 'm', team: 'red', type: 'melee', upgrade: 0, wave: 2, map: TEST_MAP }), ...laneToWorldTest(5100), laneEnd: null };
+  q = { ...q, minions: { m } };
+  r = run(q, ticks(4), B());
+  if (r.q.players.a.recall || !r.evs.some((e) => e.type === 'damage' && e.targetId === 'a')) throw new Error('미니언에게 맞았는데 귀환이 끊기지 않았습니다');
+  // 포탑
+  q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(9300) }], { turrets: true });
+  r = run(q, ticks(4), B());
+  if (r.q.players.a.recall || !r.evs.some((e) => e.type === 'damage' && e.targetId === 'a')) throw new Error('포탑에게 맞았는데 귀환이 끊기지 않았습니다');
+
+  // 진영 회복: 초당 최대 체력·마나의 fountainHeal 비율. 범위 밖·상대 진영·죽어 있으면 없음
+  const heal = (pos, team = 'blue', patch = {}) => {
+    let w = world([{ id: 'a', name: 'A', team, ...pos }]);
+    w = { ...w, players: { ...w.players, a: { ...w.players.a, hp: 100, mana: 0, hpRegen: 0, manaRegen: 0, ...patch } } };
+    const before = w.players.a;
+    w = run(w, 30).q;
+    return { hp: w.players.a.hp - before.hp, mana: w.players.a.mana - before.mana, a: w.players.a };
+  };
+  const inside = heal({ x: spawn.x + FOUNTAIN_RADIUS - 50, y: spawn.y });
+  const expHp = inside.a.maxHp * RECALL.fountainHeal;
+  if (Math.abs(inside.hp - expHp) > 0.5 || Math.abs(inside.mana - inside.a.maxMana * RECALL.fountainMana) > 0.5) throw new Error(`진영 1초 회복 체력 ${inside.hp.toFixed(1)}, 마나 ${inside.mana.toFixed(1)} (예상 ${expHp.toFixed(1)})`);
+  if (heal({ x: spawn.x + FOUNTAIN_RADIUS + 100, y: spawn.y }).hp > 0.01) throw new Error('진영 범위 밖에서 회복되었습니다');
+  if (heal(TEST_MAP.spawns.red).hp > 0.01) throw new Error('상대 진영에서 회복되었습니다');
+  if (heal(spawn, 'blue', { hp: 0 }).hp > 0.01) throw new Error('죽어 있는데 진영에서 회복되었습니다');
+
+  console.log(`✓ 귀환·진영 회복 (${T}초 뒤 시작 지점, 시작하면 멈춤, B 다시 눌러도 유지, 이동·S·어택땅·스킬로 끊김, 막힌 스킬·스킬 찍기는 안 끊김, 시전 중·죽음엔 시작 불가, 챔피언·미니언·포탑 피해로 끊김, 진영 회복 초당 ${RECALL.fountainHeal * 100}%·범위 ${FOUNTAIN_RADIUS}·상대 진영·죽음 제외)`);
+} catch (e) {
+  fail(`귀환: ${e.message}`);
 }
 
 if (failed) {

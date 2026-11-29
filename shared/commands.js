@@ -13,6 +13,8 @@
 //    - 쿨타임이 끝나는 틱에 시전 (행동 불가 중이면 그것이 끝난 뒤). 둘 이상이면 먼저 준비된 것부터
 // 정지(stop)와 테스트 입력(debug)은 저장하지 않고 항상 바로 처리한다. 정지는 ①② 모두 지운다.
 // 소환사 주문(summoner, 예: 점멸)도 저장하지 않고 항상 바로 처리한다 (summoners.js).
+// 귀환(recall)도 저장하지 않고 바로 시작한다 (recall.js). 귀환 중 이동·평타·어택땅·정지 명령, 실제로 시전된 스킬,
+// 사용된 소환사 주문은 귀환을 끊는다 (쿨타임·마나 부족으로 막힌 스킬은 끊지 않음).
 // 실행하는 순간 마나가 부족하면 시전 조건에서 막혀 아무 일도 일어나지 않는다 (버린 것과 같음).
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
@@ -22,6 +24,7 @@ import { orderCast, getSkillData, SKILL_KEYS } from './skills.js';
 import { applyDebugInput } from './debug.js';
 import { orderSummoner } from './summoners.js';
 import { levelUpSkill } from './leveling.js';
+import { startRecall, cancelRecall } from './recall.js';
 
 const EPSILON = 1e-6;
 
@@ -73,15 +76,23 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
   }
   // 죽어 있는 동안에는 개발자 입력만 받는다 (death.js)
   if (player.dead && cmd.type !== 'debug') return;
+  if (cmd.type === 'recall') {
+    startRecall(player, ctx);
+    return;
+  }
   if (cmd.type === 'summoner') {
     // 소환사 주문(점멸 등)은 시전 시간이 없어 행동 불가 중에도 바로 쓴다 (진행 중인 스킬 시전은 끊지 않음)
+    const before = player.summoners?.[cmd.slot]?.cooldown;
     orderSummoner(player, bodies, cmd.slot, cmd.x, cmd.y, map, ctx);
+    if (player.summoners?.[cmd.slot]?.cooldown !== before) cancelRecall(player, ctx); // 실제로 썼으면 귀환 끊김
     return;
   }
   if (cmd.type === 'debug') {
     applyDebugInput(players, player, cmd, map, bodies);
     return;
   }
+  // 귀환 중: 이동·평타·어택땅·정지는 귀환을 끊는다. 스킬은 실제로 시전될 때만 (아래)
+  if (player.recall && cmd.type !== 'cast') cancelRecall(player, ctx);
   if (cmd.type === 'stop') {
     // 정지는 저장하지 않고 바로: 모든 선입력과 이동·평타 명령을 지운다
     player.queuedCommand = null;
@@ -96,7 +107,10 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
     return;
   }
   player.queuedCommand = null;
+  const cdBefore = cmd.type === 'cast' ? player.skills[cmd.skill]?.cooldown : undefined;
   handle(players, player, cmd, map, units);
+  // 스킬이 실제로 시전됐으면 귀환이 끊긴다
+  if (player.recall && cmd.type === 'cast' && (player.casting || player.skills[cmd.skill]?.cooldown !== cdBefore)) cancelRecall(player, ctx);
 }
 
 /** 저장된 선입력 중 이제 실행 가능한 것을 실행한다 (매 틱 입력 처리 전, 그리고 시전이 끝난 직후) */
