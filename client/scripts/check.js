@@ -110,7 +110,7 @@ try {
   fail(`미니맵: ${e.message}`);
 }
 
-// Tab 점수판 값 (5-4): 파랑이 위, 값, 내 줄, 상대 골드 숨김, 죽으면 부활까지 남은 초
+// Tab 점수판 값 (5-4): 파랑이 위, 값, 내 줄, 골드는 없음, 죽으면 부활까지 남은 초
 try {
   let st = createGameState({ turrets: false, minions: false });
   // 빨강을 먼저 넣어도 파랑이 위
@@ -120,13 +120,13 @@ try {
   if (rows.map((r) => r.team).join() !== 'blue,red') throw new Error('파랑이 위가 아닙니다');
   const [b, r] = rows;
   if (!b.mine || r.mine) throw new Error('내 줄 표시가 다릅니다');
-  if (b.gold !== 987 || r.gold !== null) throw new Error(`골드: 내 것만 보여야 합니다 (${b.gold}, ${r.gold})`);
+  if ('gold' in b || 'gold' in r) throw new Error('점수판에 골드가 들어 있습니다');
   if (b.level !== 7 || b.kills !== 1 || b.deaths !== 2 || b.cs !== 55 || b.name !== '파랑' || !b.champion) throw new Error('값이 다릅니다');
   if (!r.dead || r.respawn !== 8 || b.dead || b.respawn !== null) throw new Error(`죽음·부활 시간이 다릅니다 (${r.respawn})`);
-  // 빨강 시점이면 빨강 골드만 보인다
+  // 빨강 시점이면 빨강 줄이 내 줄
   const rows2 = scoreboardRows(st, 'r');
-  if (rows2[0].gold !== null || rows2[1].gold !== 1234) throw new Error('빨강 시점 골드가 다릅니다');
-  console.log('✓ Tab 점수판 값 (파랑 위, 레벨·킬/데스·CS, 내 줄, 상대 골드 숨김, 죽으면 부활까지 남은 초)');
+  if (rows2[0].mine || !rows2[1].mine) throw new Error('빨강 시점 내 줄 표시가 다릅니다');
+  console.log('✓ Tab 점수판 값 (파랑 위, 레벨·킬/데스·CS, 내 줄, 골드 없음, 죽으면 부활까지 남은 초)');
 } catch (e) {
   fail(`Tab 점수판: ${e.message}`);
 }
