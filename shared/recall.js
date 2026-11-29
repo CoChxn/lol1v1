@@ -68,8 +68,9 @@ export function updateRecall(player, map, ctx, dt, bodies) {
     return;
   }
   // 준비 동작(선딜레이) → 귀환 시간
-  if (player.recall.windup > 1e-6) {
+  if (player.recall.windup > 0) {
     player.recall.windup -= dt;
+    if (player.recall.windup < 1e-6) player.recall.windup = 0; // 소수 오차가 남지 않게 (화면이 0으로 판단)
     return;
   }
   player.recall.remaining -= dt;

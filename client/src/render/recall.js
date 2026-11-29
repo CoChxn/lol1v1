@@ -1,7 +1,8 @@
 // 귀환 그리기 (3-6, 화면 효과일 뿐 판정과 무관. 판정은 shared/recall.js)
 // - 귀환 중인 챔피언: 발밑에 팀 색 원이 돌며 빛나고, 위로 빛기둥이 점점 밝아진다
-// - 몸 아래: 귀환 진행 막대와 남은 시간 (준비 동작 중에는 "귀환 준비")
+// - 몸 아래: 귀환 게이지 (롤처럼 준비 동작 동안 끝까지 차오르고, 그 뒤 귀환 시간을 세며 줄어든다)
 // - 도착(recallDone): 시작 지점에 짧게 퍼지는 빛
+import { RECALL } from '@lol1v1/shared';
 import { lerpPlayerPos } from './players.js';
 
 const COLORS = { blue: '90, 160, 255', red: '255, 110, 110' };
@@ -11,6 +12,17 @@ function progressOf(p) {
   const r = p.recall;
   if (!r || !(r.total > 0)) return 0;
   return Math.min(Math.max(1 - r.remaining / r.total, 0), 1);
+}
+
+/** 게이지 길이 (0~1): 준비 동작 중에는 0 → 1로 차오르고, 귀환 시간 동안 1 → 0으로 줄어든다 */
+function gaugeOf(p) {
+  const r = p.recall;
+  if (!r) return 0;
+  if (r.windup > 0) {
+    const w = RECALL.windupTime;
+    return w > 0 ? Math.min(Math.max(1 - r.windup / w, 0), 1) : 1;
+  }
+  return r.total > 0 ? Math.min(Math.max(r.remaining / r.total, 0), 1) : 0;
 }
 
 /** 귀환 중인 챔피언 발밑 효과 (몸보다 먼저 그린다) */
@@ -63,7 +75,7 @@ export function drawRecallBars(ctx, prevState, state, alpha, upright) {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
       ctx.fillRect(bx - 2, by - 2, w + 4, h + 4);
       ctx.fillStyle = `rgb(${c})`;
-      ctx.fillRect(bx, by, w * progressOf(p), h);
+      ctx.fillRect(bx, by, w * gaugeOf(p), h);
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;

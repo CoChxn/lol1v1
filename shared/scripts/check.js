@@ -2246,6 +2246,8 @@ try {
   q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
   r = run(q, ticks(W) - 2, B());
   if (!(r.q.players.a.recall?.windup > 0) || r.q.players.a.recall.remaining !== T) throw new Error('준비 동작 중에 귀환 시간이 줄었습니다');
+  const after = run(r.q, 3).q.players.a.recall;
+  if (!after || after.windup !== 0) throw new Error(`준비 동작이 끝났는데 windup이 0이 아닙니다 (${after?.windup})`);
   r = run(r.q, 3, [{ playerId: 'a', type: 'move', ...laneToWorldTest(5500) }]);
   if (r.q.players.a.recall || r.q.players.a.queuedCommand || !(r.q.players.a.x > laneToWorldTest(5000).x + 5)) throw new Error('준비 동작 중 이동으로 끊기고 바로 움직이지 않았습니다');
   // 명령으로 끊기: 이동·S·어택땅·평타·스킬
