@@ -2208,6 +2208,7 @@ try {
   RECALL.fountainRadius = FOUNTAIN_RADIUS;
   const id = Object.keys(CHAMPIONS)[0];
   const T = RECALL.channelTime;
+  const W = RECALL.windupTime;
   const ticks = (sec) => Math.round(sec * 30);
   const world = (players, { turrets = false } = {}) => {
     let q = createGameState({ map: TEST_MAP, turrets, minions: false });
@@ -2228,7 +2229,7 @@ try {
   // 8초 뒤 시작 지점으로. 하던 이동은 멈춘다
   let q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
   q = step(q, [{ playerId: 'a', type: 'move', ...laneToWorldTest(6000) }]);
-  let r = run(q, ticks(T) - 2, B());
+  let r = run(q, ticks(W + T) - 2, B());
   if (!r.q.players.a.recall || r.q.players.a.target) throw new Error('귀환 중이 아니거나 이동을 멈추지 않았습니다');
   if (Math.abs(r.q.players.a.x - laneToWorldTest(5000).x) > 15) throw new Error('귀환 중에 움직였습니다');
   r = run(r.q, 3);
@@ -2238,9 +2239,15 @@ try {
   // B를 다시 눌러도 처음부터 다시 시작하지 않는다
   q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
   r = run(q, ticks(4), B());
-  r = run(r.q, ticks(T - 4) + 1, B());
+  r = run(r.q, ticks(W + T - 4) + 1, B());
   if (r.q.players.a.recall) throw new Error('B를 다시 누르자 귀환이 처음부터 다시 시작되었습니다');
 
+  // 준비 동작(선딜레이): 그 사이에는 귀환 시간이 줄지 않는다. 이동하면 끊기고 저장 없이 바로 움직인다
+  q = world([{ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000) }]);
+  r = run(q, ticks(W) - 2, B());
+  if (!(r.q.players.a.recall?.windup > 0) || r.q.players.a.recall.remaining !== T) throw new Error('준비 동작 중에 귀환 시간이 줄었습니다');
+  r = run(r.q, 3, [{ playerId: 'a', type: 'move', ...laneToWorldTest(5500) }]);
+  if (r.q.players.a.recall || r.q.players.a.queuedCommand || !(r.q.players.a.x > laneToWorldTest(5000).x + 5)) throw new Error('준비 동작 중 이동으로 끊기고 바로 움직이지 않았습니다');
   // 명령으로 끊기: 이동·S·어택땅·평타·스킬
   const cancels = [
     ['이동', { type: 'move', ...laneToWorldTest(5500) }],
@@ -2311,7 +2318,7 @@ try {
   if (heal(TEST_MAP.spawns.red).hp > 0.01) throw new Error('상대 진영에서 회복되었습니다');
   if (heal(spawn, 'blue', { hp: 0 }).hp > 0.01) throw new Error('죽어 있는데 진영에서 회복되었습니다');
 
-  console.log(`✓ 귀환·진영 회복 (${T}초 뒤 시작 지점, 시작하면 멈춤, B 다시 눌러도 유지, 이동·S·어택땅·스킬로 끊김, 막힌 스킬·스킬 찍기는 안 끊김, 시전 중·죽음엔 시작 불가, 챔피언·미니언·포탑 피해로 끊김, 진영 회복 초당 ${RECALL.fountainHeal * 100}%·범위 ${FOUNTAIN_RADIUS}·상대 진영·죽음 제외)`);
+  console.log(`✓ 귀환·진영 회복 (준비 동작 ${W}초 + ${T}초 뒤 시작 지점, 준비 동작 중 이동하면 끊김·선입력 없음, 시작하면 멈춤, B 다시 눌러도 유지, 이동·S·어택땅·스킬로 끊김, 막힌 스킬·스킬 찍기는 안 끊김, 시전 중·죽음엔 시작 불가, 챔피언·미니언·포탑 피해로 끊김, 진영 회복 초당 ${RECALL.fountainHeal * 100}%·범위 ${FOUNTAIN_RADIUS}·상대 진영·죽음 제외)`);
 } catch (e) {
   fail(`귀환: ${e.message}`);
 }

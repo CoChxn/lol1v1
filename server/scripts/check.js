@@ -178,7 +178,7 @@ try {
   if (!game.submit('p2', { type: 'recall' })) throw new Error('서버가 귀환 입력을 받지 않았습니다');
   run(30 * 4);
   if (!(game.snapshot().players.p2.recall?.remaining > 0)) throw new Error('전송 상태에 귀환 진행이 없습니다');
-  run(30 * 4 + 2);
+  run(30 * 4.5 + 2);
   const p2r = game.state().players.p2;
   if (p2r.recall || Math.hypot(p2r.x - st.map.spawns.red.x, p2r.y - st.map.spawns.red.y) > 1 || !events.some((e) => e.type === 'recallDone' && e.targetId === 'p2')) throw new Error('온라인 귀환으로 빨강 시작 지점에 가지 않았습니다');
   // 포탑: p1이 빨강 포탑 사거리 안에 들어가면 맞는다

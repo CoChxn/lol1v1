@@ -1,7 +1,9 @@
 // 귀환과 진영 회복 (3-6).
 //
 // 귀환 (B, 입력 { type: 'recall' }):
-//   - channelTime초 동안 그 자리에 서 있으면 우리 진영 시작 지점(map.spawns[team])으로 순간이동
+//   - 먼저 windupTime초 준비 동작(선딜레이, 멈춰 섬), 이어서 channelTime초 동안 그 자리에 서 있으면
+//     우리 진영 시작 지점(map.spawns[team])으로 순간이동. 준비 동작도 귀환의 일부라 끊기는 조건이 같다
+//   - 준비 동작 중 다른 명령은 저장(선입력)하지 않는다: 이동 등은 귀환을 끊을 뿐이다
 //   - 시작할 수 없는 때: 죽어 있을 때, 스킬 시전 중일 때. 이미 귀환 중이면 무시 (처음부터 다시 시작하지 않음)
 //   - 시작하면 하던 이동·평타(선딜레이 포함)·선입력을 모두 멈춘다
 //   - 끊기는 경우: 이동·평타·어택땅·정지 명령, 실제로 시전된 스킬, 사용된 소환사 주문(commands.js),
@@ -16,7 +18,8 @@ import { resolveOverlap } from './movement.js';
 
 // 귀환·진영 데이터 (숫자 조정은 여기서)
 export const RECALL = {
-  channelTime: 8, // 귀환 시간 (초)
+  windupTime: 0.5, // 준비 동작 (선딜레이, 초). 이 시간이 지나야 귀환 시간이 줄기 시작한다
+  channelTime: 8, // 귀환 시간 (초). 준비 동작 뒤부터 센다 (B부터 도착까지 windupTime + channelTime)
   fountainRadius: 600, // 진영 회복 범위 (시작 지점 중심 ~ 챔피언 중심)
   fountainHeal: 0.084, // 초당 최대 체력 비율 (0.084 = 8.4%)
   fountainMana: 0.084, // 초당 최대 마나 비율
@@ -36,7 +39,7 @@ export function startRecall(player, ctx) {
   orderStop(player);
   player.queuedCommand = null;
   player.queuedCasts = {};
-  player.recall = { remaining: RECALL.channelTime, total: RECALL.channelTime };
+  player.recall = { windup: RECALL.windupTime, remaining: RECALL.channelTime, total: RECALL.channelTime };
   ctx?.events.push({ type: 'recallStart', targetId: player.id });
   return true;
 }
@@ -62,6 +65,11 @@ export function updateRecall(player, map, ctx, dt, bodies) {
   // 피해를 받았거나, 선입력해 둔 스킬이 시전됐으면 끊긴다
   if (player.casting || ctx.events.some((ev) => ev.type === 'damage' && ev.targetId === player.id)) {
     cancelRecall(player, ctx);
+    return;
+  }
+  // 준비 동작(선딜레이) → 귀환 시간
+  if (player.recall.windup > 1e-6) {
+    player.recall.windup -= dt;
     return;
   }
   player.recall.remaining -= dt;

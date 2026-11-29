@@ -1,6 +1,6 @@
 // 귀환 그리기 (3-6, 화면 효과일 뿐 판정과 무관. 판정은 shared/recall.js)
 // - 귀환 중인 챔피언: 발밑에 팀 색 원이 돌며 빛나고, 위로 빛기둥이 점점 밝아진다
-// - 몸 아래: 귀환 진행 막대와 남은 시간
+// - 몸 아래: 귀환 진행 막대와 남은 시간 (준비 동작 중에는 "귀환 준비")
 // - 도착(recallDone): 시작 지점에 짧게 퍼지는 빛
 import { lerpPlayerPos } from './players.js';
 
@@ -68,7 +68,8 @@ export function drawRecallBars(ctx, prevState, state, alpha, upright) {
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-      const label = `귀환 ${Math.max(p.recall.remaining, 0).toFixed(1)}`;
+      // 준비 동작(선딜레이) 중에는 막대가 비어 있고 "귀환 준비"
+      const label = p.recall.windup > 0 ? '귀환 준비' : `귀환 ${Math.max(p.recall.remaining, 0).toFixed(1)}`;
       ctx.strokeText(label, ux, by + h + 14);
       ctx.fillStyle = '#fff';
       ctx.fillText(label, ux, by + h + 14);
