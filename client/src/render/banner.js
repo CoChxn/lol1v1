@@ -19,7 +19,7 @@ export function createBanner() {
       ctx.font = 'bold 30px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const y = 120;
+      const y = 170; // 위쪽 경기 정보(5-2)·알림 줄 아래
       const w = ctx.measureText(current.text).width + 60;
       ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
       ctx.fillRect(width / 2 - w / 2, y - 28, w, 56);

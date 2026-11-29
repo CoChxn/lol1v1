@@ -17,6 +17,7 @@ import { DEATH, respawnTimeFor } from '../death.js';
 import { growthFactor, ULTIMATE_LEVELS } from '../leveling.js';
 import { computeAttackSpeed } from '../attack.js';
 import { RECALL } from '../recall.js';
+import { MATCH } from '../match.js';
 
 // 기존 검사는 시작 지점 근처에서 하므로 진영 회복을 끈다 (귀환 검사에서 다시 켠다)
 const FOUNTAIN_RADIUS = RECALL.fountainRadius;
@@ -2396,6 +2397,55 @@ try {
   console.log('✓ 레인저 W 포탑 (미니언 통과·포탑에 표식만, 평타로 터짐: 마법 피해·마법 저항력·강화 방어·마나 60, 4초 뒤 사라짐, 부서진 포탑 통과, Q는 포탑 안 맞음)');
 } catch (e) {
   fail(`W 포탑: ${e.message}`);
+}
+
+// 승리 조건 (5-2): 롤 1대1 = 퍼스트 블러드(포탑에게 죽어도) / CS 100 / 포탑 파괴, 같은 틱이면 무승부, 끝나면 멈춤. 자유 대전은 끝나지 않음
+try {
+  const duel2 = (rule, patchA = {}, patchB = {}) => {
+    let q = createGameState({ turrets: true, rule });
+    q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(3000) }));
+    q = addPlayer(q, createPlayer({ id: 'b', name: 'B', team: 'red', ...laneToWorldTest(13000) }));
+    return { ...q, players: { ...q.players, a: { ...q.players.a, ...patchA }, b: { ...q.players.b, ...patchB } } };
+  };
+  // 퍼스트 블러드: 빨강이 파랑 포탑에게 죽어도 파랑 승리
+  const bt = createGameState({ turrets: true }).turrets['turret-blue'];
+  let q = duel2('classic', {}, { x: bt.x + 300, y: bt.y, hp: 5 });
+  let evs = [];
+  for (let i = 0; i < 90 && !q.match.ended; i++) {
+    q = step(q);
+    evs = evs.concat(q.events);
+  }
+  if (!q.match.ended || q.match.ended.winner !== 'blue' || q.match.ended.reason !== 'firstBlood') throw new Error(`포탑에게 죽은 퍼스트 블러드가 승리가 아닙니다 (${JSON.stringify(q.match.ended)})`);
+  if (!evs.some((e) => e.type === 'matchEnd' && e.winner === 'blue')) throw new Error('matchEnd 이벤트가 없습니다');
+  if (q.players.a.kills !== 1 || q.players.b.deaths !== 1) throw new Error(`킬/데스가 다릅니다 (${q.players.a.kills}/${q.players.b.deaths})`);
+  // 끝난 뒤에는 멈춘다 (시간·입력)
+  const frozen = q;
+  q = step(q, [{ playerId: 'a', type: 'move', x: q.players.a.x + 500, y: q.players.a.y }]);
+  q = step(q);
+  if (q.time !== frozen.time || q.players.a.x !== frozen.players.a.x || q.events.length) throw new Error('경기가 끝난 뒤에도 진행되었습니다');
+  // CS: 99면 계속, 100이면 승리
+  q = step(duel2('classic', { cs: MATCH.csTarget - 1 }));
+  if (q.match.ended) throw new Error(`CS ${MATCH.csTarget - 1}에 경기가 끝났습니다`);
+  q = step(duel2('classic', {}, { cs: MATCH.csTarget }));
+  if (q.match.ended?.winner !== 'red' || q.match.ended.reason !== 'cs') throw new Error(`CS ${MATCH.csTarget} 승리가 아닙니다`);
+  // 포탑 파괴: 빨강 포탑이 부서지면 파랑 승리 (누가 부쉈는지 상관없음)
+  q = duel2('classic');
+  q = { ...q, turrets: { ...q.turrets, 'turret-red': { ...q.turrets['turret-red'], hp: 0 } } };
+  q = step(q);
+  if (q.match.ended?.winner !== 'blue' || q.match.ended.reason !== 'turret') throw new Error(`포탑 파괴 승리가 아닙니다 (${JSON.stringify(q.match.ended)})`);
+  // 같은 틱에 둘 다 죽으면 무승부
+  q = step(duel2('classic', { hp: 0 }, { hp: 0 }));
+  if (!q.match.ended || q.match.ended.winner !== null || q.match.ended.reason !== 'draw') throw new Error(`같은 틱 퍼스트 블러드가 무승부가 아닙니다 (${JSON.stringify(q.match.ended)})`);
+  // 자유 대전: 죽어도·CS 100이어도 끝나지 않고 킬/데스는 센다
+  q = step(duel2('free', { cs: 150 }, { hp: 0 }));
+  if (q.match.ended) throw new Error('자유 대전인데 경기가 끝났습니다');
+  if (q.players.a.kills !== 1 || q.players.b.deaths !== 1) throw new Error('자유 대전에서 킬/데스를 세지 않았습니다');
+  // [개발자] 승리 조건 바꾸기 (연습 모드)
+  q = step(q, [{ playerId: 'a', type: 'debug', action: 'setMatchRule', value: 'classic' }]);
+  if (q.match.rule !== 'classic' || q.match.ended?.reason !== 'cs') throw new Error('개발자 승리 조건 바꾸기가 적용되지 않았습니다 (CS 150이면 바로 승리)');
+  console.log(`✓ 승리 조건 (롤 1대1: 퍼스트 블러드·포탑에게 죽어도, CS ${MATCH.csTarget}, 포탑 파괴, 같은 틱 무승부, 끝나면 멈춤, 킬/데스 / 자유 대전은 끝나지 않음, 개발자 승리 조건 바꾸기)`);
+} catch (e) {
+  fail(`승리 조건: ${e.message}`);
 }
 
 if (failed) {

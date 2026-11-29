@@ -71,7 +71,7 @@ try {
 // 방 게임 (4-2): 입력은 보낸 사람 캐릭터만, 허용된 입력만, 전송 상태 크기
 try {
   const players = [{ id: 'p1', name: 'Player 1', team: 'blue' }, { id: 'p2', name: 'Player 2', team: 'red' }];
-  const game = createRoomGame({ roomId: 'room1', players, countdown: 0 }); // 카운트다운 없이 (5-1 검사는 따로)
+  const game = createRoomGame({ roomId: 'room1', players, countdown: 0, rule: 'free' }); // 카운트다운·승리 조건 없이 (5-1·5-2 검사는 따로)
   const s0 = game.state();
   if (!s0.players.p1 || !s0.players.p2 || s0.players.p1.team !== 'blue' || s0.players.p2.team !== 'red') throw new Error('방 게임에 두 챔피언이 없습니다');
   if (Math.hypot(s0.players.p1.x - s0.map.spawns.blue.x, s0.players.p1.y - s0.map.spawns.blue.y) > 1e-6) throw new Error('파랑이 시작 지점에 있지 않습니다');
@@ -105,7 +105,7 @@ try {
   if (sanitizeInput('p1', { type: 'debug', action: 'restore', playerId: 'p2' }, { allowDebug: true }).playerId !== 'p1') throw new Error('개발자 입력의 보낸 사람을 바꿀 수 있습니다');
 
   // 전송 상태: 맵·내부 값 없음, 크기 기준 이하 (미니언이 많을 때)
-  const g2 = createRoomGame({ roomId: 'room2', players, countdown: 0 });
+  const g2 = createRoomGame({ roomId: 'room2', players, countdown: 0, rule: 'free' });
   let maxBytes = 0;
   let maxMinions = 0;
   for (let i = 0; i < 30 * 60 * 3; i++) {
@@ -130,7 +130,7 @@ try {
 // 전투 동기화 (4-4): 입력만으로 서버 판정대로 전투가 진행된다
 try {
   const players = [{ id: 'p1', name: 'Player 1', team: 'blue' }, { id: 'p2', name: 'Player 2', team: 'red' }];
-  const game = createRoomGame({ roomId: 'room3', players, countdown: 0 });
+  const game = createRoomGame({ roomId: 'room3', players, countdown: 0, rule: 'free' });
   // 두 챔피언을 라인 가운데 근처에 붙여 둔다 (검사 준비: 서버 상태를 직접 옮김)
   const st = game.state();
   const mid = { x: st.map.width / 2, y: st.map.height / 2 };
@@ -411,6 +411,45 @@ try {
   console.log(`✓ 시작 카운트다운 (${START_COUNTDOWN}초 동안 게임 시간·이동·귀환 멈춤, 스킬 찍기는 됨, 전송 시각 −남은 시간, 재접속 시 남은 시간부터, 끝나면 정상 진행)`);
 } catch (err) {
   fail(`시작 카운트다운: ${err.message}`);
+}
+
+// 승리 조건 (5-2): 방장이 고른 조건, 잘못된 값·빠른 대전은 롤 1대1, 온라인에서 경기가 끝나면 두 사람에게 같은 결과
+try {
+  const lobby = createLobby();
+  const a = lobby.connect('A');
+  const b = lobby.connect('B');
+  const c = lobby.connect('C');
+  const d = lobby.connect('D');
+  lobby.createRoom(a.id, { rule: 'free' });
+  lobby.createRoom(b.id, { rule: 'hack' });
+  const list = lobby.listRooms(c.id)[0].data.rooms;
+  const ra = list.find((r) => r.host === 'A');
+  const rb = list.find((r) => r.host === 'B');
+  if (ra?.rule !== 'free' || rb?.rule !== 'classic') throw new Error(`방 승리 조건이 다릅니다 (${ra?.rule}, ${rb?.rule})`);
+  const mf = lobby.joinRoom(c.id, { roomId: ra.id }).find((m) => m.to === c.id && m.type === 'matchFound');
+  if (mf?.data.rule !== 'free') throw new Error('matchFound에 승리 조건이 없습니다');
+  lobby.leaveRoom(c.id);
+  lobby.closeRoom(b.id);
+  lobby.joinQueue(c.id);
+  const q = lobby.joinQueue(d.id).find((m) => m.type === 'matchFound');
+  if (q?.data.rule !== 'classic') throw new Error('빠른 대전이 롤 1대1이 아닙니다');
+
+  // 온라인: CS 100에 도달하면 경기가 끝나고 두 사람이 같은 결과를 받는다
+  const players = [{ id: 'p1', name: 'A', team: 'blue' }, { id: 'p2', name: 'B', team: 'red' }];
+  const game = createRoomGame({ roomId: 'roomM', players, countdown: 0, rule: 'classic' });
+  if (game.snapshot().match?.rule !== 'classic') throw new Error('전송 상태에 승리 조건이 없습니다');
+  game.state().players.p2 = { ...game.state().players.p2, cs: 100 };
+  game.step();
+  const end = game.snapshot().match.ended;
+  if (end?.winner !== 'red' || end.reason !== 'cs' || game.ended()?.winner !== 'red') throw new Error(`온라인 CS 승리가 아닙니다 (${JSON.stringify(end)})`);
+  if (!game.snapshot().events.some((e) => e.type === 'matchEnd')) throw new Error('전송 상태에 matchEnd 이벤트가 없습니다');
+  const t = game.state().time;
+  game.submit('p1', { type: 'move', x: 0, y: 0 });
+  game.step();
+  if (game.state().time !== t) throw new Error('온라인 경기가 끝난 뒤에도 진행되었습니다');
+  console.log('✓ 승리 조건 방 설정 (방장 선택·잘못된 값은 롤 1대1, matchFound·방 목록에 표시, 빠른 대전 롤 1대1, 온라인 경기 종료·전송·멈춤)');
+} catch (err) {
+  fail(`승리 조건 방 설정: ${err.message}`);
 }
 
 if (failed) {

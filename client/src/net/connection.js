@@ -114,7 +114,7 @@ export function createConnection(handlers = {}) {
     leaveQueue: () => socket.emit('leaveQueue'),
     leaveRoom: () => socket.emit('leaveRoom'),
     listRooms: () => socket.emit('listRooms'),
-    createRoom: (name, password) => socket.emit('createRoom', { name, password }),
+    createRoom: (name, password, rule) => socket.emit('createRoom', { name, password, rule }),
     joinRoom: (roomId, password) => socket.emit('joinRoom', { roomId, password }),
     closeRoom: () => socket.emit('closeRoom'),
     /** 게임 입력 보내기 (보낸 사람은 서버가 정한다) */

@@ -61,6 +61,7 @@ function syncGames() {
       roomId: room.id,
       players: room.players.map((s) => ({ id: s.id, name: players.get(s.id)?.name ?? s.id, team: s.team })),
       allowDebug: DEV,
+      rule: room.rule, // 승리 조건 (5-2)
     });
     games.set(room.id, game);
     for (const id of game.playerIds()) emitTo(id, 'gameStart', game.startPayload(id));

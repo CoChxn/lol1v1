@@ -8,7 +8,8 @@
 // - 빠른 대전 (4-1): joinQueue → queued. 2명이 모이면 방을 만들어 둘을 배정한다 → matchFound
 //   먼저 들어온 사람이 파랑, 나중 사람이 빨강. leaveQueue → left
 // - 방 목록 (4-6):
-//   · createRoom { name, password? } → 방장 1명의 '대기 중' 방 → roomCreated
+//   · createRoom { name, password?, rule? } → 방장 1명의 '대기 중' 방 → roomCreated
+//     rule: 승리 조건 (5-2) 'classic'(롤 1대1, 기본) | 'free'(자유 대전). 빠른 대전은 항상 기본값
 //   · joinRoom { roomId, password? } → 들어가면 '게임 중'이 되고 둘에게 matchFound (방장 파랑, 들어온 사람 빨강)
 //     실패하면 joinFailed { reason: 'notFound' | 'playing' | 'wrongPassword' | 'busy' }
 //   · closeRoom: 방장이 대기 중인 방을 닫는다 → left
@@ -21,6 +22,8 @@
 //   · 그 안에 열쇠로 돌아오면(resume) 같은 ID·방·팀으로 → 상대에게 opponentReconnected
 //   · 시간이 지나면(expire) 방을 닫고 상대에게 opponentLeft
 //   · 게임 중이 아닐 때(대기열·방장) 끊기면 바로 정리한다. 이미 접속 중인 플레이어의 열쇠로는 들어갈 수 없다
+
+import { MATCH_RULES, DEFAULT_MATCH_RULE } from '@lol1v1/shared';
 
 export const ROOM_SIZE = 2;
 export const ROOM_NAME_MAX = 20;
@@ -71,6 +74,7 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
       status: r.status,
       count: r.players.length,
       kind: r.kind,
+      rule: r.rule,
     };
   }
   function roomList() {
@@ -108,7 +112,7 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
     }
     for (const slot of room.players) {
       const other = room.players.find((s) => s.id !== slot.id);
-      out.push(msg(slot.id, 'matchFound', { roomId: room.id, roomName: room.name, team: slot.team, you: info(players.get(slot.id)), opponent: { ...info(players.get(other.id)), team: other.team } }));
+      out.push(msg(slot.id, 'matchFound', { roomId: room.id, roomName: room.name, rule: room.rule, team: slot.team, you: info(players.get(slot.id)), opponent: { ...info(players.get(other.id)), team: other.team } }));
     }
     return out;
   }
@@ -118,7 +122,7 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
     const out = [];
     while (queue.length >= ROOM_SIZE) {
       const ids = queue.splice(0, ROOM_SIZE);
-      const room = { id: `room${nextRoom++}`, name: '빠른 대전', password: '', kind: 'quick', status: 'open', hostId: ids[0], players: [{ id: ids[0], team: 'blue' }, { id: ids[1], team: 'red' }] };
+      const room = { id: `room${nextRoom++}`, name: '빠른 대전', password: '', kind: 'quick', rule: DEFAULT_MATCH_RULE, status: 'open', hostId: ids[0], players: [{ id: ids[0], team: 'blue' }, { id: ids[1], team: 'red' }] };
       rooms.set(room.id, room);
       out.push(...startRoom(room));
     }
@@ -222,7 +226,8 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
       if (openCount >= MAX_OPEN_ROOMS) return [msg(id, 'createFailed', { reason: 'tooMany' })];
       const name = clean(opts.name, ROOM_NAME_MAX) || `${p.name}의 방`;
       const password = clean(opts.password, ROOM_PASSWORD_MAX);
-      const room = { id: `room${nextRoom++}`, name, password, kind: 'custom', status: 'open', hostId: id, players: [{ id, team: 'blue' }] };
+      const rule = MATCH_RULES.includes(opts.rule) ? opts.rule : DEFAULT_MATCH_RULE;
+      const room = { id: `room${nextRoom++}`, name, password, kind: 'custom', rule, status: 'open', hostId: id, players: [{ id, team: 'blue' }] };
       rooms.set(room.id, room);
       p.status = 'hosting';
       p.roomId = room.id;
@@ -306,7 +311,7 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
       return {
         players: [...players.values()].map(({ token, ...p }) => ({ ...p })), // 열쇠는 빼고
         queue: [...queue],
-        rooms: [...rooms.values()].map((r) => ({ id: r.id, name: r.name, kind: r.kind, status: r.status, locked: !!r.password, hostId: r.hostId, players: r.players.map((s) => ({ ...s })) })),
+        rooms: [...rooms.values()].map((r) => ({ id: r.id, name: r.name, kind: r.kind, rule: r.rule, status: r.status, locked: !!r.password, hostId: r.hostId, players: r.players.map((s) => ({ ...s })) })),
       };
     },
   };

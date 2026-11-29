@@ -13,6 +13,8 @@ import { drawSkillBar } from './skillBar.js';
 import { createFlashEffects } from './flashEffect.js';
 import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recall.js';
 import { drawMinimap, minimapLayout, minimapToWorld } from './minimap.js';
+import { drawMatchHud } from './matchHud.js';
+import { matchRuleText, MATCH } from '@lol1v1/shared';
 import { createBanner } from './banner.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
 import { drawInfoPanel, drawModeBadge, drawTimeBanner } from './debug/infoPanel.js';
@@ -113,6 +115,8 @@ export function createRenderer(canvas) {
     // 스킬바·골드·레벨: 온라인이면 가장 최근에 받은 내 상태(ui.hud) — 쿨타임·마나가 보간 지연 없이 보인다
     const hudMe = ui.hud ?? me;
     if (hudMe) drawSkillBar(ctx, canvas.width, canvas.height, hudMe);
+    // 위쪽 경기 정보: 시간·킬 스코어·승리 조건 진행 (5-2). 온라인이면 가장 최근 상태
+    drawMatchHud(ctx, canvas.width, ui.matchState ?? state);
     // 미니맵 (오른쪽 아래)
     minimapMap = state.map;
     drawMinimap(ctx, minimapLayout(canvas.width, canvas.height), state, myId, camera);
@@ -141,7 +145,7 @@ export function createRenderer(canvas) {
 }
 
 /** 시작 카운트다운 (5-1): 가운데 큰 숫자와 "파랑 닉네임 vs 빨강 닉네임" */
-function drawStartCountdown(ctx, width, height, { remaining, players }) {
+function drawStartCountdown(ctx, width, height, { remaining, players, rule }) {
   const byTeam = (team) => Object.values(players ?? {}).find((p) => p.team === team)?.name ?? '';
   ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
   ctx.fillRect(0, 0, width, height);
@@ -177,12 +181,19 @@ function drawStartCountdown(ctx, width, height, { remaining, players }) {
   ctx.strokeText(String(n), width / 2, cy + 95);
   ctx.fillStyle = `rgba(255, 216, 74, ${1 - 0.4 * frac})`;
   ctx.fillText(String(n), width / 2, cy + 95);
+  // 승리 조건 (5-2)
+  ctx.font = 'bold 16px sans-serif';
+  ctx.lineWidth = 3;
+  const ruleText = rule === 'classic' ? `${matchRuleText(rule)} · 퍼스트 블러드 / CS ${MATCH.csTarget} / 포탑 파괴 중 먼저 하면 승리` : `${matchRuleText(rule)} · 승리 조건 없음`;
+  ctx.strokeText(ruleText, width / 2, cy + 140);
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillText(ruleText, width / 2, cy + 140);
   ctx.font = '15px sans-serif';
   ctx.fillStyle = '#ccd';
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
   ctx.lineWidth = 3;
-  ctx.strokeText('곧 시작합니다 · 스킬 찍기(Alt+Q/W/E/R)는 지금 할 수 있어요', width / 2, cy + 170);
-  ctx.fillText('곧 시작합니다 · 스킬 찍기(Alt+Q/W/E/R)는 지금 할 수 있어요', width / 2, cy + 170);
+  ctx.strokeText('곧 시작합니다 · 스킬 찍기(Alt+Q/W/E/R)는 지금 할 수 있어요', width / 2, cy + 172);
+  ctx.fillText('곧 시작합니다 · 스킬 찍기(Alt+Q/W/E/R)는 지금 할 수 있어요', width / 2, cy + 172);
   ctx.textAlign = 'start';
   ctx.textBaseline = 'alphabetic';
 }
@@ -226,9 +237,9 @@ function drawNotice(ctx, width, text) {
   ctx.textBaseline = 'middle';
   const w = ctx.measureText(text).width + 40;
   ctx.fillStyle = 'rgba(90, 20, 20, 0.85)';
-  ctx.fillRect(width / 2 - w / 2, 52, w, 36);
+  ctx.fillRect(width / 2 - w / 2, 82, w, 36); // 위쪽 경기 정보(5-2) 아래
   ctx.fillStyle = '#fff';
-  ctx.fillText(text, width / 2, 70);
+  ctx.fillText(text, width / 2, 100);
   ctx.textAlign = 'start';
   ctx.textBaseline = 'alphabetic';
 }

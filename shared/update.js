@@ -12,13 +12,15 @@ import { tickPassiveGold, rewardMinionKill, rewardTurretKill } from './economy.j
 import { updateDeaths, tickRespawn } from './death.js';
 import { tickRegen } from './regen.js';
 import { updateRecall, tickFountain } from './recall.js';
+import { updateMatch, createMatch } from './match.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits } from './minions.js';
 
 // 게임 전체에 적용되는 개발자 입력: { type: 'debug', action, value? }
 //   skipTime: value초만큼 게임 시간 건너뛰기 / setMinionSpawning: 웨이브 생성 켜기·끄기
 //   spawnWave: 지금 웨이브 하나 생성 (cannon: 대포 포함) / clearMinions: 미니언 모두 제거
-export const WORLD_DEBUG = ['skipTime', 'setMinionSpawning', 'spawnWave', 'clearMinions'];
+//   setMatchRule: 승리 조건 바꾸기 (value: 'classic' | 'free'). 경기를 새로 시작한 것처럼 퍼스트 블러드 기록도 지운다
+export const WORLD_DEBUG = ['skipTime', 'setMinionSpawning', 'spawnWave', 'clearMinions', 'setMatchRule'];
 
 /**
  * @param {object} state  현재 게임 상태
@@ -35,6 +37,8 @@ export const WORLD_DEBUG = ['skipTime', 'setMinionSpawning', 'spawnWave', 'clear
  * @returns {object} 다음 게임 상태
  */
 export function update(state, inputs, dt) {
+  // 경기가 끝났으면 더 진행하지 않는다 (승리 조건, match.js). 이벤트만 비운다
+  if (state.match?.ended) return state.events.length ? { ...state, events: [] } : state;
   // 원본을 바꾸지 않도록 복사해서 작업한다.
   const players = {};
   for (const id in state.players) {
@@ -50,6 +54,7 @@ export function update(state, inputs, dt) {
   let time = state.time;
   let waves = { ...state.waves ?? { enabled: false, nextWaveTime: Infinity, waveCount: 0, sinceCannon: 0, queue: [] } };
   let minionsIn = state.minions ?? {};
+  let matchIn = state.match ?? createMatch();
   const worldInputs = inputs.filter((i) => i.type === 'debug' && WORLD_DEBUG.includes(i.action));
   for (const i of worldInputs) {
     if (i.action === 'skipTime' && i.value > 0) {
@@ -60,6 +65,8 @@ export function update(state, inputs, dt) {
       waves = { ...waveStateAt(time, !!i.value), queue: waves.queue };
     } else if (i.action === 'spawnWave') {
       queueWave(waves, time, !!i.cannon, waves.waveCount);
+    } else if (i.action === 'setMatchRule') {
+      matchIn = createMatch(i.value);
     } else if (i.action === 'clearMinions') {
       minionsIn = {};
       waves.queue = [];
@@ -197,8 +204,12 @@ export function update(state, inputs, dt) {
     if (shot) projectiles.push({ id: nextId++, ...shot });
   }
 
+  // 6. 킬/데스, 승리 조건 (match.js)
+  const match = updateMatch(matchIn, players, ctx.events, time + dt, turrets);
+
   return {
     ...state,
+    match,
     time: time + dt,
     tick: state.tick + 1,
     players,

@@ -253,7 +253,7 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
 
   // 미니언 (게임 전체)
   const minionTitle = document.createElement('h3');
-  minionTitle.textContent = '미니언 · 게임 시간';
+  minionTitle.textContent = '미니언 · 게임 시간 · 승리 조건';
   const minionGrid = document.createElement('div');
   minionGrid.className = 'grid';
   const world = (input) => onInput({ type: 'debug', ...input });
@@ -271,11 +271,17 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     b.onclick = fn;
     return b;
   });
-  minionGrid.append(spawnToggle, ...minionButtons);
+  // 승리 조건 (5-2): 자유 대전 ↔ 롤 1대1 (바꾸면 퍼스트 블러드 기록도 새로)
+  const ruleToggle = document.createElement('button');
+  ruleToggle.onclick = () => world({ action: 'setMatchRule', value: getState().match?.rule === 'classic' ? 'free' : 'classic' });
+  minionGrid.append(spawnToggle, ruleToggle, ...minionButtons);
   function refreshMinions() {
     const on = !!getState().waves?.enabled;
     spawnToggle.textContent = `웨이브 생성: ${on ? '켜짐' : '꺼짐'}`;
     spawnToggle.classList.toggle('on', on);
+    const classic = getState().match?.rule === 'classic';
+    ruleToggle.textContent = `승리 조건: ${classic ? '롤 1대1' : '자유 대전'}`;
+    ruleToggle.classList.toggle('on', classic);
   }
 
   // 네트워크 지연 (온라인 게임 + 개발용 서버에서만 보임): 내 연결의 왕복 지연과 흔들림

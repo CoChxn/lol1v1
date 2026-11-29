@@ -3,7 +3,7 @@
 // - 연습 모드: 혼자 허수아비와 (게임 로직을 브라우저에서 실행, 개발자 모드 사용 가능)
 // - 온라인 대전: 서버 대기열 → 매치룸 배정 (4-1) → 서버가 게임을 돌리고 상태를 보낸다 (4-2).
 //   온라인 게임 중에는 브라우저에서 update를 돌리지 않고, 입력만 서버로 보내고 받은 상태를 그린다.
-import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData } from '@lol1v1/shared';
+import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, matchReasonText } from '@lol1v1/shared';
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
@@ -43,8 +43,9 @@ let opponentOfflineUntil = null; // 상대가 끊겼을 때 재접속 기다림�
 const hudState = () => (isOnlineGame() && latestState) || state;
 
 // 처음 상태 (개발자 모드 "전체 초기화"도 이 함수를 쓴다. Phase 4에서는 서버가 만든다)
-function createInitialState() {
-  let s = createGameState();
+// rule: 승리 조건 (5-2). 연습 모드 기본은 자유 대전, 개발자 패널에서 바꾼다
+function createInitialState(rule = 'free') {
+  let s = createGameState({ rule });
   const spawn = s.map.spawns.blue;
   s = addPlayer(s, createPlayer({ id: PRACTICE_ID, name: loadNickname() || 'Player', team: 'blue', x: spawn.x, y: spawn.y }));
   // 연습용 허수아비: 빨강 진영 시작 지점 (실제 상대가 나오고 부활하는 자리). 개발자 모드에서 행동·위치를 바꿀 수 있다
@@ -54,6 +55,7 @@ function createInitialState() {
 }
 
 let state = createInitialState();
+let resultShownFor = null; // 결과 화면을 띄운 경기 (같은 경기에 두 번 띄우지 않게)
 let prevState = state;
 let pendingInputs = [];
 
@@ -97,6 +99,33 @@ function pickEnemy(wx, wy) {
   return best;
 }
 
+/**
+ * 경기 결과 화면 (5-2): 그리는 상태에서 경기가 끝났으면 한 번 띄운다
+ * - 온라인: "메뉴로" (방에서 나감). 연습: "계속 연습"(같은 승리 조건으로 처음부터) / "메뉴로"
+ */
+function checkMatchEnd() {
+  if (!(isPractice() || isOnlineGame())) return;
+  const ended = state.match?.ended;
+  if (!ended || resultShownFor === ended) return;
+  resultShownFor = ended;
+  const myTeam = state.players[myId]?.team;
+  const result = ended.winner === null ? 'draw' : ended.winner === myTeam ? 'victory' : 'defeat';
+  const reason = matchReasonText(ended.reason);
+  const toMenu = () => {
+    if (isOnlineGame()) connection.leaveRoom();
+    resultShownFor = null;
+    mode = 'menu';
+    lobbyUI.showMenu();
+  };
+  const again = () => {
+    resetGame();
+    cameraControl.snapToPlayer();
+    lobbyUI.hide();
+  };
+  const buttons = isPractice() ? [['계속 연습', again], ['메뉴로', toMenu]] : [['메뉴로', toMenu]];
+  lobbyUI.showResult({ result, reason, buttons });
+}
+
 /** 온라인 시작 카운트다운 남은 초 (없으면 0) */
 const onlineCountdown = () => (isOnlineGame() ? latestState?.countdown ?? 0 : 0);
 
@@ -108,12 +137,14 @@ function sendInput(input) {
   else pendingInputs.push({ ...input, playerId: myId });
 }
 
-function resetGame() {
+/** 연습 상태 처음부터. rule: 승리 조건 (기본: 지금 고른 것 유지) */
+function resetGame(rule = state.match?.rule) {
   if (!isPractice() && mode !== 'menu') return; // 온라인에서는 초기화 없음
   myId = PRACTICE_ID;
-  state = createInitialState();
+  state = createInitialState(rule);
   prevState = state;
   pendingInputs = [];
+  resultShownFor = null;
 }
 
 /** 상대 ID: 연습은 허수아비, 온라인은 다른 플레이어 */
@@ -128,7 +159,7 @@ const statPanel = createStatPanel({
   getOpponentId: opponentId,
   onInput: sendInput,
   timeControl,
-  onReset: resetGame,
+  onReset: () => resetGame(),
   // [개발용] 온라인 게임 중 내 연결에 인위적 지연 (개발용 서버에서만)
   lagControl: {
     available: () => isOnlineGame() && serverAllowsDebug,
@@ -200,7 +231,8 @@ startLoop({
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.players } : null });
+    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : state });
+    checkMatchEnd();
   },
 });
 
@@ -263,13 +295,14 @@ const lobbyUI = createLobbyUI({
   },
   onPractice() {
     mode = 'menu';
-    resetGame();
+    resetGame('free'); // 연습 모드는 자유 대전으로 시작 (개발자 패널에서 바꿀 수 있음)
     mode = 'practice';
     cameraControl.snapToPlayer();
     lobbyUI.hide();
   },
   onMenu() {
     if (isOnlineGame()) connection.leaveRoom();
+    resultShownFor = null;
     mode = 'menu';
     lobbyUI.showMenu();
   },
@@ -290,8 +323,8 @@ const lobbyUI = createLobbyUI({
     mode = 'menu';
     lobbyUI.showMenu();
   },
-  onCreateRoom(name, password) {
-    connection.createRoom(name, password);
+  onCreateRoom(name, password, rule) {
+    connection.createRoom(name, password, rule);
   },
   onJoinRoom(roomId, password) {
     connection.joinRoom(roomId, password);
@@ -356,6 +389,7 @@ const connection = createConnection({
     if (mode !== 'online' && !data.resumed) return;
     reconnecting = false;
     opponentOfflineUntil = null;
+    resultShownFor = null;
     myId = data.you.id;
     onlineMap = data.map;
     serverAllowsDebug = !!data.allowDebug;
@@ -377,6 +411,7 @@ const connection = createConnection({
   },
   onOpponentLeft() {
     opponentOfflineUntil = null;
+    if (resultShownFor) return; // 경기가 끝난 뒤에는 결과 화면을 그대로 둔다
     if (mode !== 'online' && !isOnlineGame()) return;
     mode = 'menu';
     lobbyUI.showMenu();

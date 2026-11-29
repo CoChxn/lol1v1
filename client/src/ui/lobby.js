@@ -13,6 +13,10 @@ const CSS = `
 .lobby h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: 1px; }
 .lobby h2 { margin: 0 0 14px; font-size: 20px; }
 .lobby p { margin: 6px 0; color: #aab4c2; }
+.lobby h1.result { font-size: 44px; letter-spacing: 2px; }
+.lobby h1.result.victory { color: #ffd84a; }
+.lobby h1.result.defeat { color: #ff7a7a; }
+.lobby h1.result.draw { color: #ccd; }
 .lobby .me { margin-bottom: 18px; color: #8fa3bb; font-size: 13px; }
 .lobby button { display: block; width: 100%; margin: 10px 0 0; padding: 12px; font: bold 16px sans-serif;
   color: #fff; background: #2d5d9c; border: 1px solid #4b7fc4; border-radius: 6px; cursor: pointer; }
@@ -39,13 +43,19 @@ const CSS = `
 .lobby .team-red { color: #ff7070; font-weight: bold; }
 .lobby .dots::after { content: ''; animation: lobby-dots 1.2s steps(4) infinite; }
 @keyframes lobby-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
-.lobby-toast { position: fixed; top: 24px; left: 50%; transform: translateX(-50%); padding: 10px 18px; z-index: 30;
+.lobby-toast { position: fixed; top: 90px; left: 50%; transform: translateX(-50%); padding: 10px 18px; z-index: 30;
   background: rgba(120, 30, 30, 0.92); color: #fff; font: bold 15px sans-serif; border-radius: 6px; }
 .lobby-menu-btn { position: fixed; bottom: 10px; left: 86px; z-index: 15; padding: 6px 10px; font: 13px sans-serif;
   color: #dde; background: rgba(20, 26, 36, 0.85); border: 1px solid #4a5260; border-radius: 4px; cursor: pointer; }
 `;
 
 const TEAM = { blue: '파랑', red: '빨강' };
+// 승리 조건 (5-2)
+const RULES = [
+  { id: 'classic', name: '롤 1대1', desc: '퍼스트 블러드 · CS 100 · 포탑 파괴 중 하나를 먼저 하면 승리' },
+  { id: 'free', name: '자유 대전', desc: '승리 조건 없음 (나중에 승리 목적 추가 예정)' },
+];
+const ruleName = (id) => RULES.find((r) => r.id === id)?.name ?? '';
 
 /**
  * @param {object} actions  { onPractice, onOnline, onCancelQueue, onLeaveRoom, onMenu }
@@ -176,13 +186,30 @@ export function createLobbyUI(actions) {
       ui.current = 'createRoom';
       const name = input(me ? `${me.name}의 방` : '방 이름');
       const pw = input('비밀번호 (비워 두면 공개 방)', 'password');
-      const submit = () => actions.onCreateRoom?.(name.value, pw.value);
+      // 승리 조건 (5-2): 둘 중 하나 고르기 (기본 롤 1대1)
+      let rule = 'classic';
+      const ruleBox = document.createElement('div');
+      ruleBox.className = 'row';
+      const ruleDesc = txt('p', '', 'small');
+      const ruleButtons = RULES.map((r) => {
+        const b = button(r.name, () => pick(r.id), 'secondary');
+        b.type = 'button';
+        return [r.id, b];
+      });
+      const pick = (id) => {
+        rule = id;
+        for (const [rid, b] of ruleButtons) b.className = rid === id ? '' : 'secondary';
+        ruleDesc.textContent = RULES.find((r) => r.id === id).desc;
+      };
+      ruleBox.append(...ruleButtons.map(([, b]) => b));
+      pick('classic');
+      const submit = () => actions.onCreateRoom?.(name.value, pw.value, rule);
       pw.addEventListener('keydown', (e) => e.key === 'Enter' && submit());
       name.addEventListener('keydown', (e) => e.key === 'Enter' && submit());
       const row = document.createElement('div');
       row.className = 'row';
       row.append(button('취소', () => ui.showRoomList(), 'secondary'), button('만들기', submit));
-      card(el('h2', '방 만들기'), el('label', '방 이름 (최대 20자)', 'small'), name, el('label', '비밀번호 (선택)', 'small'), pw, row);
+      card(el('h2', '방 만들기'), el('label', '방 이름 (최대 20자)', 'small'), name, el('label', '비밀번호 (선택)', 'small'), pw, el('label', '승리 조건', 'small'), ruleBox, ruleDesc, row);
       name.focus();
     },
 
@@ -212,6 +239,17 @@ export function createLobbyUI(actions) {
       );
     },
 
+    /**
+     * 경기 결과 (5-2): Victory / Defeat / Draw와 이유, 버튼들
+     * @param {{ result: 'victory'|'defeat'|'draw', reason: string, buttons: [string, () => void][] }} opts
+     */
+    showResult({ result, reason, buttons }) {
+      ui.current = 'result';
+      const title = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' }[result];
+      const h = txt('h1', title, `result ${result}`);
+      card(h, txt('p', reason), ...buttons.map(([label, fn], i) => button(label, fn, i ? 'secondary' : '')));
+    },
+
     /** 연습 중: 오버레이를 숨기고 "메뉴로" 버튼만 */
     hide() {
       ui.current = 'hidden';
@@ -238,7 +276,8 @@ export function createLobbyUI(actions) {
       const row = document.createElement('div');
       row.className = `room${r.status === 'playing' ? ' playing' : ''}`;
       const name = txt('span', `${r.locked ? '🔒 ' : ''}${r.name}`, 'name');
-      const meta = txt('span', r.status === 'playing' ? '게임 중 · 2/2' : `${r.host} · ${r.count}/2`, 'meta');
+      const rule = r.rule ? ` · ${ruleName(r.rule)}` : '';
+      const meta = txt('span', r.status === 'playing' ? `게임 중 · 2/2${rule}` : `${r.host} · ${r.count}/2${rule}`, 'meta');
       row.append(name, meta);
       if (r.status === 'open') {
         row.onclick = () => {

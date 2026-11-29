@@ -89,10 +89,10 @@ export function drawTimeBanner(ctx, width, state, { paused, scale }) {
   ctx.font = 'bold 18px sans-serif';
   const w = ctx.measureText(text).width + 30;
   ctx.fillStyle = paused ? 'rgba(200, 60, 60, 0.85)' : 'rgba(60, 100, 200, 0.85)';
-  ctx.fillRect(width / 2 - w / 2, 10, w, 34);
+  ctx.fillRect(width / 2 - w / 2, 82, w, 34); // 위쪽 경기 정보(5-2) 아래
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
-  ctx.fillText(text, width / 2, 33);
+  ctx.fillText(text, width / 2, 105);
   ctx.textAlign = 'start';
 }
 

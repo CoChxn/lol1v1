@@ -2,6 +2,7 @@
 import { createLaneMap } from './map.js';
 import { createTurrets, turretObstacles } from './turret.js';
 import { createWaveState } from './minions.js';
+import { createMatch } from './match.js';
 
 /**
  * 새 게임 상태를 만든다.
@@ -16,8 +17,9 @@ import { createWaveState } from './minions.js';
  * - nextId: 다음에 만들 투사체 등의 고유 번호
  * - rngSeed: 난수 시드 (치명타 등). 같은 시드면 같은 결과
  * - events: 이번 틱에 일어난 일 (데미지 등). 화면 효과용, 매 틱 새로 만든다
+ * - match: 승리 조건과 결과 (match.js). rule: 'classic'(롤 1대1) | 'free'(자유 대전, 기본)
  */
-export function createGameState({ seed = 1, map = createLaneMap(), turrets: withTurrets = true, minions: withMinions = true } = {}) {
+export function createGameState({ seed = 1, map = createLaneMap(), turrets: withTurrets = true, minions: withMinions = true, rule = 'free' } = {}) {
   const turrets = withTurrets ? createTurrets(map) : {};
   return {
     time: 0,
@@ -31,6 +33,7 @@ export function createGameState({ seed = 1, map = createLaneMap(), turrets: with
     nextId: 1,
     rngSeed: seed,
     events: [],
+    match: createMatch(rule),
   };
 }
 

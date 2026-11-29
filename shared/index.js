@@ -24,4 +24,5 @@ export * from './death.js';
 export * from './regen.js';
 export * from './leveling.js';
 export * from './recall.js';
+export * from './match.js';
 export * from './update.js';

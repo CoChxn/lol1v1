@@ -82,6 +82,8 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     lastChampionHit: null, // 마지막으로 나에게 피해를 준 적 챔피언 { id, time } (처치 인정용)
     gold: ECONOMY.startingGold, // 골드 (economy.js). 소수점까지 쌓이고 화면에는 정수로
     cs: 0, // 미니언 막타 수
+    kills: 0, // 상대가 죽은 횟수 (포탑·미니언에게 죽어도 센다, match.js)
+    deaths: 0, // 내가 죽은 횟수
     xp: 0, // 누적 경험치
     level: 1, // 레벨 (누적 경험치로 정해진다. 레벨별 스탯 성장은 아직 없음)
     dummyMode: 'idle', // [허수아비] 'idle' | 'patrol' | 'attack' (dummyAI.js)

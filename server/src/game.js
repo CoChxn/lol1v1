@@ -89,6 +89,7 @@ export function snapshot(state) {
     projectiles: state.projectiles.map(roundPos),
     waves: { enabled: state.waves.enabled, nextWaveTime: state.waves.nextWaveTime, waveCount: state.waves.waveCount },
     events: state.events,
+    match: state.match, // 승리 조건과 결과 (5-2)
   };
 }
 
@@ -98,9 +99,10 @@ export function snapshot(state) {
  * @param {{ id: string, name: string, team: 'blue'|'red' }[]} opts.players
  * @param {boolean} [opts.allowDebug]  개발자 입력 허용 (개발용 서버)
  * @param {number} [opts.countdown]  시작 카운트다운 (초)
+ * @param {string} [opts.rule]  승리 조건 'classic' | 'free' (5-2)
  */
-export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, countdown = START_COUNTDOWN }) {
-  let state = createGameState({ seed });
+export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, countdown = START_COUNTDOWN, rule = 'classic' }) {
+  let state = createGameState({ seed, rule });
   for (const p of players) {
     const spawn = state.map.spawns[p.team];
     state = addPlayer(state, createPlayer({ id: p.id, name: p.name, team: p.team, x: spawn.x, y: spawn.y }));
@@ -152,6 +154,7 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
     },
 
     snapshot: snap,
+    ended: () => state.match?.ended ?? null,
     countdown: () => remaining,
 
     /** 게임 시작 때 한 명에게 보낼 정보 */
