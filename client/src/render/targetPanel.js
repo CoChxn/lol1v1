@@ -3,7 +3,7 @@
 // 값이 0인 것과 그 유닛에 없는 값은 다르게 보인다: 0은 다른 값처럼 밝게 "0", 없는 값은 칸 전체(아이콘 포함)를 어둡게 하고 "—"
 //   왼쪽: 능력치 2열 × 4줄 (공격력·주문력 / 방어력·마법 저항력 / 공격속도·스킬 가속 / 치명타 확률·이동속도)
 //   가운데: 초상화 + 왼쪽 아래 레벨 배지 (미니언은 업그레이드 횟수)
-//   오른쪽: CS·킬/데스, 체력 막대(아군 초록·적 빨강), 마나 막대, 이름 줄
+//   오른쪽: CS·킬/데스, 체력 막대(아군 초록·적 빨강), 마나 막대 (닉네임·챔피언 이름 줄은 없음)
 // (아래 효과 칸, 아이템 칸은 나중에)
 // targetInfo는 그리기와 분리된 순수 함수라 client/scripts/check.js에서 검사한다.
 import { getChampion, TURRET } from '@lol1v1/shared';
@@ -25,7 +25,7 @@ export function findUnit(state, id) {
 
 /**
  * 창에 넣을 값. 모든 종류가 같은 항목을 갖고, 없는 값은 null ("—"로 표시), 값이 0이면 0
- * @returns {null | { kind, team, ally, portrait, name, level, cs, kd, hp, maxHp, mana, maxMana, dead, respawn, stats: { ad, ap, armor, mr, as, haste, crit, ms } }}
+ * @returns {null | { kind, team, ally, portrait, level, cs, kd, hp, maxHp, mana, maxMana, dead, respawn, stats: { ad, ap, armor, mr, as, haste, crit, ms } }}
  */
 export function targetInfo(state, id, myId) {
   const found = findUnit(state, id);
@@ -38,7 +38,6 @@ export function targetInfo(state, id, myId) {
     return {
       ...base,
       portrait: (champ?.name ?? '?').slice(0, 1),
-      name: `${u.name} · ${champ?.name ?? u.championId}`,
       level: u.level ?? 1,
       cs: u.cs ?? 0,
       kd: `${u.kills ?? 0}/${u.deaths ?? 0}`,
@@ -62,7 +61,6 @@ export function targetInfo(state, id, myId) {
     return {
       ...base,
       portrait: MINION_SHORT[u.minionType] ?? '미',
-      name: u.name ?? '미니언',
       level: u.upgrade ?? null,
       cs: null,
       kd: null,
@@ -77,7 +75,6 @@ export function targetInfo(state, id, myId) {
   return {
     ...base,
     portrait: '탑',
-    name: u.name ?? '포탑',
     level: null,
     cs: null,
     kd: null,
@@ -105,7 +102,7 @@ const STAT_CELLS = [
 const MISSING_ICON = '#3a404c';
 const MISSING_TEXT = '#4f5664';
 
-export const TARGET_PANEL_SIZE = { w: 330, h: 112 };
+export const TARGET_PANEL_SIZE = { w: 330, h: 100 };
 
 /** 대상 정보창 그리기 (화면 고정 좌표, 왼쪽 위 x, y) */
 export function drawTargetPanel(ctx, x, y, info) {
@@ -201,11 +198,5 @@ export function drawTargetPanel(ctx, x, y, info) {
   };
   bar(y + 30, info.hp, info.maxHp, info.ally ? '#3fae4a' : '#c23b3b');
   bar(y + 49, info.mana, info.maxMana, '#3b6fd1');
-
-  // 이름 줄
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.fillStyle = info.ally ? '#bfe3c4' : '#ffc2c2';
-  ctx.fillText(info.name, rx + barW / 2, y + 80);
   ctx.restore();
 }
