@@ -6,7 +6,7 @@
 //   개발자 입력(debug)은 개발용 서버(allowDebug)에서만 받는다.
 // - 전송용 상태 (snapshot): 화면에 필요한 값만. 미니언은 줄인 값, 좌표·미니언 체력은 소수 첫째 자리까지.
 //   서버 내부용 값(최근 피해 기록, 웨이브 대기열, 맵)은 빼고, 맵은 게임 시작 때 한 번만 보낸다.
-import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill } from '@lol1v1/shared';
+import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill, endMatch, opponentTeam } from '@lol1v1/shared';
 
 // 시작 카운트다운 (5-1): 이 시간 동안 게임은 멈춰 있다 (게임 시간·미니언 일정·자동 골드 모두).
 // 입력은 스킬 찍기(levelSkill)만 처리하고 나머지는 버린다. 전송 상태에는 countdown(남은 초)을 넣고,
@@ -33,7 +33,7 @@ export function sanitizeInput(playerId, raw, { allowDebug = false } = {}) {
     if (typeof raw.targetId !== 'string') return null;
     return { playerId, type: t, targetId: raw.targetId };
   }
-  if (t === 'stop' || t === 'recall') return { playerId, type: t };
+  if (t === 'stop' || t === 'recall' || t === 'surrender') return { playerId, type: t };
   if (t === 'levelSkill') {
     if (!SKILL_KEYS.includes(raw.skill)) return null;
     return { playerId, type: t, skill: raw.skill };
@@ -151,6 +151,19 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
       state = update(state, inputs, TICK_DT);
       inputs = [];
       return state;
+    },
+
+    /**
+     * 나감·연결 끊김 (5-3): 끝나지 않은 경기를 이 플레이어 패배로 끝낸다 (카운트다운 중이어도). 끝냈으면 true
+     * 마지막 상태의 events에 matchEnd를 넣어 둔다 (남은 사람에게 보낼 snapshot에 실린다)
+     */
+    forfeit(playerId, reason = 'left') {
+      const p = state.players[playerId];
+      if (!p || state.match?.ended) return false;
+      const events = [];
+      state = { ...state, match: endMatch(state.match, opponentTeam(p.team), reason, state.time, events), events };
+      remaining = 0;
+      return true;
     },
 
     snapshot: snap,

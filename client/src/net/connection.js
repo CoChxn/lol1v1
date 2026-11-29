@@ -1,7 +1,8 @@
 // 서버 연결과 메시지 (4-1 로비, 4-2 게임). 화면은 다루지 않고, 받은 메시지를 콜백으로 넘긴다.
 // 서버 → 클라이언트: welcome, queued, matchFound, opponentLeft, left, gameStart, state, netPong, lag,
 //   roomList, roomCreated, joinFailed, createFailed (방 목록, 4-6),
-//   opponentDisconnected, opponentReconnected (재접속, 4-7)
+//   opponentDisconnected, opponentReconnected (재접속, 4-7),
+//   rematchWaiting, rematchRequested, rematchCanceled (재대결, 5-3). opponentLeft에는 마지막 상태(final)가 실릴 수 있다
 // 재접속 (4-7): 서버가 welcome으로 준 비밀 열쇠를 이 탭(sessionStorage)에 저장하고, 접속할 때마다 보낸다.
 //   새로고침해도 같은 탭이면 열쇠가 남아 있어서, 게임 중에 끊겼던 자리로 돌아간다. 새 탭은 새 플레이어
 // 닉네임 (5-1): 이 브라우저(localStorage)에 저장하고 접속할 때 함께 보낸다. 메뉴에서 바꾸면 setName → nameSet
@@ -81,6 +82,10 @@ export function createConnection(handlers = {}) {
   socket.on('roomCreated', (data) => handlers.onRoomCreated?.(data));
   socket.on('joinFailed', (data) => handlers.onJoinFailed?.(data));
   socket.on('createFailed', (data) => handlers.onCreateFailed?.(data));
+  // 재대결 (5-3)
+  socket.on('rematchWaiting', (data) => handlers.onRematchWaiting?.(data));
+  socket.on('rematchRequested', (data) => handlers.onRematchRequested?.(data));
+  socket.on('rematchCanceled', (data) => handlers.onRematchCanceled?.(data));
 
   // 핑: 1초마다 보내고 돌아온 시간을 잰다. 최근 5번 평균
   const PING_INTERVAL = 1000;
@@ -117,6 +122,8 @@ export function createConnection(handlers = {}) {
     createRoom: (name, password, rule) => socket.emit('createRoom', { name, password, rule }),
     joinRoom: (roomId, password) => socket.emit('joinRoom', { roomId, password }),
     closeRoom: () => socket.emit('closeRoom'),
+    rematch: () => socket.emit('rematch'),
+    cancelRematch: () => socket.emit('cancelRematch'),
     /** 게임 입력 보내기 (보낸 사람은 서버가 정한다) */
     sendInput: (input) => socket.emit('input', input),
   };

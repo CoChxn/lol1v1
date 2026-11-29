@@ -8,6 +8,8 @@
 // 같은 틱에 두 팀이 함께 달성하면 무승부.
 // 경기가 끝나면 state.match.ended에 결과를 남기고 'matchEnd' 이벤트를 낸다. 끝난 뒤에는 update가 상태를 진행하지 않는다.
 // 킬/데스(player.kills, player.deaths)는 모든 승리 조건에서 센다 (상대가 죽으면 상대 팀 챔피언의 킬 +1).
+// 피해 기록 (5-3, 결과 화면 통계): damageDealt = 상대 챔피언에게 실제로 준 피해, damageTaken = 실제로 받은 피해 (챔피언·포탑·미니언 모두)
+// 항복·나감 (5-3): endMatch로 조건과 상관없이 끝낸다 (자유 대전에서도). 항복 입력은 update.js가 처리한다
 //
 // players는 update에서 복사한 객체라 직접 바꿔도 된다.
 
@@ -34,6 +36,15 @@ export function createMatch(rule = 'free') {
 export function updateMatch(match, players, events, time, turrets = {}) {
   if (!match || match.ended) return match;
   let next = match;
+
+  // 피해 기록 (실제로 들어간 피해 amount)
+  for (const ev of events) {
+    if (ev.type !== 'damage' || !(ev.amount > 0)) continue;
+    const target = players[ev.targetId];
+    if (target) target.damageTaken = (target.damageTaken ?? 0) + ev.amount;
+    const source = players[ev.sourceId];
+    if (source && target && source.team !== target.team) source.damageDealt = (source.damageDealt ?? 0) + ev.amount;
+  }
 
   // 킬/데스: 죽은 챔피언 데스 +1, 상대 팀 챔피언 킬 +1 (처치자가 미니언·포탑이어도)
   const deathTeams = [];
@@ -75,6 +86,21 @@ export function updateMatch(match, players, events, time, turrets = {}) {
   events.push({ type: 'matchEnd', ...ended });
   return { ...next, ended };
 }
+
+/**
+ * 조건과 상관없이 경기를 끝낸다 (항복·나감). 이미 끝났으면 그대로
+ * @param {string|null} winner  이긴 팀 (null이면 무승부)
+ * @param {object[]} [events]  있으면 matchEnd 이벤트를 넣는다
+ */
+export function endMatch(match, winner, reason, time, events) {
+  if (!match || match.ended) return match;
+  const ended = { winner, reason, reasons: winner ? { [winner]: reason } : {}, time };
+  events?.push({ type: 'matchEnd', ...ended });
+  return { ...match, ended };
+}
+
+/** 상대 팀 */
+export const opponentTeam = otherTeam;
 
 /** 승리 이유를 사람이 읽을 말로 */
 export function matchReasonText(reason) {

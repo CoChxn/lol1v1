@@ -105,25 +105,74 @@ function pickEnemy(wx, wy) {
  */
 function checkMatchEnd() {
   if (!(isPractice() || isOnlineGame())) return;
+  lobbyUI.setSurrenderVisible(canSurrender());
   const ended = state.match?.ended;
   if (!ended || resultShownFor === ended) return;
   resultShownFor = ended;
-  const myTeam = state.players[myId]?.team;
-  const result = ended.winner === null ? 'draw' : ended.winner === myTeam ? 'victory' : 'defeat';
-  const reason = matchReasonText(ended.reason);
+  rematch = 'none';
+  showResultScreen();
+}
+
+// 재대결 상태 (5-3): 'none' | 'waiting'(내가 누름) | 'requested'(상대가 누름)
+let rematch = 'none';
+let opponentGone = false; // 경기가 끝난 뒤 상대가 나감 (재대결 불가)
+
+/** 결과 화면 그리기 (재대결 상태가 바뀔 때마다 다시 그린다) */
+function showResultScreen() {
+  const ended = state.match?.ended;
+  if (!ended) return;
+  const me = state.players[myId];
+  const opp = Object.values(state.players).find((p) => p.id !== myId);
+  const result = ended.winner === null ? 'draw' : ended.winner === me?.team ? 'victory' : 'defeat';
+  const t = Math.max(0, Math.floor(ended.time ?? state.time));
+  const time = `${Math.floor(t / 60)}분 ${t % 60}초`;
+  const row = (p) => ({
+    name: p?.name ?? '',
+    kd: `${p?.kills ?? 0} / ${p?.deaths ?? 0}`,
+    cs: p?.cs ?? 0,
+    level: p?.level ?? 1,
+    gold: Math.floor(p?.gold ?? 0),
+    dealt: Math.round(p?.damageDealt ?? 0),
+    taken: Math.round(p?.damageTaken ?? 0),
+  });
   const toMenu = () => {
     if (isOnlineGame()) connection.leaveRoom();
     resultShownFor = null;
     mode = 'menu';
     lobbyUI.showMenu();
   };
-  const again = () => {
-    resetGame();
-    cameraControl.snapToPlayer();
-    lobbyUI.hide();
-  };
-  const buttons = isPractice() ? [['계속 연습', again], ['메뉴로', toMenu]] : [['메뉴로', toMenu]];
-  lobbyUI.showResult({ result, reason, buttons });
+  let buttons;
+  let note = '';
+  if (isPractice()) {
+    const again = () => {
+      resetGame();
+      cameraControl.snapToPlayer();
+      lobbyUI.hide();
+    };
+    buttons = [['계속 연습', again], ['메뉴로', toMenu]];
+  } else {
+    if (opponentGone) note = '상대가 나갔습니다';
+    else if (rematch === 'waiting') note = '상대를 기다리는 중…';
+    else if (rematch === 'requested') note = '상대가 재대결을 원해요';
+    const rematchBtn =
+      rematch === 'waiting'
+        ? ['재대결 취소', () => { rematch = 'none'; connection.cancelRematch(); showResultScreen(); }]
+        : ['재대결', () => connection.rematch(), { disabled: opponentGone }];
+    buttons = [rematchBtn, ['메뉴로', toMenu]];
+  }
+  lobbyUI.showResult({ result, reason: matchReasonText(ended.reason), time, stats: { me: row(me), opponent: row(opp) }, note, buttons });
+}
+
+/** 항복할 수 있는지 (5-3): 게임 중, 카운트다운이 끝났고, 경기가 끝나지 않았을 때 */
+function canSurrender() {
+  if (!(isPractice() || isOnlineGame())) return false;
+  if (onlineCountdown() > 0) return false;
+  return !hudState().match?.ended;
+}
+
+/** 확인 창을 닫고 게임 화면으로 */
+function backToGame() {
+  lobbyUI.hide();
 }
 
 /** 온라인 시작 카운트다운 남은 초 (없으면 0) */
@@ -133,6 +182,7 @@ const onlineCountdown = () => (isOnlineGame() ? latestState?.countdown ?? 0 : 0)
 function inputBlocked(input) {
   if (input.type === 'levelSkill' || input.type === 'debug') return false;
   if (onlineCountdown() > 0) return true;
+  if (input.type === 'surrender') return false; // 항복은 귀환 준비 동작 중에도 된다
   const me = hudState().players[myId];
   return !!me && isRecallWindup(me);
 }
@@ -310,10 +360,27 @@ const lobbyUI = createLobbyUI({
     lobbyUI.hide();
   },
   onMenu() {
-    if (isOnlineGame()) connection.leaveRoom();
-    resultShownFor = null;
-    mode = 'menu';
-    lobbyUI.showMenu();
+    const leave = () => {
+      if (isOnlineGame()) connection.leaveRoom();
+      resultShownFor = null;
+      mode = 'menu';
+      lobbyUI.showMenu();
+    };
+    // 온라인 경기가 끝나기 전에 나가면 패배 (5-3): 확인
+    if (isOnlineGame() && !hudState().match?.ended) {
+      lobbyUI.confirm('나가면 패배 처리돼요. 나갈까요?', leave, backToGame, '나가기');
+      return;
+    }
+    leave();
+  },
+  // 항복 (5-3): 확인 → 상대 승리
+  canSurrender,
+  onSurrender() {
+    if (!canSurrender()) return;
+    lobbyUI.confirm('정말 항복할까요?', () => {
+      sendInput({ type: 'surrender' });
+      backToGame();
+    }, backToGame, '항복');
   },
   onOnline() {
     if (!connection.isConnected()) return;
@@ -393,9 +460,24 @@ const connection = createConnection({
   onCreateFailed(data) {
     lobbyUI.toast(data.reason === 'tooMany' ? '열린 방이 너무 많습니다. 잠시 뒤에 다시 해 주세요' : '지금은 방을 만들 수 없습니다');
   },
+  // 재대결 (5-3)
+  onRematchWaiting() {
+    rematch = 'waiting';
+    if (resultShownFor) showResultScreen();
+  },
+  onRematchRequested() {
+    if (rematch !== 'waiting') rematch = 'requested';
+    if (resultShownFor) showResultScreen();
+  },
+  onRematchCanceled() {
+    if (rematch === 'requested') rematch = 'none';
+    if (resultShownFor) showResultScreen();
+  },
   onGameStart(data) {
-    // 재접속(resumed)이면 새로고침 직후 시작 화면이어도 바로 그 게임으로 들어간다
-    if (mode !== 'online' && !data.resumed) return;
+    // 재접속(resumed)이면 새로고침 직후 시작 화면이어도 바로 그 게임으로 들어간다. 재대결이면 게임 중에 새 게임이 온다
+    if (mode !== 'online' && mode !== 'onlineGame' && !data.resumed) return;
+    rematch = 'none';
+    opponentGone = false;
     reconnecting = false;
     opponentOfflineUntil = null;
     resultShownFor = null;
@@ -418,8 +500,19 @@ const connection = createConnection({
     netBuffer.push(hydrateSnapshot(snap, onlineMap), nowSec()); // 그리는 건 render에서 (보간)
     if (devLog) devLog.hpByTick[snap.tick] = Object.fromEntries(Object.entries(snap.players).map(([id, p]) => [id, p.hp]));
   },
-  onOpponentLeft() {
+  onOpponentLeft(data) {
     opponentOfflineUntil = null;
+    if (isOnlineGame() && data?.final?.match?.ended) {
+      // 상대가 나감·연결 끊김 (5-3): 서버가 보낸 마지막 상태로 결과 화면 (경기가 안 끝났으면 내 승리로 끝나 있다)
+      opponentGone = true;
+      state = hydrateSnapshot(data.final, onlineMap);
+      prevState = state;
+      latestState = state;
+      netBuffer.reset();
+      netBuffer.push(state, nowSec());
+      if (resultShownFor) showResultScreen(); // 이미 결과 화면이면 "상대가 나갔습니다"만 표시
+      return;
+    }
     if (resultShownFor) return; // 경기가 끝난 뒤에는 결과 화면을 그대로 둔다
     if (mode !== 'online' && !isOnlineGame()) return;
     mode = 'menu';

@@ -12,7 +12,7 @@ import { tickPassiveGold, rewardMinionKill, rewardTurretKill } from './economy.j
 import { updateDeaths, tickRespawn } from './death.js';
 import { tickRegen } from './regen.js';
 import { updateRecall, tickFountain } from './recall.js';
-import { updateMatch, createMatch } from './match.js';
+import { updateMatch, createMatch, endMatch, opponentTeam } from './match.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits } from './minions.js';
 
@@ -32,6 +32,7 @@ export const WORLD_DEBUG = ['skipTime', 'setMinionSpawning', 'spawnWave', 'clear
  *   - { playerId, type: 'cast', skill: 'Q', x, y }  스킬 시전 (x, y: 방향을 정하는 지점)
  *   - { playerId, type: 'summoner', slot: 'F', x, y }  소환사 주문 (점멸 등)
  *   - { playerId, type: 'recall' }  귀환 (recall.js)
+ *   - { playerId, type: 'surrender' }  항복: 상대 팀 승리로 경기를 끝낸다 (match.js, 끝나지 않은 경기만)
  *   - { playerId, type: 'levelSkill', skill }  스킬 포인트로 스킬 올리기 (leveling.js)
  * @param {number} dt  흐른 시간(초)
  * @returns {object} 다음 게임 상태
@@ -73,6 +74,9 @@ export function update(state, inputs, dt) {
     }
   }
   inputs = inputs.filter((i) => !worldInputs.includes(i));
+  // 항복 (5-3): 이번 틱 마지막에 처리한다
+  const surrenders = inputs.filter((i) => i.type === 'surrender');
+  inputs = inputs.filter((i) => i.type !== 'surrender');
 
   const minions = {};
   for (const id in minionsIn) minions[id] = { ...minionsIn[id], marks: minionsIn[id].marks.map((mk) => ({ ...mk })) };
@@ -205,7 +209,12 @@ export function update(state, inputs, dt) {
   }
 
   // 6. 킬/데스, 승리 조건 (match.js)
-  const match = updateMatch(matchIn, players, ctx.events, time + dt, turrets);
+  let match = updateMatch(matchIn, players, ctx.events, time + dt, turrets);
+  // 항복: 이번 틱에 조건으로 끝나지 않았으면 항복한 사람의 상대 팀 승리
+  for (const s of surrenders) {
+    const p = players[s.playerId];
+    if (p) match = endMatch(match, opponentTeam(p.team), 'surrender', time + dt, ctx.events);
+  }
 
   return {
     ...state,

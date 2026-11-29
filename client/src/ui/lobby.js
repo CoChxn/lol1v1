@@ -45,6 +45,12 @@ const CSS = `
 @keyframes lobby-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 .lobby-toast { position: fixed; top: 90px; left: 50%; transform: translateX(-50%); padding: 10px 18px; z-index: 30;
   background: rgba(120, 30, 30, 0.92); color: #fff; font: bold 15px sans-serif; border-radius: 6px; }
+.lobby-menu-btn.surrender { left: 152px; color: #fbb; border-color: #7a4040; }
+.lobby .stats { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 14px; }
+.lobby .stats th, .lobby .stats td { padding: 4px 6px; border-bottom: 1px solid #2a3140; text-align: center; }
+.lobby .stats th { color: #9fb0c8; font-weight: normal; }
+.lobby .stats td.label { color: #8fa3bb; text-align: left; }
+.lobby .note { color: #ffd84a; font-size: 14px; min-height: 18px; }
 .lobby-menu-btn { position: fixed; bottom: 10px; left: 86px; z-index: 15; padding: 6px 10px; font: 13px sans-serif;
   color: #dde; background: rgba(20, 26, 36, 0.85); border: 1px solid #4a5260; border-radius: 4px; cursor: pointer; }
 `;
@@ -75,6 +81,13 @@ export function createLobbyUI(actions) {
   menuBtn.style.display = 'none';
   menuBtn.onclick = () => actions.onMenu?.();
   document.body.appendChild(menuBtn);
+  // 항복 (5-3): 게임 중 "메뉴로" 옆
+  const surrenderBtn = document.createElement('button');
+  surrenderBtn.className = 'lobby-menu-btn surrender';
+  surrenderBtn.textContent = '항복';
+  surrenderBtn.style.display = 'none';
+  surrenderBtn.onclick = () => actions.onSurrender?.();
+  document.body.appendChild(surrenderBtn);
 
   let me = null; // 서버가 준 { id, name }
   let toastTimer = null;
@@ -95,6 +108,7 @@ export function createLobbyUI(actions) {
     root.appendChild(c);
     root.style.display = 'flex';
     menuBtn.style.display = 'none';
+    surrenderBtn.style.display = 'none';
   }
   const el = (tag, html, cls = '') => {
     const e = document.createElement(tag);
@@ -243,11 +257,41 @@ export function createLobbyUI(actions) {
      * 경기 결과 (5-2): Victory / Defeat / Draw와 이유, 버튼들
      * @param {{ result: 'victory'|'defeat'|'draw', reason: string, buttons: [string, () => void][] }} opts
      */
-    showResult({ result, reason, buttons }) {
+    showResult({ result, reason, time, stats, note, buttons }) {
       ui.current = 'result';
       const title = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' }[result];
       const h = txt('h1', title, `result ${result}`);
-      card(h, txt('p', reason), ...buttons.map(([label, fn], i) => button(label, fn, i ? 'secondary' : '')));
+      const parts = [h, txt('p', [reason, time].filter(Boolean).join(' · '))];
+      // 통계 표 (5-3): 나 vs 상대
+      if (stats) {
+        const table = document.createElement('table');
+        table.className = 'stats';
+        const head = document.createElement('tr');
+        head.append(txt('th', ''), txt('th', stats.me.name, ''), txt('th', stats.opponent.name, ''));
+        table.append(head);
+        for (const [label, key] of [['킬 / 데스', 'kd'], ['CS', 'cs'], ['레벨', 'level'], ['골드', 'gold'], ['챔피언에게 준 피해', 'dealt'], ['받은 피해', 'taken']]) {
+          const tr = document.createElement('tr');
+          tr.append(txt('td', label, 'label'), txt('td', String(stats.me[key])), txt('td', String(stats.opponent[key])));
+          table.append(tr);
+        }
+        parts.push(table);
+      }
+      parts.push(txt('p', note ?? '', 'note'));
+      // buttons: [label, onClick, { disabled }]
+      parts.push(
+        ...buttons.map(([label, fn, opt], i) => {
+          const b = button(label, fn, i ? 'secondary' : '');
+          b.disabled = !!opt?.disabled;
+          return b;
+        }),
+      );
+      card(...parts);
+    },
+
+    /** 확인 창 (항복·나가기). 예 → onYes, 아니요 → onNo */
+    confirm(text, onYes, onNo, yesLabel = '예') {
+      ui.current = 'confirm';
+      card(txt('h2', text), txt('p', ''), button(yesLabel, onYes), button('아니요', onNo, 'secondary'));
     },
 
     /** 연습 중: 오버레이를 숨기고 "메뉴로" 버튼만 */
@@ -255,6 +299,12 @@ export function createLobbyUI(actions) {
       ui.current = 'hidden';
       root.style.display = 'none';
       menuBtn.style.display = 'block';
+      surrenderBtn.style.display = actions.canSurrender?.() ? 'block' : 'none';
+    },
+
+    /** 항복 버튼 보이기 (경기가 끝나면 숨긴다) */
+    setSurrenderVisible(v) {
+      if (ui.current === 'hidden') surrenderBtn.style.display = v ? 'block' : 'none';
     },
 
     toast(text, ms = 2500) {

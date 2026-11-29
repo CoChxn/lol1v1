@@ -2484,6 +2484,40 @@ try {
   fail(`승리 조건: ${e.message}`);
 }
 
+// 경기 종료 통계·항복 (5-3): 준·받은 피해 기록, 항복(롤 1대1·자유 대전), 끝난 뒤 항복 무시
+try {
+  const id = Object.keys(CHAMPIONS)[0];
+  const mk = (rule) => {
+    let q = createGameState({ rule });
+    q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', championId: id, ...laneToWorldTest(5000) }));
+    q = addPlayer(q, createPlayer({ id: 'b', name: 'B', team: 'red', championId: id, ...laneToWorldTest(5400) }));
+    return q;
+  };
+  // 피해 기록: a가 b를 평타로 여러 번 → a의 준 피해 = b의 받은 피해 = 이벤트 합
+  let q = mk('free');
+  let sum = 0;
+  q = step(q, [{ playerId: 'a', type: 'attack', targetId: 'b' }]);
+  for (let i = 0; i < 90; i++) {
+    q = step(q);
+    for (const e of q.events) if (e.type === 'damage' && e.sourceId === 'a' && e.targetId === 'b') sum += e.amount;
+  }
+  if (!(sum > 0)) throw new Error('검사 준비: 평타가 맞지 않았습니다');
+  if (Math.abs(q.players.a.damageDealt - sum) > 1e-6 || Math.abs(q.players.b.damageTaken - sum) > 1e-6) throw new Error(`피해 기록이 이벤트 합과 다릅니다 (준 ${q.players.a.damageDealt}, 받은 ${q.players.b.damageTaken}, 합 ${sum})`);
+  if (q.players.a.damageTaken !== 0 || q.players.b.damageDealt !== 0) throw new Error('맞지 않은 쪽 피해 기록이 생겼습니다');
+  // 항복: 롤 1대1·자유 대전 모두 상대 승리
+  for (const rule of ['classic', 'free']) {
+    q = step(mk(rule), [{ playerId: 'a', type: 'surrender' }]);
+    const end = q.match.ended;
+    if (end?.winner !== 'red' || end.reason !== 'surrender' || !q.events.some((e) => e.type === 'matchEnd')) throw new Error(`${rule} 항복이 상대 승리가 아닙니다 (${JSON.stringify(end)})`);
+    // 끝난 뒤 항복은 무시 (결과 그대로)
+    q = step(q, [{ playerId: 'b', type: 'surrender' }]);
+    if (q.match.ended.winner !== 'red') throw new Error('경기가 끝난 뒤 항복으로 결과가 바뀌었습니다');
+  }
+  console.log('✓ 경기 종료 통계·항복 (준·받은 피해 = 이벤트 합, 항복: 롤 1대1·자유 대전 모두 상대 승리, 끝난 뒤 항복 무시)');
+} catch (e) {
+  fail(`경기 종료·항복: ${e.message}`);
+}
+
 if (failed) {
   console.log('\n검사 실패: 위 항목을 고친 뒤 다시 실행하세요.');
   process.exit(1);

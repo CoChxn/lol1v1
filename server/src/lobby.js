@@ -15,7 +15,9 @@
 //   · closeRoom: 방장이 대기 중인 방을 닫는다 → left
 //   · listRooms → roomList. 방 목록이 바뀌면 게임 중이 아닌 모든 사람에게 roomList를 보낸다
 //   · 목록에는 대기 중인 방과 게임 중인 방(회색 표시용)이 모두 들어가고, 비밀번호는 보내지 않는다 (locked만)
-// - leaveRoom: 게임 중이면 방을 닫고 남은 사람에게 알린다 → opponentLeft
+// - leaveRoom: 게임 중이면 방을 닫고 남은 사람에게 알린다 → opponentLeft (끝나지 않은 경기는 index.js가 나간 사람 패배로 끝낸다, 5-3)
+// - 재대결 (5-3): 경기가 끝난 방에서 rematch → 상대에게 rematchRequested. 둘 다 누르면 rematchStart (index.js가 새 게임)
+//   cancelRematch → 상대에게 rematchCanceled. 경기가 끝났는지는 index.js가 확인하고 부른다
 // - 재접속 (4-7):
 //   · 접속할 때 서버가 비밀 열쇠(token)를 준다 (welcome, 본인에게만). 클라이언트는 탭에 저장해 두고 다시 접속할 때 보낸다
 //   · 게임 중에 끊기면(disconnect) 바로 방을 닫지 않고 graceMs 동안 기다린다 → 상대에게 opponentDisconnected
@@ -129,6 +131,11 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
     return out;
   }
 
+  /** 재대결 표 초기화 */
+  function clearRematch(room) {
+    if (room) room.rematch = new Set();
+  }
+
   /** 방을 없앤다. leaverId를 뺀 남은 사람에게 opponentLeft (게임 중이었을 때) */
   function removeRoom(roomId, leaverId) {
     const room = rooms.get(roomId);
@@ -190,6 +197,30 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
       if (!p) return [];
       if (p.status === 'idle') p.name = cleanName(name) || p.defaultName;
       return [msg(id, 'nameSet', { name: p.name, defaultName: p.defaultName })];
+    },
+
+    /** 재대결 요청 (경기가 끝난 방에서만 index.js가 부른다). 둘 다 요청하면 rematchStart */
+    rematch(id) {
+      const p = players.get(id);
+      const room = p && rooms.get(p.roomId);
+      if (!room || room.status !== 'playing') return [];
+      room.rematch ??= new Set();
+      room.rematch.add(id);
+      const others = room.players.filter((s) => s.id !== id);
+      if (room.players.every((s) => room.rematch.has(s.id))) {
+        clearRematch(room);
+        return room.players.map((s) => msg(s.id, 'rematchStart', { roomId: room.id }));
+      }
+      return [msg(id, 'rematchWaiting', {}), ...others.map((s) => msg(s.id, 'rematchRequested', {}))];
+    },
+
+    /** 재대결 요청 취소 */
+    cancelRematch(id) {
+      const p = players.get(id);
+      const room = p && rooms.get(p.roomId);
+      if (!room?.rematch?.has(id)) return [];
+      room.rematch.delete(id);
+      return room.players.filter((s) => s.id !== id).map((s) => msg(s.id, 'rematchCanceled', {}));
     },
 
     /** 빠른 대전 대기열 참가 (대기 중·방장·게임 중이면 무시) */

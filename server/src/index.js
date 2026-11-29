@@ -38,8 +38,44 @@ function emitTo(playerId, type, data) {
 
 /** lobby가 돌려준 메시지를 보내고, 방 목록에 맞춰 게임을 만들거나 정리한다 */
 function send(messages) {
-  for (const m of messages) emitTo(m.to, m.type, m.data);
+  for (const m of messages) {
+    if (m.type === 'opponentLeft') {
+      // 상대가 나가거나 재접속 대기가 끝남 (5-3): 끝나지 않은 경기는 나간 사람 패배. 마지막 상태를 함께 보낸다
+      const game = games.get(m.data.roomId);
+      if (game) {
+        const leaver = game.playerIds().find((pid) => pid !== m.to);
+        if (leaver) game.forfeit(leaver, 'left');
+        m.data = { ...m.data, final: game.snapshot() };
+      }
+    }
+    if (m.type === 'rematchStart') restartGame(m.data.roomId, m.to);
+    else emitTo(m.to, m.type, m.data);
+  }
   syncGames();
+}
+
+/** 방의 게임 만들기 (처음 시작·재대결) */
+function makeGame(room) {
+  const players = new Map(lobby.snapshot().players.map((p) => [p.id, p]));
+  const game = createRoomGame({
+    roomId: room.id,
+    players: room.players.map((s) => ({ id: s.id, name: players.get(s.id)?.name ?? s.id, team: s.team })),
+    allowDebug: DEV,
+    rule: room.rule, // 승리 조건 (5-2)
+  });
+  games.set(room.id, game);
+  for (const id of game.playerIds()) emitTo(id, 'gameStart', game.startPayload(id));
+  return game;
+}
+
+/** 재대결 (5-3): 같은 방·같은 팀으로 새 게임. 방 사람마다 rematchStart가 오므로 한 번만 만든다 */
+function restartGame(roomId) {
+  const old = games.get(roomId);
+  if (old && !old.ended()) return; // 이미 새 게임으로 바뀜
+  const room = lobby.snapshot().rooms.find((r) => r.id === roomId);
+  if (!room) return;
+  makeGame(room);
+  console.log(`[game] ${roomId} 재대결`);
 }
 
 function syncGames() {
@@ -54,17 +90,9 @@ function syncGames() {
     }
   }
   // 새 방: 게임을 만들고 바로 시작
-  const players = new Map(lobby.snapshot().players.map((p) => [p.id, p]));
   for (const room of rooms) {
     if (games.has(room.id)) continue;
-    const game = createRoomGame({
-      roomId: room.id,
-      players: room.players.map((s) => ({ id: s.id, name: players.get(s.id)?.name ?? s.id, team: s.team })),
-      allowDebug: DEV,
-      rule: room.rule, // 승리 조건 (5-2)
-    });
-    games.set(room.id, game);
-    for (const id of game.playerIds()) emitTo(id, 'gameStart', game.startPayload(id));
+    const game = makeGame(room);
     console.log(`[game] ${room.id} 시작 (${game.playerIds().join(' vs ')})`);
   }
 }
@@ -93,6 +121,11 @@ io.on('connection', (socket) => {
   socket.on('createRoom', (data) => send(lobby.createRoom(id, data ?? {})));
   socket.on('joinRoom', (data) => send(lobby.joinRoom(id, data ?? {})));
   socket.on('closeRoom', () => send(lobby.closeRoom(id)));
+  // 재대결 (5-3): 경기가 끝난 방에서만
+  socket.on('rematch', () => {
+    if (games.get(lobby.roomOf(id))?.ended()) send(lobby.rematch(id));
+  });
+  socket.on('cancelRematch', () => send(lobby.cancelRematch(id)));
   // 게임 입력: 내가 있는 방의 게임에만 (보낸 사람은 서버가 정한다)
   socket.on('input', (raw) => {
     lag.inbound(() => games.get(lobby.roomOf(id))?.submit(id, raw));

@@ -452,6 +452,55 @@ try {
   fail(`승리 조건 방 설정: ${err.message}`);
 }
 
+// 경기 종료·재대결 (5-3): 항복 입력, 나감·끊김 패배(forfeit), 재대결 투표
+try {
+  const players = [{ id: 'p1', name: 'A', team: 'blue' }, { id: 'p2', name: 'B', team: 'red' }];
+  // 항복: 카운트다운 중에는 무시, 끝난 뒤 받으면 상대 승리 (자유 대전에서도)
+  let game = createRoomGame({ roomId: 'roomS', players, rule: 'free' });
+  if (!game.submit('p1', { type: 'surrender' })) throw new Error('서버가 항복 입력을 받지 않았습니다');
+  game.step();
+  if (game.ended()) throw new Error('카운트다운 중 항복이 처리되었습니다');
+  while (game.countdown() > 0) game.step();
+  game.submit('p1', { type: 'surrender' });
+  game.step();
+  if (game.ended()?.winner !== 'red' || game.ended().reason !== 'surrender') throw new Error(`항복이 상대 승리가 아닙니다 (${JSON.stringify(game.ended())})`);
+  // 나감: 끝나지 않은 경기는 나간 사람 패배, 전송 상태에 matchEnd
+  game = createRoomGame({ roomId: 'roomL', players, countdown: 0, rule: 'classic' });
+  game.step();
+  if (!game.forfeit('p2', 'left') || game.ended()?.winner !== 'blue' || game.ended().reason !== 'left') throw new Error('나간 사람 패배 처리가 되지 않았습니다');
+  if (!game.snapshot().events.some((e) => e.type === 'matchEnd')) throw new Error('나감 처리 뒤 전송 상태에 matchEnd가 없습니다');
+  if (game.forfeit('p1', 'left') || game.ended().winner !== 'blue') throw new Error('이미 끝난 경기의 결과가 바뀌었습니다');
+  // 카운트다운 중에 나가도 패배
+  game = createRoomGame({ roomId: 'roomL2', players, rule: 'classic' });
+  game.forfeit('p1', 'left');
+  if (game.ended()?.winner !== 'red' || game.countdown() !== 0) throw new Error('카운트다운 중 나감이 패배 처리되지 않았습니다');
+
+  // 재대결 투표 (lobby)
+  const lobby = createLobby();
+  const a = lobby.connect('A');
+  const b = lobby.connect('B');
+  lobby.joinQueue(a.id);
+  lobby.joinQueue(b.id);
+  let out = lobby.rematch(a.id);
+  if (!out.some((m) => m.to === a.id && m.type === 'rematchWaiting') || !out.some((m) => m.to === b.id && m.type === 'rematchRequested')) throw new Error('한 명만 재대결을 눌렀을 때 대기·요청 알림이 없습니다');
+  out = lobby.cancelRematch(a.id);
+  if (!out.some((m) => m.to === b.id && m.type === 'rematchCanceled')) throw new Error('재대결 취소 알림이 없습니다');
+  out = lobby.rematch(b.id);
+  if (out.some((m) => m.type === 'rematchStart')) throw new Error('취소한 표가 남아 있습니다');
+  out = lobby.rematch(a.id);
+  const starts = out.filter((m) => m.type === 'rematchStart');
+  if (starts.length !== 2) throw new Error('둘 다 재대결을 눌렀는데 시작되지 않았습니다');
+  // 시작하면 표가 비워진다 (다음 경기 뒤 다시 투표)
+  out = lobby.rematch(a.id);
+  if (out.some((m) => m.type === 'rematchStart')) throw new Error('재대결 시작 뒤 표가 남아 있습니다');
+  // 상대가 나가면 재대결할 수 없다
+  lobby.leaveRoom(b.id);
+  if (lobby.rematch(a.id).length) throw new Error('상대가 나간 뒤에도 재대결 요청이 처리되었습니다');
+  console.log('✓ 경기 종료·재대결 (항복: 카운트다운 중 무시·자유 대전도 상대 승리, 나감·끊김 = 나간 사람 패배(카운트다운 중 포함), 재대결 투표: 대기·요청·취소·둘 다면 시작·표 초기화·상대가 나가면 불가)');
+} catch (err) {
+  fail(`경기 종료·재대결: ${err.message}`);
+}
+
 if (failed) {
   console.log('\n서버 검사 실패');
   process.exit(1);
