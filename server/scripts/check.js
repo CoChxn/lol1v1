@@ -77,7 +77,8 @@ try {
   if (Math.hypot(s0.players.p1.x - s0.map.spawns.blue.x, s0.players.p1.y - s0.map.spawns.blue.y) > 1e-6) throw new Error('파랑이 시작 지점에 있지 않습니다');
   if (Object.values(s0.players).some((p) => p.isDummy)) throw new Error('온라인 방에 허수아비가 있습니다');
   const start = game.startPayload('p2');
-  if (start.you.id !== 'p2' || start.you.team !== 'red' || !start.map || !start.state.players.p1) throw new Error('게임 시작 정보가 다릅니다');
+  // 시작 지점끼리는 시야 밖이라 상대(p1)는 공개 값(roster)으로만 온다 (전장의 안개)
+  if (start.you.id !== 'p2' || start.you.team !== 'red' || !start.map || !start.state.players.p2 || start.state.players.p1 || !start.state.roster?.p1) throw new Error('게임 시작 정보가 다릅니다');
 
   // p1 이동 입력: p1만 움직인다. 입력 안의 playerId로 남을 조종할 수 없다
   const p1 = s0.players.p1;

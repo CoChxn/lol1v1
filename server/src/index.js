@@ -45,7 +45,7 @@ function send(messages) {
       if (game) {
         const leaver = game.playerIds().find((pid) => pid !== m.to);
         if (leaver) game.forfeit(leaver, 'left');
-        m.data = { ...m.data, final: game.snapshot() };
+        m.data = { ...m.data, final: game.snapshotFor(m.to) };
       }
     }
     if (m.type === 'rematchStart') restartGame(m.data.roomId, m.to);
@@ -126,6 +126,10 @@ io.on('connection', (socket) => {
     if (games.get(lobby.roomOf(id))?.ended()) send(lobby.rematch(id));
   });
   socket.on('cancelRematch', () => send(lobby.cancelRematch(id)));
+  // [개발용 서버] 전장의 안개 끄기 (내 화면만 시야 전체 보기)
+  socket.on('setSeeAll', (on) => {
+    if (DEV) games.get(lobby.roomOf(id))?.setSeeAll(id, !!on);
+  });
   // 게임 입력: 내가 있는 방의 게임에만 (보낸 사람은 서버가 정한다)
   socket.on('input', (raw) => {
     lag.inbound(() => games.get(lobby.roomOf(id))?.submit(id, raw));
@@ -166,8 +170,8 @@ setInterval(() => {
     steps++;
     for (const game of games.values()) {
       game.step();
-      const snap = game.snapshot();
-      for (const pid of game.playerIds()) emitTo(pid, 'state', snap);
+      // 전장의 안개: 플레이어마다 자기 시야로 거른 상태를 보낸다
+      for (const pid of game.playerIds()) emitTo(pid, 'state', game.snapshotFor(pid));
     }
   }
   if (steps === MAX_CATCH_UP) acc = 0; // 너무 밀렸으면 버린다

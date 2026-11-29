@@ -6,7 +6,7 @@
 //   개발자 입력(debug)은 개발용 서버(allowDebug)에서만 받는다.
 // - 전송용 상태 (snapshot): 화면에 필요한 값만. 미니언은 줄인 값, 좌표·미니언 체력은 소수 첫째 자리까지.
 //   서버 내부용 값(최근 피해 기록, 웨이브 대기열, 맵)은 빼고, 맵은 게임 시작 때 한 번만 보낸다.
-import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill, endMatch, opponentTeam } from '@lol1v1/shared';
+import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill, endMatch, opponentTeam, fogView, rosterOf } from '@lol1v1/shared';
 
 // 시작 카운트다운 (5-1): 이 시간 동안 게임은 멈춰 있다 (게임 시간·미니언 일정·자동 골드 모두).
 // 입력은 스킬 찍기(levelSkill)만 처리하고 나머지는 버린다. 전송 상태에는 countdown(남은 초)을 넣고,
@@ -91,6 +91,7 @@ export function snapshot(state) {
     waves: { enabled: state.waves.enabled, nextWaveTime: state.waves.nextWaveTime, waveCount: state.waves.waveCount },
     events: state.events,
     match: state.match, // 승리 조건과 결과 (5-2)
+    ...(state.roster ? { roster: state.roster } : {}), // 모든 챔피언의 공개 값 (전장의 안개, shared/vision.js)
   };
 }
 
@@ -122,8 +123,17 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
     if (levelUpSkill(copy, input.skill)) state = { ...state, players: { ...state.players, [copy.id]: copy } };
   }
 
-  /** 전송용 상태 + 카운트다운 */
-  const snap = () => (remaining > 0 ? { ...snapshot(state), time: -remaining, countdown: remaining } : snapshot(state));
+  /** 전송용 상태 + 카운트다운. view: 보낼 상태 (기본은 안개 없는 전체) */
+  const snap = (view = state) => (remaining > 0 ? { ...snapshot(view), time: -remaining, countdown: remaining } : snapshot(view));
+  // 전장의 안개: [개발용 서버] '시야 전체 보기'를 켠 플레이어
+  const seeAll = new Set();
+  /** 한 플레이어에게 보낼 상태: 그 플레이어 팀 시야로 거른 것 (shared/vision.js fogView) */
+  const snapFor = (playerId) => {
+    const team = state.players[playerId]?.team;
+    if (!team) return snap();
+    if (seeAll.has(playerId)) return snap({ ...state, roster: rosterOf(state) });
+    return snap(fogView(state, team));
+  };
 
   return {
     roomId,
@@ -167,14 +177,24 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
       return true;
     },
 
-    snapshot: snap,
+    /** 안개 없는 전체 상태 (검사·확인용) */
+    snapshot: () => snap(),
+    /** 이 플레이어에게 보낼 상태 (전장의 안개) */
+    snapshotFor: snapFor,
+    /** [개발용 서버] 이 플레이어의 '시야 전체 보기' 켜기/끄기 */
+    setSeeAll(playerId, on) {
+      if (!allowDebug || !ids.has(playerId)) return false;
+      if (on) seeAll.add(playerId);
+      else seeAll.delete(playerId);
+      return true;
+    },
     ended: () => state.match?.ended ?? null,
     countdown: () => remaining,
 
     /** 게임 시작 때 한 명에게 보낼 정보 */
     startPayload(playerId) {
       const me = players.find((p) => p.id === playerId);
-      return { roomId, you: { id: playerId, team: me?.team }, players, map: state.map, allowDebug, countdown: remaining, state: snap() };
+      return { roomId, you: { id: playerId, team: me?.team }, players, map: state.map, allowDebug, countdown: remaining, state: snapFor(playerId) };
     },
   };
 }
