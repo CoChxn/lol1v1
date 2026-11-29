@@ -1,16 +1,17 @@
 // 설정 창: Esc(또는 왼쪽 아래 ⚙ 버튼)로 화면 가운데에 열고 닫는다. 메뉴·게임·결과 화면 어디서든 열린다.
 // 탭: 조작(스킬 입력 방식) / 카메라 / 게임(항복·메뉴로 나가기·조작법)
 // - 창이 열린 동안 게임은 계속 진행된다 (온라인이라 멈출 수 없음). 게임 키 입력은 막는다 (input.js가 isOpen을 본다)
-// - 닫기: Esc, ✕ 버튼, 창 바깥 클릭
+// - 닫기: Esc, ✕ 버튼, 창 바깥 좌클릭. 창 크기는 탭과 상관없이 고정
+// - 창이 열린 동안에도 창 바깥 우클릭(이동·평타 명령)은 게임으로 그대로 간다 (어두운 바탕은 클릭을 통과시킨다)
 import { CAST_MODES, CAMERA_MODES, CAMERA_OFFSET_MODES, PAN_SPEED_RANGE } from './settings.js';
 
 const CSS = `
 .settings-btn { position: fixed; left: 10px; bottom: 10px; z-index: 25; background: rgba(10, 14, 18, 0.8); color: #dde;
   border: 1px solid #455; border-radius: 6px; padding: 6px 10px; font: 13px sans-serif; cursor: pointer; }
 .settings-btn:hover { background: rgba(40, 50, 70, 0.9); }
-.settings-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.55);
+.settings-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); pointer-events: none;
   display: flex; align-items: center; justify-content: center; }
-.settings-dialog { width: 460px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow-y: auto;
+.settings-dialog { pointer-events: auto; width: 460px; height: 600px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow-y: auto;
   background: rgb(12, 16, 22); color: #dde; font: 13px sans-serif; border: 1px solid #8a7a50; border-radius: 8px;
   box-sizing: border-box; padding: 14px 18px 16px; }
 .settings-dialog .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -301,9 +302,17 @@ export function createSettingsPanel(settings, game = {}) {
     else open();
   }
   closeBtn.onclick = close;
-  overlay.addEventListener('mousedown', (e) => {
-    if (e.target === overlay) close(); // 창 바깥 클릭
-  });
+  // 창 바깥 좌클릭: 닫기만 하고 게임으로는 보내지 않는다. 우클릭은 그대로 게임으로 (이동 명령)
+  window.addEventListener(
+    'mousedown',
+    (e) => {
+      if (!isOpen() || e.button !== 0 || dialog.contains(e.target) || e.target === button) return;
+      e.stopPropagation();
+      e.preventDefault();
+      close();
+    },
+    true,
+  );
   button.addEventListener('click', () => {
     toggle();
     button.blur();
