@@ -13,6 +13,7 @@
 // - B: 귀환(recall). 스킬 조준·어택땅 모드 취소
 // - 미니맵(3-7): 좌클릭·끌기 = 카메라 이동(onMinimapPan, 떼면 onMinimapRelease). 스킬 조준·어택땅은 그대로 둔다
 //               우클릭·끌기 = 그 지점으로 이동(move). 스킬 조준·어택땅 취소
+// - Tab (누르고 있는 동안): 점수판 (5-4). 게임 화면에서만, 브라우저의 Tab 포커스 이동은 막는다
 // - Alt+Q/W/E/R 또는 스킬 칸 위 "+" 좌클릭: 스킬 포인트로 스킬 올리기(levelSkill). 조준하지 않는다
 
 /**
@@ -28,6 +29,7 @@
  * @param {(sx: number, sy: number, clamp?: boolean) => {x: number, y: number}|null} [opts.pickMinimap]  화면 위치가 미니맵 위면 월드 좌표
  * @param {(x: number, y: number) => void} [opts.onMinimapPan]  미니맵 좌클릭·끌기 (카메라)
  * @param {() => void} [opts.onMinimapRelease]  미니맵 좌클릭을 뗌
+ * @param {() => boolean} [opts.canScoreboard]  지금 Tab 점수판을 열 수 있는지 (게임 화면일 때)
  * @param {(sx: number, sy: number) => string|null} [opts.pickLevelButton]  그 화면 위치의 스킬 올리기 버튼 (스킬 키)
  * @returns {{ isAttackMoveMode: () => boolean, getAim: () => ({ skill: string, x: number, y: number } | null) }}
  */
@@ -45,12 +47,14 @@ export function setupInput(
     pickMinimap = () => null,
     onMinimapPan = () => {},
     onMinimapRelease = () => {},
+    canScoreboard = () => false,
   },
 ) {
   let rightHeld = false;
   let attackMoveMode = false;
   let lastMouse = null;
   let minimapDrag = false; // 미니맵에서 좌클릭을 누르고 있는 중
+  let scoreboardHeld = false; // Tab을 누르고 있는 중 (5-4)
   let aimingSkill = null; // 범위 표시 중인 스킬 키
   let aimingMode = null; // 조준 중인 스킬의 입력 방식
   const SKILL_KEYS = ['q', 'w', 'e', 'r'];
@@ -175,6 +179,7 @@ export function setupInput(
   });
   window.addEventListener('blur', () => {
     rightHeld = false;
+    scoreboardHeld = false;
     if (minimapDrag) onMinimapRelease();
     minimapDrag = false;
     attackMoveMode = false;
@@ -185,10 +190,16 @@ export function setupInput(
   const DEBUG_KEYS = { 1: 'damage', 2: 'spendMana', 3: 'restoreAll', 4: 'slow', 5: 'haste', 6: 'attackSpeed', 7: 'crit', 9: 'toggleNoCooldown' };
 
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
     // 개발자 패널 입력칸에 글자를 치는 중에는 게임 키를 무시한다
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // Tab: 점수판 (누르고 있는 동안). 게임 화면에서는 브라우저의 포커스 이동을 막는다 (꾹 누를 때 반복 입력도)
+    if (e.key === 'Tab' && canScoreboard()) {
+      e.preventDefault();
+      scoreboardHeld = true;
+      return;
+    }
+    if (e.repeat) return;
     // Alt+Q/W/E/R: 스킬 올리기. 키 이름 대신 e.code로 본다 (맥에서 Alt+Q는 다른 글자가 된다)
     const codeKey = /^Key([QWER])$/.exec(e.code ?? '')?.[1];
     if (e.altKey && codeKey) {
@@ -237,12 +248,14 @@ export function setupInput(
 
   // 표시기와 함께 빠른 시전: 스킬 키를 떼면 시전 (일반 시전은 좌클릭을 기다린다)
   window.addEventListener('keyup', (e) => {
+    if (e.key === 'Tab') scoreboardHeld = false;
     const key = e.key.toLowerCase();
     if (aimingSkill && aimingMode === 'quickIndicator' && key === aimingSkill.toLowerCase()) castAimed();
   });
 
   return {
     isAttackMoveMode: () => attackMoveMode,
+    isScoreboardOpen: () => scoreboardHeld && canScoreboard(),
     getAim() {
       if (!aimingSkill || !lastMouse) return null;
       return { skill: aimingSkill, ...screenToWorld(lastMouse.x, lastMouse.y) };

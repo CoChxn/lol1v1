@@ -1,7 +1,8 @@
-// 클라이언트 검사: 스냅샷 보간(4-3), 미니맵 좌표 변환(3-7) 로직을 화면 없이 확인한다. (루트 `npm run check`에서 함께 실행)
+// 클라이언트 검사: 스냅샷 보간(4-3), 미니맵 좌표 변환(3-7), Tab 점수판 값(5-4) 로직을 화면 없이 확인한다. (루트 `npm run check`에서 함께 실행)
 import { createSnapshotBuffer, INTERP_DELAY } from '../src/net/interpolation.js';
 import { minimapLayout, worldToMinimap, minimapToWorld, MINIMAP_SIZE, MINIMAP_MARGIN } from '../src/render/minimap.js';
-import { createLaneMap } from '@lol1v1/shared';
+import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1/shared';
+import { scoreboardRows } from '../src/render/scoreboard.js';
 
 let failed = false;
 const fail = (m) => {
@@ -107,6 +108,27 @@ try {
   console.log(`✓ 미니맵 (오른쪽 아래 ${MINIMAP_SIZE}px, 맵 모서리·진영 안에 그림·되돌리면 같은 지점, 파랑 왼쪽 아래·빨강 오른쪽 위, 밖 클릭 무시, 끌기는 맵 안으로)`);
 } catch (e) {
   fail(`미니맵: ${e.message}`);
+}
+
+// Tab 점수판 값 (5-4): 파랑이 위, 값, 내 줄, 상대 골드 숨김, 죽으면 부활까지 남은 초
+try {
+  let st = createGameState({ turrets: false, minions: false });
+  // 빨강을 먼저 넣어도 파랑이 위
+  st = addPlayer(st, { ...createPlayer({ id: 'r', name: '빨강', team: 'red', x: 0, y: 0 }), kills: 2, deaths: 1, cs: 40, level: 6, gold: 1234.7, dead: true, respawnTimer: 7.2 });
+  st = addPlayer(st, { ...createPlayer({ id: 'b', name: '파랑', team: 'blue', x: 0, y: 0 }), kills: 1, deaths: 2, cs: 55, level: 7, gold: 987.9 });
+  const rows = scoreboardRows(st, 'b');
+  if (rows.map((r) => r.team).join() !== 'blue,red') throw new Error('파랑이 위가 아닙니다');
+  const [b, r] = rows;
+  if (!b.mine || r.mine) throw new Error('내 줄 표시가 다릅니다');
+  if (b.gold !== 987 || r.gold !== null) throw new Error(`골드: 내 것만 보여야 합니다 (${b.gold}, ${r.gold})`);
+  if (b.level !== 7 || b.kills !== 1 || b.deaths !== 2 || b.cs !== 55 || b.name !== '파랑' || !b.champion) throw new Error('값이 다릅니다');
+  if (!r.dead || r.respawn !== 8 || b.dead || b.respawn !== null) throw new Error(`죽음·부활 시간이 다릅니다 (${r.respawn})`);
+  // 빨강 시점이면 빨강 골드만 보인다
+  const rows2 = scoreboardRows(st, 'r');
+  if (rows2[0].gold !== null || rows2[1].gold !== 1234) throw new Error('빨강 시점 골드가 다릅니다');
+  console.log('✓ Tab 점수판 값 (파랑 위, 레벨·킬/데스·CS, 내 줄, 상대 골드 숨김, 죽으면 부활까지 남은 초)');
+} catch (e) {
+  fail(`Tab 점수판: ${e.message}`);
 }
 
 if (failed) {

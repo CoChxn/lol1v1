@@ -14,6 +14,7 @@ import { createFlashEffects } from './flashEffect.js';
 import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recall.js';
 import { drawMinimap, minimapLayout, minimapToWorld } from './minimap.js';
 import { drawMatchHud } from './matchHud.js';
+import { drawScoreboard } from './scoreboard.js';
 import { matchRuleText, MATCH } from '@lol1v1/shared';
 import { createBanner } from './banner.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
@@ -124,6 +125,8 @@ export function createRenderer(canvas) {
     if (ui.notice) drawNotice(ctx, canvas.width, ui.notice);
     if (ui.countdown) drawStartCountdown(ctx, canvas.width, canvas.height, ui.countdown);
     if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
+    // Tab 점수판 (5-4): 누르고 있는 동안, 다른 화면 고정 UI 위에
+    if (ui.scoreboard) drawScoreboard(ctx, canvas.width, canvas.height, ui.matchState ?? state, myId);
     if (ui.devMode) {
       drawInfoPanel(ctx, state, myId, { fps, combatLog, net: ui.net });
       drawOverlayLegend(ctx, canvas.width, canvas.height);

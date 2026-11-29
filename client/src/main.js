@@ -238,6 +238,8 @@ const inputControl = setupInput(canvas, {
   pickMinimap: (sx, sy, clamp) => renderer.pickMinimap(sx, sy, clamp),
   onMinimapPan: (x, y) => cameraControl.minimapPan(x, y),
   onMinimapRelease: () => cameraControl.minimapRelease(),
+  // Tab 점수판 (5-4): 연습·온라인 게임 화면에서만 (결과 화면·메뉴·확인 창이 떠 있으면 안 됨)
+  canScoreboard: () => (isPractice() || isOnlineGame()) && lobbyUI.current === 'hidden',
   // 쿨타임이 선입력 허용 시간(queueTime)보다 많이 남았으면 범위 표시를 띄우지 않는다
   canAim(skill) {
     const me = hudState().players[myId];
@@ -292,7 +294,7 @@ startLoop({
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
-    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : state });
+    renderer.render(prevState, state, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : state, scoreboard: inputControl.isScoreboardOpen() });
     checkMatchEnd();
   },
 });
