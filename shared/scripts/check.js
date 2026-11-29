@@ -1243,7 +1243,7 @@ try {
   const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
   // 일정 전체 (40분까지): 웨이브별 시각과 구성 (파랑 기준)
   const w = createWaveState();
-  const specs = updateWaves(w, 40 * 60, TEST_MAP);
+  const specs = updateWaves(w, 40 * 60 + 5, TEST_MAP); // 40:00 웨이브까지 다 나오도록 5초 여유
   const waves = [];
   for (const sp of specs) {
     if (sp.team !== 'blue') continue;
@@ -1253,10 +1253,14 @@ try {
   const times = [];
   for (let t = MINION_WAVES.firstWave; t <= 40 * 60; t += waveInterval(t)) times.push(t);
   const has = (list) => list.every((x) => times.some((t) => near(t, x, 1e-6)));
-  if (times[0] !== 30 || times[1] !== 60 || !has([13 * 60 + 30, 14 * 60, 14 * 60 + 25, 29 * 60 + 25, 29 * 60 + 50, 30 * 60 + 10, 30 * 60 + 30])) {
+  // 첫 웨이브는 firstWave, 다음 웨이브까지: 14:00 전 웨이브는 30초, 그 뒤 25초, 다음 웨이브가 30:00을 넘으면 20초
+  const FW = MINION_WAVES.firstWave;
+  const expectGap = (t) => (t < 14 * 60 ? 30 : t + 25 > 30 * 60 + 1e-6 ? 20 : 25);
+  const badGap = times.findIndex((t, i) => i > 0 && !near(t - times[i - 1], expectGap(times[i - 1]), 1e-6));
+  if (!near(times[0], FW, 1e-6) || badGap !== -1) {
     throw new Error(`웨이브 시각이 다릅니다: ${times.slice(0, 3).map(fmt)} … ${times.filter((t) => t > 13 * 60 && t < 14.5 * 60).map(fmt)} … ${times.filter((t) => t > 29 * 60 && t < 31 * 60).map(fmt)}`);
   }
-  if (times.some((t) => !near(t, 14 * 60 + 25) && t > 14 * 60 && t < 14 * 60 + 25)) throw new Error('14분 전환이 다릅니다');
+  if (!times.some((t) => t >= 14 * 60 && t < 14 * 60 + 30) || !times.some((t) => t >= 30 * 60 && t < 30 * 60 + 25)) throw new Error('14분·30분 전환이 다릅니다');
   if (waves.length !== times.length) throw new Error(`웨이브 수 ${waves.length} (일정 ${times.length})`);
   // 구성: 대포는 3번째 웨이브부터, 15분 전 3번째마다, 15분부터 2번째마다, 25분부터 매번
   const cannonWaves = waves.map((ws, i) => (ws.includes('cannon') ? i + 1 : 0)).filter(Boolean);
@@ -1281,7 +1285,7 @@ try {
   });
 
   // 업그레이드: 첫 웨이브 1회, 90초마다 +1 / 표의 값
-  if (upgradeCount(30) !== 1 || upgradeCount(119.9) !== 1 || upgradeCount(120) !== 2 || upgradeCount(8 * 60) !== 6) throw new Error('업그레이드 횟수가 다릅니다');
+  if (upgradeCount(FW - 0.1) !== 0 || upgradeCount(FW) !== 1 || upgradeCount(FW + 89.9) !== 1 || upgradeCount(FW + 90) !== 2 || upgradeCount(FW + 450) !== 6) throw new Error('업그레이드 횟수가 다릅니다');
   const table = {
     1: [465, 11, 284, 21, 835, 37.5],
     6: [640, 14, 332, 31.25, 1260, 47.5],
@@ -1301,10 +1305,10 @@ try {
   }
   if (minionStat(MINIONS.cannon.hp, 60) !== 5850 || minionStat(MINIONS.cannon.hp, 80) !== 5850) throw new Error('대포 체력 최대 5850이 아닙니다');
 
-  // 생성: 0:30에 시작 지점에서 맨 앞(근접)부터 0.5초 간격으로 한 마리씩
+  // 생성: 첫 웨이브 시각(firstWave)에 시작 지점에서 맨 앞(근접)부터 0.5초 간격으로 한 마리씩
   let s = createGameState({ minions: true });
   const spawnLog = [];
-  for (let i = 0; i < 30 * 34; i++) {
+  for (let i = 0; i < 30 * (FW + 4); i++) {
     const before = new Set(Object.keys(s.minions));
     s = step(s);
     for (const id in s.minions) if (!before.has(id)) spawnLog.push({ t: s.time, m: s.minions[id] });
@@ -1312,7 +1316,7 @@ try {
   const blueLog = spawnLog.filter((e) => e.m.team === 'blue');
   if (blueLog.length !== 6 || spawnLog.length !== 12) throw new Error(`첫 웨이브 생성 수 ${blueLog.length}/${spawnLog.length}`);
   blueLog.forEach((e, i) => {
-    if (!near(e.t, 30 + i * MINION_WAVES.spawnInterval, 1e-6)) throw new Error(`${i + 1}번째 미니언 생성 시각 ${e.t.toFixed(3)}`);
+    if (!near(e.t, FW + i * MINION_WAVES.spawnInterval, 1e-6)) throw new Error(`${i + 1}번째 미니언 생성 시각 ${e.t.toFixed(3)}`);
     if (e.m.minionType !== (i < 3 ? 'melee' : 'caster')) throw new Error(`${i + 1}번째 미니언이 ${e.m.minionType}`);
     if (e.m.upgrade !== 1 || e.m.maxHp !== (i < 3 ? 465 : 284)) throw new Error('첫 웨이브 능력치가 업그레이드 1회 값이 아닙니다');
   });
@@ -1337,7 +1341,7 @@ try {
       const { u, v } = worldToLane(TEST_MAP, m.x, m.y);
       if (u < -1e-6 || u > TEST_MAP.lane.length + 1e-6 || Math.abs(v) > TEST_MAP.lane.width / 2 + 1e-6) throw new Error('미니언이 통로 밖으로 나갔습니다');
     }
-    if (s.time > 31) s = { ...s, waves: { ...s.waves, enabled: false, queue: [] } }; // 첫 웨이브만
+    if (s.time > MINION_WAVES.firstWave + 1) s = { ...s, waves: { ...s.waves, enabled: false, queue: [] } }; // 첫 웨이브만
     s = { ...s, minions: Object.fromEntries(Object.entries(s.minions).filter(([, m]) => m.team === 'blue')) }; // 싸우지 않게 파랑만
   }
   if (worst < obsMin - 1e-6) throw new Error(`미니언이 포탑 지형 안으로 들어갔습니다 (${worst.toFixed(1)})`);
@@ -1362,12 +1366,12 @@ try {
     const c = laneToWorldTest(2000);
     q = addPlayer(q, createPlayer({ id: 'a', name: 'A', team: 'blue', x: c.x, y: c.y, championId: id })); // 같은 팀 (공격하지 않게)
     let minGap = Infinity;
-    for (let i = 0; i < 30 * 40; i++) {
+    for (let i = 0; i < 30 * (MINION_WAVES.firstWave + 10); i++) {
       q = step(q);
       // 첫 웨이브 유체화는 따로 검사한다 (여기서는 몸 충돌만)
       q = { ...q, minions: Object.fromEntries(Object.entries(q.minions).map(([k, m]) => [k, { ...m, ghosted: false, ghostTimer: 0 }])) };
       for (const m of Object.values(q.minions)) minGap = Math.min(minGap, Math.hypot(m.x - q.players.a.x, m.y - q.players.a.y) - m.pathingRadius - q.players.a.pathingRadius);
-      if (q.time > 31) q = { ...q, waves: { ...q.waves, enabled: false, queue: [] } };
+      if (q.time > MINION_WAVES.firstWave + 1) q = { ...q, waves: { ...q.waves, enabled: false, queue: [] } };
     }
     if (minGap < -1e-6) throw new Error(`미니언이 챔피언 몸을 통과했습니다 (${minGap.toFixed(1)})`);
     if (!Object.values(q.minions).some((m) => m.team === 'blue' && worldToLane(TEST_MAP, m.x, m.y).u > 2500)) throw new Error('챔피언에 막혀 미니언이 지나가지 못했습니다');
@@ -1387,10 +1391,10 @@ try {
   const dbg = (action, extra = {}) => ({ playerId: 'x', type: 'debug', action, ...extra });
   s = createGameState({ minions: true });
   s = step(s, [dbg('setMinionSpawning', { value: false })]);
-  s = run3(s, 30 * 35);
+  s = run3(s, 30 * (FW + 5)); // 첫 웨이브 시각이 지나도록
   if (Object.keys(s.minions).length || s.waves.waveCount !== 1) throw new Error('생성을 껐는데 미니언이 나왔거나 일정이 멈췄습니다');
   s = step(s, [dbg('setMinionSpawning', { value: true })]);
-  if (!near(s.waves.nextWaveTime, 60)) throw new Error(`다시 켰을 때 다음 웨이브 ${s.waves.nextWaveTime} (예상 60)`);
+  if (!near(s.waves.nextWaveTime, FW + 30)) throw new Error(`다시 켰을 때 다음 웨이브 ${s.waves.nextWaveTime} (예상 ${FW + 30})`);
   s = step(s, [dbg('skipTime', { value: 5 * 60 })]);
   if (!(s.time > 5 * 60) || s.turrets === undefined || !(s.waves.nextWaveTime > s.time) || s.waves.nextWaveTime - s.time > 30 + 1e-6) throw new Error('시간 건너뛰기 후 일정이 맞지 않습니다');
   if (Object.keys(s.minions).length) throw new Error('시간 건너뛰기로 지나간 웨이브가 한꺼번에 나왔습니다');
@@ -1402,7 +1406,7 @@ try {
   s = step(s, [dbg('clearMinions')]);
   if (Object.keys(s.minions).length) throw new Error('미니언 모두 제거가 되지 않았습니다');
 
-  console.log(`✓ 미니언 생성·이동 (웨이브 ${times.length}개/40분: 0:30 시작, 14:00→14:25, 29:50→30:10, 대포 3·2·1웨이브마다, 14분 근접 2·30분 원거리 2, 업그레이드 표, 0.5초 간격 한 마리씩, 라인 이동·끝에서 정지, 포탑 지형·챔피언·미니언 충돌, 생성 끄기·시간 건너뛰기·지금 웨이브·제거)`);
+  console.log(`✓ 미니언 생성·이동 (웨이브 ${times.length}개/40분: ${fmt(FW)} 시작, 14분 뒤 25초·30분 뒤 20초 간격, 대포 3·2·1웨이브마다, 14분 근접 2·30분 원거리 2, 업그레이드 표, 0.5초 간격 한 마리씩, 라인 이동·끝에서 정지, 포탑 지형·챔피언·미니언 충돌, 생성 끄기·시간 건너뛰기·지금 웨이브·제거)`);
 } catch (e) {
   fail(`미니언: ${e.message}`);
 }
@@ -1616,7 +1620,8 @@ try {
   {
     let q = createGameState({ minions: true });
     const mid = TEST_MAP.lane.length / 2;
-    for (const t of [60, 62, 64, 66]) {
+    // 첫 웨이브가 만나 싸우는 시점 (첫 웨이브 +30초 전후)
+    for (const t of [60, 62, 64, 66].map((x) => x + MINION_WAVES.firstWave - 30)) {
       while (q.time < t) q = step(q);
       const idle = Object.values(q.minions).filter((m) => Math.abs(worldToLane(TEST_MAP, m.x, m.y).u - mid) < 900 && m.attackState === 'idle' && !m.attackTargetId);
       if (idle.length) throw new Error(`${t}초: 전투 구역에서 싸우지 않는 미니언 ${idle.length}마리`);
@@ -1686,14 +1691,14 @@ try {
   const R = MINION_WAVES.firstWaveRules;
   // 유체화: 생성 후 18초, 두 번째 웨이브는 아님
   let s = createGameState({ minions: true });
-  s = run3(s, Math.round(30.6 / TICK_DT));
+  s = run3(s, Math.round((MINION_WAVES.firstWave + 0.6) / TICK_DT));
   const first = Object.values(s.minions).find((m) => m.team === 'blue' && m.waveIndex === 0);
   if (!first?.firstWave || !first.ghosted) throw new Error('첫 웨이브 미니언이 유체화 상태가 아닙니다');
-  while (s.time < 30 + R.ghostTime - 0.1) s = step(s);
+  while (s.time < MINION_WAVES.firstWave + R.ghostTime - 0.1) s = step(s);
   if (!s.minions[first.id].ghosted) throw new Error('18초 전에 유체화가 풀렸습니다');
-  while (s.time < 30 + R.ghostTime + 0.1) s = step(s);
+  while (s.time < MINION_WAVES.firstWave + R.ghostTime + 0.1) s = step(s);
   if (s.minions[first.id].ghosted) throw new Error('18초가 지나도 유체화가 풀리지 않았습니다');
-  while (s.time < 60.6) s = step(s);
+  while (s.time < MINION_WAVES.firstWave + 30.6) s = step(s);
   const second = Object.values(s.minions).find((m) => m.wave === 2);
   if (!second || second.ghosted || second.firstWave) throw new Error('두 번째 웨이브가 첫 웨이브 규칙을 받았습니다');
 

@@ -119,7 +119,7 @@ export const MINION_COMBAT = {
 };
 
 export const MINION_WAVES = {
-  firstWave: 30, // 첫 웨이브 (초)
+  firstWave: 10, // 첫 웨이브 (초)
   spawnInterval: 0.5, // 같은 진영 미니언이 한 마리씩 나오는 간격 (초)
   moveSpeed: 325,
   upgradeInterval: 90, // 업그레이드 간격 (초)
