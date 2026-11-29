@@ -1,5 +1,6 @@
 // 대상 정보창 (롤의 대상 창과 비슷한 형식, 화면 쪽 기능). 유닛을 좌클릭하면 화면 왼쪽 위에 보인다.
-// 챔피언·미니언·포탑 모두 같은 틀이고, 그 유닛에 없는 값은 "—"로 보인다.
+// 챔피언·미니언·포탑 모두 같은 틀이다.
+// 값이 0인 것과 그 유닛에 없는 값은 다르게 보인다: 0은 다른 값처럼 밝게 "0", 없는 값은 칸 전체(아이콘 포함)를 어둡게 하고 "없음"
 //   왼쪽: 능력치 2열 × 4줄 (공격력·주문력 / 방어력·마법 저항력 / 공격속도·스킬 가속 / 치명타 확률·이동속도)
 //   가운데: 초상화 + 왼쪽 아래 레벨 배지 (미니언은 업그레이드 횟수)
 //   오른쪽: CS·킬/데스, 체력 막대(아군 초록·적 빨강), 마나 막대, 이름 줄
@@ -23,7 +24,7 @@ export function findUnit(state, id) {
 }
 
 /**
- * 창에 넣을 값. 모든 종류가 같은 항목을 갖고, 없는 값은 null ("—")
+ * 창에 넣을 값. 모든 종류가 같은 항목을 갖고, 없는 값은 null ("없음"으로 표시), 값이 0이면 0
  * @returns {null | { kind, team, ally, portrait, name, level, cs, kd, hp, maxHp, mana, maxMana, dead, respawn, stats: { ad, ap, armor, mr, as, haste, crit, ms } }}
  */
 export function targetInfo(state, id, myId) {
@@ -100,6 +101,10 @@ const STAT_CELLS = [
   ['ms', '➤', '이동속도', (v) => Math.round(v)],
 ];
 
+// 없는 값 색 (0과 구별되게 어둡게)
+const MISSING_ICON = '#3a404c';
+const MISSING_TEXT = '#4f5664';
+
 export const TARGET_PANEL_SIZE = { w: 330, h: 112 };
 
 /** 대상 정보창 그리기 (화면 고정 좌표, 왼쪽 위 x, y) */
@@ -121,12 +126,19 @@ export function drawTargetPanel(ctx, x, y, info) {
     const cx = x + 10 + (i % 2) * colW;
     const cy = y + 18 + Math.floor(i / 2) * 22;
     const v = info.stats[key];
-    ctx.font = '13px sans-serif';
+    const missing = v === null || v === undefined;
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#b8a878';
+    ctx.font = '13px sans-serif';
+    ctx.fillStyle = missing ? MISSING_ICON : '#b8a878';
     ctx.fillText(icon, cx, cy);
-    ctx.fillStyle = v === null || v === undefined ? '#5c6370' : '#e6e9ef';
-    ctx.fillText(v === null || v === undefined ? '—' : String(fmt(v)), cx + 17, cy);
+    if (missing) {
+      ctx.font = '11px sans-serif';
+      ctx.fillStyle = MISSING_TEXT;
+      ctx.fillText('없음', cx + 17, cy);
+    } else {
+      ctx.fillStyle = '#e6e9ef';
+      ctx.fillText(String(fmt(v)), cx + 17, cy);
+    }
   });
 
   // 가운데: 초상화 + 레벨 배지
@@ -155,26 +167,26 @@ export function drawTargetPanel(ctx, x, y, info) {
   ctx.strokeStyle = '#c8aa6e';
   ctx.stroke();
   ctx.font = 'bold 12px sans-serif';
-  ctx.fillStyle = info.level === null ? '#5c6370' : '#fff';
-  ctx.fillText(info.level === null ? '—' : String(info.level), bx, by + 1);
+  ctx.fillStyle = info.level === null ? MISSING_TEXT : '#fff';
+  ctx.fillText(info.level === null ? '·' : String(info.level), bx, by + 1);
 
   // 오른쪽 위: CS, 킬/데스
   const rx = x + 200;
   ctx.textAlign = 'left';
   ctx.font = '12px sans-serif';
-  ctx.fillStyle = '#b8a878';
+  ctx.fillStyle = info.cs === null ? MISSING_ICON : '#b8a878';
   ctx.fillText('CS', rx, y + 16);
-  ctx.fillStyle = info.cs === null ? '#5c6370' : '#e6e9ef';
-  ctx.fillText(info.cs === null ? '—' : String(info.cs), rx + 22, y + 16);
-  ctx.fillStyle = '#b8a878';
+  ctx.fillStyle = info.cs === null ? MISSING_TEXT : '#e6e9ef';
+  ctx.fillText(info.cs === null ? '없음' : String(info.cs), rx + 22, y + 16);
+  ctx.fillStyle = info.kd === null ? MISSING_ICON : '#b8a878';
   ctx.fillText('K/D', rx + 58, y + 16);
-  ctx.fillStyle = info.kd === null ? '#5c6370' : '#e6e9ef';
-  ctx.fillText(info.kd === null ? '—' : info.kd, rx + 86, y + 16);
+  ctx.fillStyle = info.kd === null ? MISSING_TEXT : '#e6e9ef';
+  ctx.fillText(info.kd === null ? '없음' : info.kd, rx + 86, y + 16);
 
   // 체력·마나 막대
   const barW = w - (rx - x) - 10;
   const bar = (by0, value, max, color) => {
-    ctx.fillStyle = '#1f242e';
+    ctx.fillStyle = value === null ? '#151922' : '#1f242e'; // 없는 막대는 더 어둡게 (0이면 빈 막대)
     ctx.fillRect(rx, by0, barW, 15);
     if (value !== null && max > 0) {
       ctx.fillStyle = color;
@@ -185,8 +197,8 @@ export function drawTargetPanel(ctx, x, y, info) {
     ctx.strokeRect(rx + 0.5, by0 + 0.5, barW - 1, 14);
     ctx.textAlign = 'center';
     ctx.font = 'bold 11px sans-serif';
-    ctx.fillStyle = value === null ? '#5c6370' : '#fff';
-    ctx.fillText(value === null ? '—' : `${Math.ceil(value)} / ${Math.round(max)}`, rx + barW / 2, by0 + 8);
+    ctx.fillStyle = value === null ? MISSING_TEXT : '#fff';
+    ctx.fillText(value === null ? '없음' : `${Math.ceil(value)} / ${Math.round(max)}`, rx + barW / 2, by0 + 8);
   };
   bar(y + 30, info.hp, info.maxHp, info.ally ? '#3fae4a' : '#c23b3b');
   bar(y + 49, info.mana, info.maxMana, '#3b6fd1');

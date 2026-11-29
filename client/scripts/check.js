@@ -151,11 +151,13 @@ try {
   if (me.stats.haste !== 20 || me.cs !== 12 || me.kd !== '1/2' || me.level !== 1 || me.mana === null) throw new Error('챔피언 값이 다릅니다');
   if (!op.dead || op.respawn !== 5) throw new Error('죽은 챔피언의 부활 시간이 다릅니다');
   if (mi.level !== 3 || mi.stats.ad !== m.attackDamage || mi.mana !== null || mi.stats.ap !== null || mi.stats.haste !== null || mi.stats.crit !== null || mi.cs !== null) throw new Error('미니언 값이 다릅니다 (없는 값은 null)');
+  // 0과 없는 값은 다르다: 챔피언 주문력 0, 미니언 방어력·마법 저항력 0은 null이 아니라 0
+  if (me.stats.ap !== 0 || mi.stats.armor !== 0 || mi.stats.mr !== 0) throw new Error('값이 0인데 없는 값(null)으로 나옵니다');
   if (tu.level !== null || tu.stats.ms !== null || tu.mana !== null || !(tu.stats.ad > 0) || !(tu.stats.as > 0)) throw new Error('포탑 값이 다릅니다');
   // 사라진 대상: 죽은 미니언, 부서진 포탑, 없는 ID
   const gone = { ...st, minions: { m1: { ...m, hp: 0 } }, turrets: { ...st.turrets, 'turret-red': { ...st.turrets['turret-red'], destroyed: true } } };
   if (targetInfo(gone, 'm1', 'me') || targetInfo(gone, 'turret-red', 'me') || targetInfo(st, 'nope', 'me')) throw new Error('사라진 대상의 정보가 남아 있습니다');
-  console.log('✓ 대상 정보창 값 (챔피언·미니언·포탑 같은 항목, 없는 값 —, 아군/적, 스킬 가속·CS·킬/데스, 미니언 업그레이드·공격력, 죽음·부활, 사라진 대상 닫힘)');
+  console.log('✓ 대상 정보창 값 (챔피언·미니언·포탑 같은 항목, 0과 없는 값 구별, 아군/적, 스킬 가속·CS·킬/데스, 미니언 업그레이드·공격력, 죽음·부활, 사라진 대상 닫힘)');
 } catch (e) {
   fail(`대상 정보창: ${e.message}`);
 }
