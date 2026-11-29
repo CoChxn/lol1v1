@@ -120,7 +120,7 @@ export const MINION_COMBAT = {
   windupCancelLeeway: 100, // 선딜레이 중 대상이 사거리 + 이 값보다 멀어지면 취소
   // 길 막기: 대상에게 가거나 걷는 중에 적 챔피언이 앞에 닿아 있고, 목표 쪽으로 다가간 정도가 이동량의 blockProgress 미만인 시간이
   // blockAggroTime(초) 이어지면 그 챔피언을 노린다 (공격 사거리 안에 다른 대상이 있거나, 그 챔피언이 자기 포탑 사거리 안이면 제외)
-  blockAggroTime: 0.5,
+  blockAggroTime: 0.2,
   blockProgress: 0.5,
   projectileRadius: 10,
 };
