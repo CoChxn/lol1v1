@@ -129,6 +129,13 @@ export const MINION_WAVES = {
   firstWave: 10, // 첫 웨이브 (초)
   spawnInterval: 0.5, // 같은 진영 미니언이 한 마리씩 나오는 간격 (초)
   moveSpeed: 325,
+  // 이동속도 상승: 경기 시간 at초부터 moveSpeed + bonus (필드의 모든 미니언에 바로 적용)
+  speedRamp: [
+    { at: 600, bonus: 25 },
+    { at: 900, bonus: 50 },
+    { at: 1200, bonus: 75 },
+    { at: 1500, bonus: 100 },
+  ],
   upgradeInterval: 90, // 업그레이드 간격 (초)
   lateFrom: 6, // 이 업그레이드부터 late 증가량
   // 웨이브 간격
@@ -153,6 +160,30 @@ export function waveInterval(t) {
   if (t + EPSILON < midFrom) return early;
   if (t + mid > lateFrom + EPSILON) return late;
   return mid;
+}
+
+/** 시각 t(초)의 미니언 이동속도 추가량 (speedRamp) */
+export function minionSpeedBonus(t) {
+  let bonus = 0;
+  for (const step of MINION_WAVES.speedRamp) if (t + EPSILON >= step.at) bonus = step.bonus;
+  return bonus;
+}
+
+/** 시각 t(초)의 미니언 이동속도 */
+export function minionMoveSpeed(t) {
+  return MINION_WAVES.moveSpeed + minionSpeedBonus(t);
+}
+
+/**
+ * 이동속도 상승 적용 (매 틱): 그 시각의 추가량이 바뀌었으면 차이만큼 이동속도에 더한다
+ * (차이만 더하므로 다른 이유로 바뀐 이동속도는 그대로 둔다)
+ */
+export function applyMinionSpeedRamp(m, t) {
+  const bonus = minionSpeedBonus(t);
+  const cur = m.speedBonus ?? 0;
+  if (bonus === cur) return;
+  m.moveSpeed += bonus - cur;
+  m.speedBonus = bonus;
 }
 
 /** 시각 t(초)의 업그레이드 횟수 (첫 웨이브 = 1) */

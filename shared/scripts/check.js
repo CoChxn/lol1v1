@@ -12,6 +12,7 @@ import { update } from '../update.js';
 import { TICK_DT } from '../constants.js';
 import { armorMultiplier, physicalDamage, mitigate, damageRaw } from '../damage.js';
 import { TURRET, turretAttackDamage, turretResist, updateTurret } from '../turret.js';
+import { minionMoveSpeed } from '../minions.js';
 import { MINIONS, MINION_WAVES, MINION_COMBAT, createWaveState, updateWaves, upgradeCount, minionStat, waveInterval, createMinion, minionPriority } from '../minions.js';
 import { ECONOMY, levelFromXp } from '../economy.js';
 import { DEATH, respawnTimeFor } from '../death.js';
@@ -2637,6 +2638,27 @@ try {
   console.log(`✓ 전장의 안개 (챔피언 ${VISION.champion}·미니언 ${VISION.minion}·포탑 ${TURRET.visionRange} 시야, 죽은 챔피언·부서진 포탑 시야 없음, 시야 밝힘, 포탑 항상 보임, 안 보이는 상대는 공개 값만, 상대 골드 제외, 이벤트 거르기, 경기 끝나면 안개 없음)`);
 } catch (e) {
   fail(`전장의 안개: ${e.message}`);
+}
+
+// 미니언 이동속도 상승: 10·15·20·25분에 +25 (최대 425), 필드의 미니언에도 바로 적용, 시간 건너뛰기
+try {
+  const base = MINION_WAVES.moveSpeed;
+  const exp = [[0, base], [599.9, base], [600, base + 25], [899, base + 25], [900, base + 50], [1200, base + 75], [1500, base + 100], [3600, base + 100]];
+  for (const [t, v] of exp) if (minionMoveSpeed(t) !== v) throw new Error(`${t}초 미니언 이동속도 ${minionMoveSpeed(t)} (예상 ${v})`);
+  // 걷고 있던 미니언이 10:00에 빨라진다
+  let q = createGameState();
+  const m = { ...createMinion({ id: 'm', team: 'blue', type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(3000) };
+  q = { ...q, time: 599, minions: { m } };
+  q = step(q);
+  if (q.minions.m.moveSpeed !== base) throw new Error(`9:59에 이동속도 ${q.minions.m.moveSpeed}`);
+  while (q.time < 600.05) q = step(q);
+  if (q.minions.m.moveSpeed !== base + 25) throw new Error(`10:00이 지났는데 걷던 미니언 이동속도 ${q.minions.m.moveSpeed}`);
+  // 개발자 시간 건너뛰기: 바로 그 시각 속도
+  q = step(q, [{ playerId: 'x', type: 'debug', action: 'skipTime', value: 15 * 60 }]);
+  if (q.minions.m.moveSpeed !== base + 100) throw new Error(`25분으로 건너뛴 뒤 이동속도 ${q.minions.m.moveSpeed}`);
+  console.log(`✓ 미니언 이동속도 상승 (${base} → 10:00 ${base + 25} → 15:00 ${base + 50} → 20:00 ${base + 75} → 25:00 ${base + 100}, 걷던 미니언에도 적용, 시간 건너뛰기)`);
+} catch (e) {
+  fail(`미니언 이동속도 상승: ${e.message}`);
 }
 
 if (failed) {

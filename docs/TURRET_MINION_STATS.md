@@ -174,7 +174,8 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 |---|---|---|
 | `firstWave` | 첫 웨이브 시각 (업그레이드도 이 시각부터 센다) | 10초 (0:10) |
 | `spawnInterval` | 같은 진영 미니언이 한 마리씩 나오는 간격 | 0.5초 |
-| `moveSpeed` | 미니언 이동속도 | 325 |
+| `moveSpeed` | 미니언 기본 이동속도 | 325 |
+| `speedRamp` | 이동속도 상승: 경기 시간 `at`초부터 기본 + `bonus`. 필드에 있는 모든 미니언에 그 순간 바로 적용 | 10:00 +25 / 15:00 +50 / 20:00 +75 / 25:00 +100 (최대 425) |
 | `upgradeInterval` | 업그레이드 간격 | 90초 |
 | `lateFrom` | 이 업그레이드부터 `late` 증가량을 쓴다 | 6 |
 | `interval` | 웨이브 간격 (아래 설명) | `{ early: 30, mid: 25, late: 20, midFrom: 840, lateFrom: 1800 }` |

@@ -14,7 +14,7 @@ import { tickRegen } from './regen.js';
 import { updateRecall, tickFountain } from './recall.js';
 import { updateMatch, createMatch, endMatch, opponentTeam } from './match.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
-import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits } from './minions.js';
+import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits, applyMinionSpeedRamp } from './minions.js';
 
 // 게임 전체에 적용되는 개발자 입력: { type: 'debug', action, value? }
 //   skipTime: value초만큼 게임 시간 건너뛰기 / setMinionSpawning: 웨이브 생성 켜기·끄기
@@ -158,6 +158,7 @@ export function update(state, inputs, dt) {
 
   // 2-2. 미니언: 대상 선택, 추적, 공격
   for (const id in minions) {
+    applyMinionSpeedRamp(minions[id], time + dt); // 경기 시간에 따른 이동속도 상승
     const shot = updateMinion(minions[id], units, recentHits, state.map, dt, ctx);
     if (shot) projectiles.push({ id: nextId++, ...shot });
   }
