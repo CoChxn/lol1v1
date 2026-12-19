@@ -14,6 +14,7 @@ import { createLobby } from './lobby.js';
 import { createRoomGame } from './game.js';
 import { createLagLine } from './lag.js';
 import { tickGames, endedGamesOlderThan } from './loop.js';
+import { LIMITS, createRateLimiter, createAbuseTracker, createConnectionCounter, clientIp } from './limits.js';
 
 const PORT = process.env.PORT || 3000;
 const DEV = process.argv.includes('--dev');
@@ -21,7 +22,12 @@ const DEV = process.argv.includes('--dev');
 const app = express();
 const httpServer = createServer(app);
 // 메시지 압축: 1KB 이상 메시지는 압축해서 보낸다 (상태 약 7KB → 약 1.5KB, 4-5에서 측정)
-const io = new Server(httpServer, { perMessageDeflate: { threshold: 1024 } });
+// 입력 보호: 메시지 하나의 최대 크기 (넘으면 socket.io가 그 연결을 끊는다)
+const io = new Server(httpServer, { perMessageDeflate: { threshold: 1024 }, maxHttpBufferSize: LIMITS.maxMessageBytes });
+// 입력 보호: IP별·전체 동시 접속 수
+const connections = createConnectionCounter({ maxPerIp: LIMITS.maxPerIp, maxTotal: LIMITS.maxPlayers });
+// 로비 메시지 (방 만들기·목록·닉네임·대전 참가 등): 더 엄격한 속도 제한
+const LOBBY_EVENTS = new Set(['setName', 'joinQueue', 'leaveQueue', 'leaveRoom', 'listRooms', 'createRoom', 'joinRoom', 'closeRoom', 'rematch', 'cancelRematch', 'setSeeAll', 'setLag']);
 const lobby = createLobby();
 
 const socketsByPlayer = new Map(); // 플레이어 ID → 소켓
@@ -118,8 +124,35 @@ function syncGames() {
 }
 
 io.on('connection', (socket) => {
+  // 입력 보호: 같은 IP·전체 접속 수를 넘으면 받지 않는다 (플레이어를 만들기 전에)
+  const ip = clientIp(socket.handshake);
+  const admitted = connections.tryAdd(ip);
+  if (admitted !== true) {
+    socket.emit('connectRefused', { reason: admitted });
+    socket.disconnect(true);
+    console.log(`[limit] 접속 거절 ${ip} (${admitted})`);
+    return;
+  }
+  // 입력 보호: 메시지 속도 제한 (전체·로비 따로). 넘으면 버리고, 계속 넘으면 연결을 끊는다
+  const msgLimit = createRateLimiter({ rate: LIMITS.messageRate, burst: LIMITS.messageBurst });
+  const lobbyLimit = createRateLimiter({ rate: LIMITS.lobbyRate, burst: LIMITS.lobbyBurst });
+  const abuse = createAbuseTracker({ seconds: LIMITS.abuseSeconds });
+  const allow = (event) => {
+    if (event === 'disconnect') return true;
+    const now = Date.now();
+    if (msgLimit.take(now) && (!LOBBY_EVENTS.has(event) || lobbyLimit.take(now))) return true;
+    if (abuse.dropped(now)) {
+      console.log(`[limit] ${id}: 메시지가 계속 너무 많아 연결을 끊습니다`);
+      socket.disconnect(true);
+    }
+    return false;
+  };
   // 메시지 처리 중 오류가 나도 그 메시지만 무시하고 연결은 유지한다 (서버 안정성)
-  const on = (event, handler) => socket.on(event, (...args) => safe(`메시지 ${event} (${id})`, () => handler(...args)));
+  const on = (event, handler) =>
+    socket.on(event, (...args) => {
+      if (!allow(event)) return;
+      safe(`메시지 ${event} (${id})`, () => handler(...args));
+    });
   // 재접속 (4-7): 탭에 저장된 열쇠가 게임 중에 끊긴 플레이어 것이면 원래 자리로, 아니면 새 플레이어
   const resumed = lobby.resume(socket.handshake.auth?.token);
   const { id, messages } = resumed ?? lobby.connect(socket.handshake.auth?.name);
@@ -157,7 +190,11 @@ io.on('connection', (socket) => {
     lag.inbound(() => safe(`입력 (${id})`, () => games.get(lobby.roomOf(id))?.submit(id, raw)));
   });
   // 핑: 받은 값을 그대로 돌려준다 (인위적 지연도 똑같이 거친다)
-  on('netPing', (data) => lag.inbound(() => emitTo(id, 'netPong', data)));
+  on('netPing', (data) => {
+    // 입력 보호: 숫자 t만 돌려준다 (받은 내용을 그대로 돌려보내지 않는다)
+    const t = Number(data?.t);
+    if (Number.isFinite(t)) lag.inbound(() => emitTo(id, 'netPong', { t }));
+  });
   // [개발용] 내 연결에 인위적 지연 걸기 { ms, jitter }
   on('setLag', (data) => {
     if (!DEV || !data) return;
@@ -167,6 +204,7 @@ io.on('connection', (socket) => {
   });
 
   on('disconnect', (reason) => {
+    connections.remove(ip);
     console.log(`Disconnected: ${socket.id} → ${id} (${reason})`);
     // 이미 다른 소켓으로 다시 접속했으면 그 연결은 건드리지 않는다
     if (socketsByPlayer.get(id) !== socket) return;

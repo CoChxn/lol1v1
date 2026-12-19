@@ -3,6 +3,7 @@ import { createLobby, cleanName, NAME_MAX } from '../src/lobby.js';
 import { createRoomGame, sanitizeInput, START_COUNTDOWN } from '../src/game.js';
 import { createLagLine } from '../src/lag.js';
 import { tickGames, endedGamesOlderThan, ENDED_ROOM_TTL_MS } from '../src/loop.js';
+import { LIMITS, createRateLimiter, createAbuseTracker, createConnectionCounter, clientIp } from '../src/limits.js';
 
 let failed = false;
 const fail = (m) => {
@@ -578,6 +579,63 @@ try {
   console.log(`✓ 서버 안정성 (한 방 오류는 그 방만·다른 방 계속, 끝난 경기 진행·전송 멈춤, 끝난 지 ${ENDED_ROOM_TTL_MS / 60000}분 지난 방 찾기, 서버가 방 닫기·알림·다시 대전 가능)`);
 } catch (err) {
   fail(`서버 안정성: ${err.message}`);
+}
+
+// 서버 입력 보호: 속도 제한기, 계속 넘으면 끊기, 접속 수, IP, 틱당 입력 개수, 좌표 범위, 방 ID 길이
+try {
+  // 속도 제한기: 처음 burst개, 그 뒤 초당 rate개
+  const lim = createRateLimiter({ rate: LIMITS.messageRate, burst: LIMITS.messageBurst });
+  let ok = 0;
+  for (let i = 0; i < 300; i++) if (lim.take(0)) ok++;
+  if (ok !== LIMITS.messageBurst) throw new Error(`처음 허용 개수 ${ok} (예상 ${LIMITS.messageBurst})`);
+  ok = 0;
+  for (let i = 0; i < 300; i++) if (lim.take(1000)) ok++;
+  if (ok !== LIMITS.messageRate) throw new Error(`1초 뒤 허용 개수 ${ok} (예상 ${LIMITS.messageRate})`);
+  // 계속 넘을 때만 끊기: 10초 동안 계속 버려지면 true, 중간에 1초 넘게 끊기면 다시 셈
+  const ab = createAbuseTracker({ seconds: LIMITS.abuseSeconds });
+  let kick = false;
+  for (let t = 0; t <= 9900; t += 100) kick = ab.dropped(t) || kick;
+  if (kick) throw new Error('10초 전에 끊었습니다');
+  if (!ab.dropped(10000)) throw new Error('10초 동안 계속 넘었는데 끊지 않았습니다');
+  const ab2 = createAbuseTracker({ seconds: LIMITS.abuseSeconds });
+  ab2.dropped(0);
+  ab2.dropped(5000); // 1초 넘게 끊김 → 다시 셈
+  if (ab2.dropped(10000)) throw new Error('중간에 끊겼는데도 끊었습니다');
+  // 접속 수: 같은 IP 10개, 전체 200명
+  const cc = createConnectionCounter({ maxPerIp: LIMITS.maxPerIp, maxTotal: 12 });
+  for (let i = 0; i < LIMITS.maxPerIp; i++) if (cc.tryAdd('1.1.1.1') !== true) throw new Error('같은 IP 접속이 너무 일찍 막혔습니다');
+  if (cc.tryAdd('1.1.1.1') !== 'perIp') throw new Error('같은 IP 접속 수 제한이 없습니다');
+  cc.tryAdd('2.2.2.2');
+  cc.tryAdd('3.3.3.3');
+  if (cc.tryAdd('4.4.4.4') !== 'full') throw new Error('전체 접속 수 제한이 없습니다');
+  cc.remove('1.1.1.1');
+  if (cc.tryAdd('1.1.1.1') !== true) throw new Error('접속이 끊긴 뒤 자리가 돌아오지 않았습니다');
+  if (clientIp({ headers: { 'x-forwarded-for': '9.9.9.9, 10.0.0.1' }, address: '127.0.0.1' }) !== '9.9.9.9' || clientIp({ headers: {}, address: '127.0.0.1' }) !== '127.0.0.1') throw new Error('접속 IP 읽기가 다릅니다');
+  // 틱당 입력: 이동·어택땅·평타는 마지막 것만, 나머지는 8개까지
+  const players = [{ id: 'p1', name: 'A', team: 'blue' }, { id: 'p2', name: 'B', team: 'red' }];
+  const g = createRoomGame({ roomId: 'roomI', players, countdown: 0, rule: 'free' });
+  const sp = g.state().players.p1;
+  for (let i = 0; i < 50; i++) g.submit('p1', { type: 'move', x: sp.x + 100 + i, y: sp.y });
+  let accepted = 0;
+  for (let i = 0; i < 20; i++) if (g.submit('p1', { type: 'levelSkill', skill: 'Q' })) accepted++;
+  if (accepted !== LIMITS.inputsPerTick) throw new Error(`틱당 입력 ${accepted}개 받음 (예상 ${LIMITS.inputsPerTick})`);
+  if (!g.submit('p2', { type: 'levelSkill', skill: 'Q' })) throw new Error('다른 플레이어 입력까지 막혔습니다');
+  g.step();
+  if (Math.abs(g.state().players.p1.target?.x - (sp.x + 149)) > 1) throw new Error('여러 이동 입력 중 마지막 것이 적용되지 않았습니다');
+  if (!g.submit('p1', { type: 'levelSkill', skill: 'W' })) throw new Error('다음 틱에 입력 개수가 초기화되지 않았습니다');
+  // 좌표 범위: 맵 크기의 2배 밖은 버림
+  const W = g.state().map.width;
+  if (g.submit('p1', { type: 'move', x: W * 3, y: 0 }) || g.submit('p1', { type: 'cast', skill: 'Q', x: 0, y: -W * 2 })) throw new Error('맵에서 아주 먼 좌표를 받았습니다');
+  if (!g.submit('p1', { type: 'move', x: W + 10, y: 0 })) throw new Error('맵 바로 밖 좌표까지 막혔습니다 (벽 밖 클릭은 받아야 함)');
+  if (g.submit('p1', { type: 'attack', targetId: 'x'.repeat(100) })) throw new Error('너무 긴 대상 ID를 받았습니다');
+  // 방 ID 길이
+  const lobby = createLobby();
+  const a = lobby.connect('A');
+  const bad = lobby.joinRoom(a.id, { roomId: 'r'.repeat(5000) }).find((m) => m.type === 'joinFailed');
+  if (bad?.data.reason !== 'notFound' || bad.data.roomId.length > 32) throw new Error('너무 긴 방 ID 처리가 다릅니다');
+  console.log(`✓ 서버 입력 보호 (초당 ${LIMITS.messageRate}개·몰리면 ${LIMITS.messageBurst}, ${LIMITS.abuseSeconds}초 계속 넘으면 끊기, 같은 IP ${LIMITS.maxPerIp}·전체 ${LIMITS.maxPlayers}, 이동은 틱당 마지막 것만·다른 입력 ${LIMITS.inputsPerTick}개, 먼 좌표·긴 ID 버림)`);
+} catch (err) {
+  fail(`서버 입력 보호: ${err.message}`);
 }
 
 if (failed) {

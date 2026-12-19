@@ -62,6 +62,9 @@ export function setupInput(
   let lastMouse = null;
   let minimapDrag = false; // 미니맵에서 좌클릭을 누르고 있는 중
   let scoreboardHeld = false; // Tab을 누르고 있는 중 (5-4)
+  // 우클릭 끌기로 보내는 이동 명령 간격 (서버 틱과 같은 1/30초)
+  const DRAG_SEND_MS = 1000 / 30;
+  let lastDragSend = 0;
   let aimingSkill = null; // 범위 표시 중인 스킬 키
   let aimingMode = null; // 조준 중인 스킬의 입력 방식
   const SKILL_KEYS = ['q', 'w', 'e', 'r'];
@@ -177,8 +180,11 @@ export function setupInput(
       const mm = pickMinimap(e.clientX, e.clientY, true);
       if (mm) onMinimapPan(mm.x, mm.y);
     }
-    // 우클릭을 누른 채 움직이면 명령을 계속 갱신 (LoL 방식)
-    if (rightHeld) sendRightClick(e);
+    // 우클릭을 누른 채 움직이면 명령을 계속 갱신 (LoL 방식). 서버 입력 보호(초당 메시지 수)에 걸리지 않게 초당 30번까지만
+    if (rightHeld && performance.now() - lastDragSend >= DRAG_SEND_MS) {
+      lastDragSend = performance.now();
+      sendRightClick(e);
+    }
   });
 
   window.addEventListener('mouseup', (e) => {

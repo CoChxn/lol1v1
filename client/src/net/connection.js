@@ -88,6 +88,8 @@ export function createConnection(handlers = {}) {
   socket.on('rematchCanceled', (data) => handlers.onRematchCanceled?.(data));
   // 서버가 방을 닫음 (서버 안정성): 게임 오류 / 끝난 경기를 오래 둠
   socket.on('roomError', (data) => handlers.onRoomError?.(data));
+  // 입력 보호: 같은 곳에서 너무 많이 접속했거나 서버가 가득 참
+  socket.on('connectRefused', (data) => handlers.onConnectRefused?.(data));
   socket.on('roomClosed', (data) => handlers.onRoomClosed?.(data));
 
   // 핑: 1초마다 보내고 돌아온 시간을 잰다. 최근 5번 평균

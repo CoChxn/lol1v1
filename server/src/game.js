@@ -6,6 +6,7 @@
 //   개발자 입력(debug)은 개발용 서버(allowDebug)에서만 받는다.
 // - 전송용 상태 (snapshot): 화면에 필요한 값만. 미니언은 줄인 값, 좌표·미니언 체력은 소수 첫째 자리까지.
 //   서버 내부용 값(최근 피해 기록, 웨이브 대기열, 맵)은 빼고, 맵은 게임 시작 때 한 번만 보낸다.
+import { LIMITS } from './limits.js';
 import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill, endMatch, opponentTeam, fogView, rosterOf } from '@lol1v1/shared';
 
 // 시작 카운트다운 (5-1): 이 시간 동안 게임은 멈춰 있다 (게임 시간·미니언 일정·자동 골드 모두).
@@ -17,20 +18,29 @@ const MOVE_TYPES = ['move', 'attackMove'];
 const SUMMONER_SLOTS = ['F'];
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+// 이동·어택땅·평타 명령: 한 틱에 여러 번 오면 마지막 것만 의미가 있다 (우클릭을 끌면 계속 온다)
+const COMMAND_TYPES = ['move', 'attackMove', 'attack'];
 
 /**
  * 클라이언트 입력을 확인해 서버가 쓸 입력으로 바꾼다. 받을 수 없으면 null
  * @param {string} playerId  보낸 사람 (소켓 주인)
  */
-export function sanitizeInput(playerId, raw, { allowDebug = false } = {}) {
+export function sanitizeInput(playerId, raw, { allowDebug = false, map = null } = {}) {
   if (!raw || typeof raw !== 'object') return null;
   const t = raw.type;
+  // 좌표가 맵에서 아주 멀면(맵 크기의 coordRange배 밖) 버린다 (입력 보호)
+  const okPos = (x, y) => {
+    if (!isNum(x) || !isNum(y)) return false;
+    if (!map) return true;
+    const k = LIMITS.coordRange;
+    return x >= -map.width * (k - 1) && x <= map.width * k && y >= -map.height * (k - 1) && y <= map.height * k;
+  };
   if (MOVE_TYPES.includes(t)) {
-    if (!isNum(raw.x) || !isNum(raw.y)) return null;
+    if (!okPos(raw.x, raw.y)) return null;
     return { playerId, type: t, x: raw.x, y: raw.y };
   }
   if (t === 'attack') {
-    if (typeof raw.targetId !== 'string') return null;
+    if (typeof raw.targetId !== 'string' || raw.targetId.length > LIMITS.maxIdLength) return null;
     return { playerId, type: t, targetId: raw.targetId };
   }
   if (t === 'stop' || t === 'recall' || t === 'surrender') return { playerId, type: t };
@@ -39,11 +49,11 @@ export function sanitizeInput(playerId, raw, { allowDebug = false } = {}) {
     return { playerId, type: t, skill: raw.skill };
   }
   if (t === 'cast') {
-    if (!SKILL_KEYS.includes(raw.skill) || !isNum(raw.x) || !isNum(raw.y)) return null;
+    if (!SKILL_KEYS.includes(raw.skill) || !okPos(raw.x, raw.y)) return null;
     return { playerId, type: t, skill: raw.skill, x: raw.x, y: raw.y };
   }
   if (t === 'summoner') {
-    if (!SUMMONER_SLOTS.includes(raw.slot) || !isNum(raw.x) || !isNum(raw.y)) return null;
+    if (!SUMMONER_SLOTS.includes(raw.slot) || !okPos(raw.x, raw.y)) return null;
     return { playerId, type: t, slot: raw.slot, x: raw.x, y: raw.y };
   }
   if (t === 'debug' && allowDebug) {
@@ -144,8 +154,15 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
     /** 입력 받기 (다음 틱에 처리). 받았으면 true */
     submit(playerId, raw) {
       if (!ids.has(playerId)) return false;
-      const input = sanitizeInput(playerId, raw, { allowDebug });
+      const input = sanitizeInput(playerId, raw, { allowDebug, map: state.map });
       if (!input) return false;
+      // 입력 보호: 이동·어택땅·평타 명령은 이번 틱의 마지막 것 하나만, 나머지는 한 사람당 inputsPerTick개까지
+      if (COMMAND_TYPES.includes(input.type)) {
+        inputs = inputs.filter((i) => !(i.playerId === playerId && COMMAND_TYPES.includes(i.type)));
+      } else {
+        const n = inputs.filter((i) => i.playerId === playerId && !COMMAND_TYPES.includes(i.type)).length;
+        if (n >= LIMITS.inputsPerTick) return false;
+      }
       inputs.push(input);
       return true;
     },

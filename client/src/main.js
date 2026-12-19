@@ -534,6 +534,9 @@ const connection = createConnection({
   onCreateFailed(data) {
     lobbyUI.toast(data.reason === 'tooMany' ? '열린 방이 너무 많습니다. 잠시 뒤에 다시 해 주세요' : '지금은 방을 만들 수 없습니다');
   },
+  onConnectRefused(data) {
+    lobbyUI.toast(data?.reason === 'full' ? '서버에 사람이 너무 많아 접속할 수 없어요' : '같은 곳에서 너무 많이 접속했어요 (창을 몇 개 닫아 주세요)', 5000);
+  },
   // 서버가 방을 닫음 (서버 안정성)
   onRoomError() {
     // 게임 진행 중 서버 오류: 그 방만 닫혔다 → 메뉴로

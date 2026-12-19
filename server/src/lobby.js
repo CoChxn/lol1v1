@@ -273,7 +273,8 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
     joinRoom(id, opts = {}) {
       const p = players.get(id);
       if (!p) return [];
-      const fail = (reason) => [msg(id, 'joinFailed', { reason, roomId: opts.roomId ?? null })];
+      const fail = (reason) => [msg(id, 'joinFailed', { reason, roomId: typeof opts.roomId === 'string' ? opts.roomId.slice(0, 32) : null })];
+      if (typeof opts.roomId !== 'string' || opts.roomId.length > 32) return fail('notFound'); // 입력 보호: 방 ID는 짧은 글자만
       if (p.status !== 'idle') return fail('busy');
       const room = rooms.get(opts.roomId);
       if (!room) return fail('notFound');
