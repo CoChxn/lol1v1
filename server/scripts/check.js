@@ -2,6 +2,7 @@
 import { createLobby, cleanName, NAME_MAX } from '../src/lobby.js';
 import { createRoomGame, sanitizeInput, START_COUNTDOWN } from '../src/game.js';
 import { createLagLine } from '../src/lag.js';
+import { tickGames, endedGamesOlderThan, ENDED_ROOM_TTL_MS } from '../src/loop.js';
 
 let failed = false;
 const fail = (m) => {
@@ -529,6 +530,54 @@ try {
   console.log('✓ 전장의 안개 서버 (플레이어별 시야 전송, 시야 밖 상대는 공개 값만, 포탑 항상, 상대 골드 제외, 시야 전체 보기는 개발용 서버·본인만)');
 } catch (err) {
   fail(`전장의 안개 서버: ${err.message}`);
+}
+
+// 서버 안정성: 한 방의 오류는 그 방만, 끝난 경기는 진행·전송 멈춤, 끝난 지 오래된 방 찾기, 서버가 방 닫기
+try {
+  const players = [{ id: 'p1', name: 'A', team: 'blue' }, { id: 'p2', name: 'B', team: 'red' }];
+  const ok = createRoomGame({ roomId: 'ok', players, countdown: 0, rule: 'free' });
+  const bad = createRoomGame({ roomId: 'bad', players: [{ id: 'p3', name: 'C', team: 'blue' }, { id: 'p4', name: 'D', team: 'red' }], countdown: 0, rule: 'free' });
+  bad.step = () => {
+    throw new Error('일부러 낸 오류');
+  };
+  const games = new Map([['bad', bad], ['ok', ok]]); // 오류 나는 방이 먼저
+  const sent = [];
+  const errors = [];
+  tickGames(games, { emit: (pid, type) => sent.push(`${pid}:${type}`), onError: (roomId) => errors.push(roomId), now: 1000 });
+  if (errors.join() !== 'bad') throw new Error(`오류 난 방 알림이 다릅니다 (${errors})`);
+  if (ok.state().tick !== 1 || !sent.includes('p1:state') || !sent.includes('p2:state')) throw new Error('다른 방이 진행·전송되지 않았습니다');
+  // 끝난 경기: 끝난 틱까지는 보내고, 그 뒤로는 진행·전송하지 않는다
+  ok.state().players.p1 = { ...ok.state().players.p1 };
+  ok.submit('p1', { type: 'surrender' });
+  sent.length = 0;
+  tickGames(new Map([['ok', ok]]), { emit: (pid, type) => sent.push(`${pid}:${type}`), onError: () => {}, now: 2000 });
+  if (!ok.ended() || sent.length !== 2 || ok.endedAtMs !== 2000) throw new Error('경기가 끝난 틱의 상태 전송·끝난 시각 기록이 다릅니다');
+  const tick = ok.state().tick;
+  sent.length = 0;
+  tickGames(new Map([['ok', ok]]), { emit: (pid, type) => sent.push(`${pid}:${type}`), onError: () => {}, now: 3000 });
+  if (sent.length || ok.state().tick !== tick) throw new Error('끝난 경기를 계속 진행·전송합니다');
+  // 나감으로 루프 밖에서 끝난 경기도 끝난 시각을 기록한다
+  const left = createRoomGame({ roomId: 'left', players, countdown: 0, rule: 'free' });
+  left.forfeit('p2', 'left');
+  tickGames(new Map([['left', left]]), { emit: () => {}, onError: () => {}, now: 5000 });
+  if (left.endedAtMs !== 5000) throw new Error('나감으로 끝난 경기의 끝난 시각이 없습니다');
+  // 끝난 지 5분 지난 방
+  const all = new Map([['ok', ok], ['left', left]]);
+  if (endedGamesOlderThan(all, 2000 + ENDED_ROOM_TTL_MS - 1).length !== 0) throw new Error('5분 전에 방을 닫으려 합니다');
+  if (endedGamesOlderThan(all, 2000 + ENDED_ROOM_TTL_MS).join() !== 'ok') throw new Error('끝난 지 5분 지난 방을 찾지 못했습니다');
+  // 서버가 방 닫기 (lobby): 두 사람 모두 메뉴 상태 + 알림, 그 뒤 재대결 불가
+  const lobby = createLobby();
+  const a = lobby.connect('A');
+  const b = lobby.connect('B');
+  lobby.joinQueue(a.id);
+  const roomId = lobby.joinQueue(b.id).find((m) => m.type === 'matchFound').data.roomId;
+  const out = lobby.forceCloseRoom(roomId, 'roomClosed');
+  if (!out.some((m) => m.to === a.id && m.type === 'roomClosed') || !out.some((m) => m.to === b.id && m.type === 'roomClosed')) throw new Error('방을 닫을 때 두 사람에게 알림이 가지 않았습니다');
+  if (lobby.roomOf(a.id) || lobby.rematch(a.id).length) throw new Error('닫힌 방이 남아 있습니다');
+  if (!lobby.joinQueue(a.id).some((m) => m.type === 'queued')) throw new Error('방이 닫힌 뒤 다시 대전에 들어가지 못합니다');
+  console.log(`✓ 서버 안정성 (한 방 오류는 그 방만·다른 방 계속, 끝난 경기 진행·전송 멈춤, 끝난 지 ${ENDED_ROOM_TTL_MS / 60000}분 지난 방 찾기, 서버가 방 닫기·알림·다시 대전 가능)`);
+} catch (err) {
+  fail(`서버 안정성: ${err.message}`);
 }
 
 if (failed) {

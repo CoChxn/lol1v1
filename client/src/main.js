@@ -158,6 +158,7 @@ function checkMatchEnd() {
 // 재대결 상태 (5-3): 'none' | 'waiting'(내가 누름) | 'requested'(상대가 누름). 게임 시작(onGameStart)·메뉴로 갈 때 초기화
 let rematch = 'none';
 let opponentGone = false; // 경기가 끝난 뒤 상대가 나감 (재대결 불가)
+let roomClosedByServer = false; // 끝난 경기를 오래 둬서 서버가 방을 닫음 (재대결 불가)
 
 /** 결과 화면 그리기 (재대결 상태가 바뀔 때마다 다시 그린다) */
 function showResultScreen() {
@@ -194,13 +195,14 @@ function showResultScreen() {
     };
     buttons = [['계속 연습', again], ['메뉴로', toMenu]];
   } else {
-    if (opponentGone) note = '상대가 나갔습니다';
+    if (roomClosedByServer) note = '방이 닫혔어요 (경기가 끝나고 5분이 지났어요)';
+    else if (opponentGone) note = '상대가 나갔습니다';
     else if (rematch === 'waiting') note = '상대를 기다리는 중…';
     else if (rematch === 'requested') note = '상대가 재대결을 원해요';
     const rematchBtn =
       rematch === 'waiting'
         ? ['재대결 취소', () => { rematch = 'none'; connection.cancelRematch(); showResultScreen(); }]
-        : [rematch === 'requested' && !opponentGone ? '재대결 수락' : '재대결', () => connection.rematch(), { disabled: opponentGone }];
+        : [rematch === 'requested' && !opponentGone && !roomClosedByServer ? '재대결 수락' : '재대결', () => connection.rematch(), { disabled: opponentGone || roomClosedByServer }];
     buttons = [rematchBtn, ['메뉴로', toMenu]];
   }
   lobbyUI.showResult({ result, reason: matchReasonText(ended.reason), time, stats: { me: row(me), opponent: row(opp) }, note, buttons });
@@ -532,6 +534,21 @@ const connection = createConnection({
   onCreateFailed(data) {
     lobbyUI.toast(data.reason === 'tooMany' ? '열린 방이 너무 많습니다. 잠시 뒤에 다시 해 주세요' : '지금은 방을 만들 수 없습니다');
   },
+  // 서버가 방을 닫음 (서버 안정성)
+  onRoomError() {
+    // 게임 진행 중 서버 오류: 그 방만 닫혔다 → 메뉴로
+    if (!isOnlineGame() && mode !== 'online') return;
+    resultShownFor = null;
+    mode = 'menu';
+    lobbyUI.showMenu();
+    lobbyUI.toast('게임에 문제가 생겨 방을 닫았어요', 4000);
+  },
+  onRoomClosed() {
+    // 끝난 경기를 오래 둠: 결과 화면은 그대로, 재대결만 끈다
+    roomClosedByServer = true;
+    rematch = 'none';
+    if (resultShownFor) showResultScreen();
+  },
   // 재대결 (5-3)
   onRematchWaiting() {
     rematch = 'waiting';
@@ -550,6 +567,7 @@ const connection = createConnection({
     if (mode !== 'online' && mode !== 'onlineGame' && !data.resumed) return;
     rematch = 'none';
     opponentGone = false;
+    roomClosedByServer = false;
     selectedId = null;
     if (seeAll && data.allowDebug) connection.setSeeAll(true); // 새 게임에도 시야 전체 보기 유지 (개발용 서버)
     reconnecting = false;

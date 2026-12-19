@@ -15,6 +15,7 @@
 //   · closeRoom: 방장이 대기 중인 방을 닫는다 → left
 //   · listRooms → roomList. 방 목록이 바뀌면 게임 중이 아닌 모든 사람에게 roomList를 보낸다
 //   · 목록에는 대기 중인 방과 게임 중인 방(회색 표시용)이 모두 들어가고, 비밀번호는 보내지 않는다 (locked만)
+// - forceCloseRoom: 서버가 방을 닫는다 (게임 오류 → roomError, 끝난 경기를 오래 둠 → roomClosed)
 // - leaveRoom: 게임 중이면 방을 닫고 남은 사람에게 알린다 → opponentLeft (끝나지 않은 경기는 index.js가 나간 사람 패배로 끝낸다, 5-3)
 // - 재대결 (5-3): 경기가 끝난 방에서 rematch → 상대에게 rematchRequested. 둘 다 누르면 rematchStart (index.js가 새 게임)
 //   cancelRematch → 상대에게 rematchCanceled. 경기가 끝났는지는 index.js가 확인하고 부른다
@@ -137,7 +138,10 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
   }
 
   /** 방을 없앤다. leaverId를 뺀 남은 사람에게 opponentLeft (게임 중이었을 때) */
-  function removeRoom(roomId, leaverId) {
+  /**
+   * @param {string} [notice]  남은 사람에게 보낼 알림 (기본 opponentLeft). 서버가 닫으면 roomError·roomClosed
+   */
+  function removeRoom(roomId, leaverId, notice = 'opponentLeft') {
     const room = rooms.get(roomId);
     if (!room) return [];
     rooms.delete(roomId);
@@ -152,7 +156,7 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
         deletePlayer(slot.id);
         continue;
       }
-      if (slot.id !== leaverId && room.status === 'playing') out.push(msg(slot.id, 'opponentLeft', { roomId }));
+      if (slot.id !== leaverId && room.status === 'playing') out.push(msg(slot.id, notice, { roomId }));
     }
     return out;
   }
@@ -324,6 +328,15 @@ export function createLobby({ graceMs = RECONNECT_GRACE_MS, makeToken = defaultT
         out.push(...broadcastList());
       }
       return out;
+    },
+
+    /**
+     * 서버가 방을 닫는다 (서버 안정성): 게임 오류(roomError)나 끝난 경기를 오래 두었을 때(roomClosed).
+     * 두 사람 모두 메뉴 상태(idle)가 되고 그 알림을 받는다
+     */
+    forceCloseRoom(roomId, notice) {
+      if (!rooms.has(roomId)) return [];
+      return [...removeRoom(roomId, null, notice), ...broadcastList()];
     },
 
     /** 끊겨서 재접속을 기다리는 중인지 */

@@ -86,6 +86,9 @@ export function createConnection(handlers = {}) {
   socket.on('rematchWaiting', (data) => handlers.onRematchWaiting?.(data));
   socket.on('rematchRequested', (data) => handlers.onRematchRequested?.(data));
   socket.on('rematchCanceled', (data) => handlers.onRematchCanceled?.(data));
+  // 서버가 방을 닫음 (서버 안정성): 게임 오류 / 끝난 경기를 오래 둠
+  socket.on('roomError', (data) => handlers.onRoomError?.(data));
+  socket.on('roomClosed', (data) => handlers.onRoomClosed?.(data));
 
   // 핑: 1초마다 보내고 돌아온 시간을 잰다. 최근 5번 평균
   const PING_INTERVAL = 1000;

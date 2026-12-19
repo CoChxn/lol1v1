@@ -13,6 +13,7 @@ import { TICK_RATE, TICK_DT } from '@lol1v1/shared';
 import { createLobby } from './lobby.js';
 import { createRoomGame } from './game.js';
 import { createLagLine } from './lag.js';
+import { tickGames, endedGamesOlderThan } from './loop.js';
 
 const PORT = process.env.PORT || 3000;
 const DEV = process.argv.includes('--dev');
@@ -26,6 +27,25 @@ const lobby = createLobby();
 const socketsByPlayer = new Map(); // 플레이어 ID → 소켓
 const lagByPlayer = new Map(); // 플레이어 ID → 인위적 지연 (개발용)
 const games = new Map(); // roomId → 방 게임
+
+const startedAt = Date.now();
+
+/** 오류를 잡아 로그만 남기고 서버는 계속 돈다 (서버 안정성) */
+function safe(label, fn) {
+  try {
+    return fn();
+  } catch (err) {
+    console.error(`[error] ${label}:`, err);
+    return undefined;
+  }
+}
+
+/** 서버가 방을 닫는다: 게임 오류(roomError) 또는 끝난 경기를 오래 둠(roomClosed) */
+function closeRoom(roomId, notice) {
+  games.delete(roomId);
+  send(lobby.forceCloseRoom(roomId, notice));
+  console.log(`[game] ${roomId} 닫음 (${notice})`);
+}
 
 /** 플레이어에게 보내기 (인위적 지연이 있으면 늦춰서) */
 function emitTo(playerId, type, data) {
@@ -98,6 +118,8 @@ function syncGames() {
 }
 
 io.on('connection', (socket) => {
+  // 메시지 처리 중 오류가 나도 그 메시지만 무시하고 연결은 유지한다 (서버 안정성)
+  const on = (event, handler) => socket.on(event, (...args) => safe(`메시지 ${event} (${id})`, () => handler(...args)));
   // 재접속 (4-7): 탭에 저장된 열쇠가 게임 중에 끊긴 플레이어 것이면 원래 자리로, 아니면 새 플레이어
   const resumed = lobby.resume(socket.handshake.auth?.token);
   const { id, messages } = resumed ?? lobby.connect(socket.handshake.auth?.name);
@@ -112,39 +134,39 @@ io.on('connection', (socket) => {
     if (game) emitTo(id, 'gameStart', { ...game.startPayload(id), resumed: true });
   }
 
-  socket.on('setName', (data) => send(lobby.setName(id, data?.name))); // 닉네임 (5-1)
-  socket.on('joinQueue', () => send(lobby.joinQueue(id)));
-  socket.on('leaveQueue', () => send(lobby.leaveQueue(id)));
-  socket.on('leaveRoom', () => send(lobby.leaveRoom(id)));
+  on('setName', (data) => send(lobby.setName(id, data?.name))); // 닉네임 (5-1)
+  on('joinQueue', () => send(lobby.joinQueue(id)));
+  on('leaveQueue', () => send(lobby.leaveQueue(id)));
+  on('leaveRoom', () => send(lobby.leaveRoom(id)));
   // 방 목록 (4-6)
-  socket.on('listRooms', () => send(lobby.listRooms(id)));
-  socket.on('createRoom', (data) => send(lobby.createRoom(id, data ?? {})));
-  socket.on('joinRoom', (data) => send(lobby.joinRoom(id, data ?? {})));
-  socket.on('closeRoom', () => send(lobby.closeRoom(id)));
+  on('listRooms', () => send(lobby.listRooms(id)));
+  on('createRoom', (data) => send(lobby.createRoom(id, data ?? {})));
+  on('joinRoom', (data) => send(lobby.joinRoom(id, data ?? {})));
+  on('closeRoom', () => send(lobby.closeRoom(id)));
   // 재대결 (5-3): 경기가 끝난 방에서만
-  socket.on('rematch', () => {
+  on('rematch', () => {
     if (games.get(lobby.roomOf(id))?.ended()) send(lobby.rematch(id));
   });
-  socket.on('cancelRematch', () => send(lobby.cancelRematch(id)));
+  on('cancelRematch', () => send(lobby.cancelRematch(id)));
   // [개발용 서버] 전장의 안개 끄기 (내 화면만 시야 전체 보기)
-  socket.on('setSeeAll', (on) => {
+  on('setSeeAll', (on) => {
     if (DEV) games.get(lobby.roomOf(id))?.setSeeAll(id, !!on);
   });
   // 게임 입력: 내가 있는 방의 게임에만 (보낸 사람은 서버가 정한다)
-  socket.on('input', (raw) => {
-    lag.inbound(() => games.get(lobby.roomOf(id))?.submit(id, raw));
+  on('input', (raw) => {
+    lag.inbound(() => safe(`입력 (${id})`, () => games.get(lobby.roomOf(id))?.submit(id, raw)));
   });
   // 핑: 받은 값을 그대로 돌려준다 (인위적 지연도 똑같이 거친다)
-  socket.on('netPing', (data) => lag.inbound(() => emitTo(id, 'netPong', data)));
+  on('netPing', (data) => lag.inbound(() => emitTo(id, 'netPong', data)));
   // [개발용] 내 연결에 인위적 지연 걸기 { ms, jitter }
-  socket.on('setLag', (data) => {
+  on('setLag', (data) => {
     if (!DEV || !data) return;
     lag.set(data);
     console.log(`[lag] ${id}: 왕복 ${lag.get().ms}ms, 흔들림 ±${lag.get().jitter / 2}ms`);
     socket.emit('lag', lag.get());
   });
 
-  socket.on('disconnect', (reason) => {
+  on('disconnect', (reason) => {
     console.log(`Disconnected: ${socket.id} → ${id} (${reason})`);
     // 이미 다른 소켓으로 다시 접속했으면 그 연결은 건드리지 않는다
     if (socketsByPlayer.get(id) !== socket) return;
@@ -168,21 +190,37 @@ setInterval(() => {
   while (acc >= TICK_DT && steps < MAX_CATCH_UP) {
     acc -= TICK_DT;
     steps++;
-    for (const game of games.values()) {
-      game.step();
-      // 전장의 안개: 플레이어마다 자기 시야로 거른 상태를 보낸다
-      for (const pid of game.playerIds()) emitTo(pid, 'state', game.snapshotFor(pid));
-    }
+    // 방마다 오류를 따로 잡는다: 오류 난 방만 닫고 다른 방은 계속 (server/src/loop.js)
+    const broken = [];
+    tickGames(games, {
+      emit: emitTo,
+      onError: (roomId, err) => {
+        console.error(`[error] 게임 ${roomId} 진행 중 오류:`, err);
+        broken.push(roomId);
+      },
+    });
+    for (const roomId of broken) safe(`방 닫기 ${roomId}`, () => closeRoom(roomId, 'roomError'));
   }
   if (steps === MAX_CATCH_UP) acc = 0; // 너무 밀렸으면 버린다
 }, 1000 / TICK_RATE / 2);
 
-// 재접속 기다림 시간이 지난 플레이어 정리 (1초마다)
-setInterval(() => send(lobby.expire(Date.now())), 1000);
+// 1초마다: 재접속 기다림 시간이 지난 플레이어 정리, 끝난 지 5분이 지난 경기의 방 닫기
+setInterval(() => {
+  safe('재접속 정리', () => send(lobby.expire(Date.now())));
+  for (const roomId of endedGamesOlderThan(games, Date.now())) safe(`방 닫기 ${roomId}`, () => closeRoom(roomId, 'roomClosed'));
+}, 1000);
 
-app.get('/health', (req, res) => res.json({ ok: true }));
-// 확인용: 현재 대기열과 방 (개발 중에만 쓰는 정보)
-app.get('/lobby', (req, res) => res.json({ ...lobby.snapshot(), games: [...games.keys()] }));
+// 서버 상태 확인 (배포한 곳에서도 열려 있음)
+app.get('/health', (req, res) => {
+  const snap = lobby.snapshot();
+  res.json({ ok: true, uptimeSec: Math.round((Date.now() - startedAt) / 1000), players: snap.players.length, rooms: snap.rooms.length, games: games.size });
+});
+// 확인용: 현재 대기열과 방 (개발용 서버에서만)
+if (DEV) app.get('/lobby', (req, res) => res.json({ ...lobby.snapshot(), games: [...games.keys()] }));
+
+// 처리하지 못한 오류: 서버를 끄지 않고 로그만 남긴다 (게임 오류는 방마다 따로 처리한다)
+process.on('uncaughtException', (err) => console.error('[error] 처리하지 못한 오류:', err));
+process.on('unhandledRejection', (err) => console.error('[error] 처리하지 못한 Promise 오류:', err));
 
 httpServer.listen(PORT, () => {
   console.log(`[server] listening on http://localhost:${PORT}${DEV ? ' (개발용: 개발자 입력 허용)' : ''}`);
