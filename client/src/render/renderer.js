@@ -11,6 +11,7 @@ import { createDamageNumbers } from './damageNumbers.js';
 import { drawSkillIndicator } from './skillIndicator.js';
 import { drawSkillBar } from './skillBar.js';
 import { createFlashEffects } from './flashEffect.js';
+import { createPlateEffects } from './plateEffect.js';
 import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recall.js';
 import { drawHomeguard } from './homeguard.js';
 import { drawMinimap, minimapLayout, minimapToWorld } from './minimap.js';
@@ -32,6 +33,7 @@ export function createRenderer(canvas) {
   const clickMarker = createClickMarker();
   const damageNumbers = createDamageNumbers();
   const flashEffects = createFlashEffects();
+  const plateEffects = createPlateEffects();
   const recallArrivals = createRecallArrivals();
   const combatLog = createCombatLog();
   const banner = createBanner();
@@ -110,6 +112,7 @@ export function createRenderer(canvas) {
     drawPlayers(ctx, prevState, state, alpha, myId, upright);
     if (ui.devMode) drawDebugOverlays(ctx, prevState, state, alpha, upright);
     drawProjectiles(ctx, prevState, state, alpha);
+    plateEffects.draw(ctx);
     flashEffects.draw(ctx);
     recallArrivals.draw(ctx);
     damageNumbers.draw(ctx, upright);
@@ -155,7 +158,7 @@ export function createRenderer(canvas) {
     return minimapToWorld(minimapLayout(canvas.width, canvas.height), minimapMap, sx, sy, clamp);
   }
 
-  return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, recallArrivals, banner };
+  return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, plateEffects, recallArrivals, banner };
 }
 
 /** 시작 카운트다운 (5-1): 가운데 큰 숫자와 "파랑 닉네임 vs 빨강 닉네임" */

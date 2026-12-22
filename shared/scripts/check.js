@@ -20,6 +20,7 @@ import { growthFactor, ULTIMATE_LEVELS } from '../leveling.js';
 import { computeAttackSpeed } from '../attack.js';
 import { RECALL, updateRecall } from '../recall.js';
 import { HOMEGUARD, homeguardEnd } from '../homeguard.js';
+import { plateGold } from '../plates.js';
 import { MATCH } from '../match.js';
 import { VISION, visibleSet, fogView } from '../vision.js';
 
@@ -2749,6 +2750,68 @@ try {
   fail(`민병대: ${e.message}`);
 } finally {
   RECALL.fountainRadius = -1;
+}
+
+// 포탑 방패: 깨지는 체력, 골드와 받는 조건, 단단해짐
+try {
+  const P = TURRET.plates;
+  const eq = (v, e, msg, tol = 1e-6) => {
+    if (!(Math.abs(v - e) <= tol)) throw new Error(`${msg}: ${v} (예상 ${e})`);
+  };
+  for (const [t, g] of [[0, 120], [659.9, 120], [660, 110], [719, 110], [720, 100], [780, 90], [840, 80], [3000, 80]]) eq(plateGold(t), g, `${t}초 방패 골드`);
+  const R0 = createGameState({ turrets: true }).turrets['turret-red'];
+  const rl = worldToLane(TEST_MAP, R0.x, R0.y);
+  // 파랑 챔피언을 포탑에서 dist 떨어진 곳에 두고, 포탑 체력을 hp로 바꾼 상태 (자동 골드가 없는 시간 0)
+  const make = (dist, hp, turret = {}, player = {}) => {
+    let q = createGameState({ turrets: true });
+    q = addPlayer(q, { ...createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(rl.u - dist, rl.v) }), targetable: false, ...player });
+    q = addPlayer(q, createPlayer({ id: 'r', name: 'R', team: 'red', ...laneToWorldTest(rl.u + 300, rl.v) }));
+    return { ...q, turrets: { ...q.turrets, 'turret-red': { ...R0, hp, ...turret } } };
+  };
+  const T = (q) => q.turrets['turret-red'];
+  const gain = (q, id = 'a') => q.players[id].gold - ECONOMY.startingGold;
+  // 깨지는 체력
+  const M = TURRET.maxHp;
+  for (const [hp, left] of [[M, 5], [M * 0.9 + 1, 5], [M * 0.9, 4], [M * 0.75 + 1, 4], [M * 0.75, 3], [M * 0.55, 2], [M * 0.3 + 1, 2], [M * 0.3, 1], [1, 1], [0, 0]]) {
+    eq(T(step(make(1000, hp))).plates, left, `체력 ${hp}일 때 남은 방패`);
+  }
+  // 한 칸: 가까이 있는 상대 챔피언만 골드, 한 번만. 방어력 +30, 20초 뒤 원래대로
+  let q = step(make(P.goldRange - 5, M * 0.9));
+  eq(gain(q), P.gold, '한 칸 골드');
+  eq(gain(q, 'r'), 0, '포탑 팀 골드');
+  if (q.events.filter((e) => e.type === 'plateBroken').length !== 1) throw new Error('plateBroken 이벤트가 하나가 아닙니다');
+  q = step(q);
+  eq(gain(q), P.gold, '한 번만 받기');
+  eq(T(q).armor, TURRET.resist.early + P.resist, '방패가 깨진 뒤 방어력');
+  eq(T(q).magicResist, TURRET.resist.early + P.resist, '방패가 깨진 뒤 마법 저항력');
+  q = run3(q, Math.round(P.resistTime / TICK_DT) - 5);
+  eq(T(q).armor, TURRET.resist.early + P.resist, '20초 직전 방어력');
+  q = run3(q, 6);
+  eq(T(q).armor, TURRET.resist.early, '20초 뒤 방어력');
+  // 한 번에 여러 칸: 골드와 방어력이 합쳐진다. 11분 뒤에는 줄어든 골드
+  q = step(step(make(1000, M * 0.55)));
+  eq(gain(q), P.gold * 3, '세 칸 골드');
+  eq(T(q).armor, TURRET.resist.early + P.resist * 3, '세 칸 방어력');
+  const noPassive = make(1000, M * 0.9);
+  const before = noPassive.players.a.gold;
+  eq(step({ ...noPassive, time: 14 * 60 }).players.a.gold - before, P.goldDecay.min, '14분 골드', 0.1);
+  // 받는 조건: 멀면 못 받음 / 최근 10초 안에 때렸으면 멀어도 받음 / 죽었으면 못 받음
+  eq(gain(step(make(P.goldRange + 5, M * 0.9))), 0, '멀리 있을 때');
+  eq(gain(step({ ...make(4000, M * 0.9, { plateHits: { a: 50 } }), time: 50 + P.hitWindow - 0.1 })), P.gold, '10초 안에 때렸을 때');
+  eq(gain(step({ ...make(4000, M * 0.9, { plateHits: { a: 50 } }), time: 50 + P.hitWindow + 0.1 })), 0, '때린 지 10초가 지났을 때');
+  eq(gain(step(make(300, M * 0.9, { plateHits: { a: 0 } }, { dead: true, hp: 0, respawnTimer: 5 }))), 0, '죽어 있을 때');
+  // 마지막 칸 + 파괴 골드
+  q = step(make(1000, 0, { plates: 1 }));
+  eq(gain(q), P.gold + ECONOMY.turretReward, '파괴 때 골드');
+  if (!T(q).destroyed) throw new Error('포탑이 부서지지 않았습니다');
+  // 실제 평타로 때리면 때린 기록이 남고 방패가 깨진다
+  q = make(500, M * 0.9 + 1);
+  q = step(q, [{ playerId: 'a', type: 'attack', targetId: 'turret-red' }]);
+  for (let i = 0; i < 90 && T(q).plates === 5; i++) q = step(q);
+  if (T(q).plates !== 4 || T(q).plateHits.a === undefined) throw new Error('평타로 방패가 깨지지 않거나 기록이 없습니다');
+  console.log(`✓ 포탑 방패 (잃은 체력 10·25·45·70·100%에 한 칸씩, 칸당 ${P.gold} → 14분 ${P.goldDecay.min}골드, ${P.goldRange} 안이나 최근 ${P.hitWindow}초에 때린 챔피언, ${P.resistTime}초 방어력·마저 +${P.resist} 중첩, 파괴 골드 별도)`);
+} catch (e) {
+  fail(`포탑 방패: ${e.message}`);
 }
 
 if (failed) {

@@ -417,7 +417,8 @@ function handleEvents(events) {
       renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
     }
     // 내 골드(막타한 미니언 자리)·레벨업
-    if (ev.type === 'gold' && ev.targetId === myId) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y - 50 });
+    if (ev.type === 'gold' && ev.targetId === myId) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y + (ev.plate ? 10 : -50) });
+    if (ev.type === 'plateBroken') renderer.plateEffects.add(ev); // 포탑 방패 깨짐
     if (ev.type === 'levelUp' && target) renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 60 });
     // 챔피언 처치: 내가 처치했거나 처치당했을 때 알림
     if (ev.type === 'championKill') {

@@ -21,6 +21,7 @@
 // - 미니언: 새 대상은 미니언이 챔피언보다 먼저. 미니언에게는 최대 체력 비율 피해 (근접 45%, 원거리 70%, 대포 14%),
 //   피해 증가 없음.
 // - 강화 방어: 사거리 안에 적 미니언이 없으면 받는 모든 피해 80% 감소 (turret.damageReduction → damage.js mitigate)
+// - 방패: 5칸. 체력을 일정 비율 잃을 때마다 깨지며 골드를 주고 잠깐 단단해진다 (plates.js)
 // - 아직 없는 것: 시야(값만 저장)
 //
 // turret은 update에서 복사한 객체라 직접 바꿔도 된다.
@@ -60,6 +61,16 @@ export const TURRET = {
   positions: {
     blue: { u: 6200, v: -150 },
     red: { u: 9800, v: 150 },
+  },
+  // 포탑 방패 (plates.js)
+  plates: {
+    breakAt: [0.1, 0.25, 0.45, 0.7, 1], // 잃은 체력 비율이 여기 닿을 때마다 한 칸씩 깨진다 (개수 = 방패 칸 수)
+    gold: 120, // 한 칸 골드
+    goldDecay: { startAt: 11 * 60, perMinute: 10, min: 80 }, // startAt초부터 1분마다 줄어든다 (11:00에 110 … 14:00부터 80)
+    goldRange: 1200, // 골드를 받는 거리 (포탑 중심 ~ 챔피언 중심)
+    hitWindow: 10, // 이 시간(초) 안에 포탑에 피해를 줬으면 멀리 있어도 골드를 받는다
+    resist: 30, // 깨질 때마다 방어력·마법 저항력 증가 (겹치면 합쳐진다)
+    resistTime: 20, // 증가 지속시간 (초)
   },
 };
 
@@ -102,6 +113,9 @@ export function createTurrets(map) {
       rampStacks: 0, // 챔피언 상대 피해 증가 중첩 (0 ~ maxStacks)
       rampTimer: 0, // 중첩 초기화까지 남은 시간
       destroyed: false,
+      plates: TURRET.plates.breakAt.length, // 남은 방패 칸 수 (plates.js)
+      plateBuffs: [], // 방패가 깨져 단단해진 남은 시간 목록 (한 칸에 하나, 초)
+      plateHits: {}, // 챔피언이 이 포탑에 마지막으로 피해를 준 시각 { [playerId]: time }
       damageReduction: 0, // 받는 피해 감소 비율 (강화 방어 중이면 reinforcedReduction)
       targetable: true,
       invulnerable: false,
@@ -193,7 +207,9 @@ export function tickTurret(turret, time, dt) {
     if (turret.rampTimer <= EPSILON) turret.rampStacks = 0;
   }
   turret.attackDamage = turretAttackDamage(time);
-  turret.armor = turret.magicResist = turretResist(time);
+  // 방패가 깨진 뒤 잠깐 단단해짐 (plates.js)
+  if (turret.plateBuffs.length) turret.plateBuffs = turret.plateBuffs.map((t) => t - dt).filter((t) => t > EPSILON);
+  turret.armor = turret.magicResist = turretResist(time) + TURRET.plates.resist * turret.plateBuffs.length;
 }
 
 /** 선딜레이 취소: 공격 타이머를 0으로 되돌린다 */

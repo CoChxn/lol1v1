@@ -15,6 +15,7 @@ import { updateRecall, tickFountain } from './recall.js';
 import { tickHomeguard, endHomeguardInCombat } from './homeguard.js';
 import { updateMatch, createMatch, endMatch, opponentTeam } from './match.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
+import { updatePlates } from './plates.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits, applyMinionSpeedRamp } from './minions.js';
 
 // 게임 전체에 적용되는 개발자 입력: { type: 'debug', action, value? }
@@ -205,6 +206,7 @@ export function update(state, inputs, dt) {
 
   // 5. 포탑: 파괴 확인 → 대상 선택(이번 틱 피해로 어그로 전환) → 포착 → 선딜레이 → 발사 (투사체는 다음 틱부터 움직인다)
   for (const id in turrets) {
+    updatePlates(turrets[id], players, ctx, time + dt); // 방패가 깨지면 골드·단단해짐 (plates.js)
     const was = turrets[id].destroyed;
     checkTurretDestroyed(turrets[id], ctx);
     if (!was && turrets[id].destroyed) rewardTurretKill(turrets[id], players, ctx); // 파괴 보상 (economy.js)

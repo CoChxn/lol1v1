@@ -65,6 +65,18 @@ export function drawTurretBars(ctx, state, upright = NO_ROTATION) {
       ctx.fillRect(left, top, BAR_WIDTH, BAR_HEIGHT);
       ctx.fillStyle = c.bar;
       ctx.fillRect(left, top, BAR_WIDTH * Math.max(0, t.hp / t.maxHp), BAR_HEIGHT);
+      // 방패 5칸 눈금: 남은 칸의 경계는 밝게, 깨진 칸의 경계는 어둡게
+      TURRET.plates.breakAt.forEach((at, i, all) => {
+        if (at >= 1) return;
+        ctx.fillStyle = i >= all.length - t.plates ? '#ffe9a0' : '#666';
+        ctx.fillRect(Math.round(left + BAR_WIDTH * (1 - at)) - 1, top, 2, BAR_HEIGHT);
+      });
+      // 방패가 깨져 단단해진 동안: 금색 테두리
+      if (t.plateBuffs?.length) {
+        ctx.strokeStyle = '#ffd84a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(left - 2, top - 2, BAR_WIDTH + 4, BAR_HEIGHT + 4);
+      }
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fff';
@@ -126,6 +138,7 @@ export function drawTurretDebug(ctx, state, championRadius, upright = NO_ROTATIO
       ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
       const ramp = Math.round(TURRET.ramp.perHit * t.rampStacks * 100);
       ctx.fillText(`AD ${t.attackDamage}  방어 ${t.armor}  증가 +${ramp}%${t.rampStacks ? ` (${t.rampTimer.toFixed(1)}s)` : ''}${t.damageReduction ? `  강화 방어 -${Math.round(t.damageReduction * 100)}%` : ''}`, x, y + t.gameplayRadius + 22);
+      if (t.plateBuffs?.length) ctx.fillText(`방패 ${t.plates}칸  단단해짐 +${TURRET.plates.resist * t.plateBuffs.length} (${Math.max(...t.plateBuffs).toFixed(1)}s)`, x, y + t.gameplayRadius + 68);
       const state = { idle: '대기', acquire: '포착', windup: '선딜레이', cooldown: '쿨다운' }[t.attackState] ?? t.attackState;
       const left = t.attackState === 'acquire' ? t.acquireTimer : t.attackState === 'windup' ? t.windupTimer : t.attackTimer;
       ctx.fillText(`${state} ${left > 0 ? left.toFixed(2) + 's' : ''}  대상 ${target?.name ?? '-'}`, x, y + t.gameplayRadius + 38);

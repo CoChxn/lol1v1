@@ -58,7 +58,7 @@ export function visibleSet(state, team, sources = visionSources(state, team)) {
 }
 
 // 항상 보내는 이벤트 (위치를 드러내지 않는 경기 소식)
-const GLOBAL_EVENTS = new Set(['championKill', 'turretDestroyed', 'matchEnd', 'minionDeath']);
+const GLOBAL_EVENTS = new Set(['championKill', 'turretDestroyed', 'plateBroken', 'matchEnd', 'minionDeath']);
 // 본인 팀에게만 보내는 이벤트 (골드·경험치·레벨)
 const OWN_EVENTS = new Set(['gold', 'xp', 'levelUp']);
 // 점수판·위쪽 정보에 쓰는 챔피언 공개 값 (시야와 상관없이 보낸다. 롤 점수판처럼)

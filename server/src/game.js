@@ -101,7 +101,7 @@ export function snapshot(state) {
     time: state.time,
     tick: state.tick,
     players,
-    turrets: state.turrets,
+    turrets: Object.fromEntries(Object.entries(state.turrets).map(([id, { plateHits, ...t }]) => [id, t])), // plateHits는 서버만 쓴다
     minions,
     projectiles: state.projectiles.map(roundPos),
     waves: { enabled: state.waves.enabled, nextWaveTime: state.waves.nextWaveTime, waveCount: state.waves.waveCount },
