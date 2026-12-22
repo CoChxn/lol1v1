@@ -98,6 +98,10 @@ try {
     { type: 'cast', skill: 'Z', x: 1, y: 1 },
     { type: 'summoner', slot: 'D', x: 1, y: 1 },
     { type: 'teleport', x: 1, y: 1 },
+    { type: 'buy', itemId: 1 },
+    { type: 'buy', itemId: '1036' },
+    { type: 'sell', slot: 6, itemId: 1036 },
+    { type: 'sell', slot: 0 },
     { type: 'debug', action: 'setStat', stat: 'hp', value: 1 },
     null,
   ];
@@ -107,8 +111,21 @@ try {
   if (!sanitizeInput('p1', { type: 'debug', action: 'restore' }, { allowDebug: true })) throw new Error('개발용 서버에서 개발자 입력을 받지 않았습니다');
   if (sanitizeInput('p1', { type: 'debug', action: 'restore', playerId: 'p2' }, { allowDebug: true }).playerId !== 'p1') throw new Error('개발자 입력의 보낸 사람을 바꿀 수 있습니다');
 
+  // 상점: 카운트다운 중에도 살 수 있고, 되돌리기 기록·안 보이는 상대의 아이템은 보내지 않는다
+  const shop = createRoomGame({ roomId: 'shop', players, countdown: 1 });
+  if (!shop.submit('p1', { type: 'buy', itemId: 1036 })) throw new Error('서버가 구매 입력을 받지 않았습니다');
+  shop.step();
+  if (shop.state().players.p1.items[0] !== 1036) throw new Error('카운트다운 중 구매가 되지 않았습니다');
+  const mine = shop.snapshotFor('p1').players.p1;
+  if (!mine.canUndo || mine.shopUndo || mine.seenItems) throw new Error('상점 전송 값이 잘못됐습니다');
+  if (shop.snapshotFor('p2').roster.p1.items[0] !== 0) throw new Error('안 보이는 상대의 아이템을 보냈습니다');
+  shop.submit('p1', { type: 'undo' });
+  shop.step();
+  if (shop.state().players.p1.items[0] !== 0) throw new Error('되돌리기가 되지 않았습니다');
+
   // 전송 상태: 맵·내부 값 없음, 크기 기준 이하 (미니언이 많을 때)
   const g2 = createRoomGame({ roomId: 'room2', players, countdown: 0, rule: 'free' });
+  for (const id in g2.state().players) Object.assign(g2.state().players[id], { items: [3031, 3072, 3046, 3089, 3075, 3083] }); // 아이템이 가득할 때의 크기
   let maxBytes = 0;
   let maxMinions = 0;
   for (let i = 0; i < 30 * 60 * 3; i++) {

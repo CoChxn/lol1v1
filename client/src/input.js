@@ -11,6 +11,7 @@
 //   조준 취소: 우클릭, A, S (Esc는 설정 창, ui/settingsPanel.js)
 // - F: 점멸 (소환사 주문). 누르는 순간 커서 위치로 (입력 방식 설정과 상관없이)
 // - B: 귀환(recall). 스킬 조준·어택땅 모드 취소
+// - P 또는 골드·아이템 칸 좌클릭: 상점 열기/닫기 (onToggleShop, ui/shop.js)
 // - 미니맵(3-7): 좌클릭·끌기 = 카메라 이동(onMinimapPan, 떼면 onMinimapRelease). 스킬 조준·어택땅은 그대로 둔다
 //               우클릭·끌기 = 그 지점으로 이동(move). 스킬 조준·어택땅 취소
 // - 좌클릭 (조준·어택땅이 아닐 때): 유닛을 고르면 대상 정보창, 빈 땅이면 닫기 (onSelect)
@@ -35,6 +36,8 @@
  * @param {(id: string|null) => void} [opts.onSelect]  대상 정보창 대상 바꾸기 (null이면 닫기)
  * @param {() => boolean} [opts.canScoreboard]  지금 Tab 점수판을 열 수 있는지 (게임 화면일 때)
  * @param {(sx: number, sy: number) => string|null} [opts.pickLevelButton]  그 화면 위치의 스킬 올리기 버튼 (스킬 키)
+ * @param {(sx: number, sy: number) => boolean} [opts.pickShopArea]  그 화면 위치가 골드·아이템 칸인지
+ * @param {() => void} [opts.onToggleShop]  상점 열기/닫기
  * @returns {{ isAttackMoveMode: () => boolean, getAim: () => ({ skill: string, x: number, y: number } | null) }}
  */
 export function setupInput(
@@ -48,6 +51,8 @@ export function setupInput(
     getCastMode = () => 'quickIndicator',
     canAim = () => true,
     pickLevelButton = () => null,
+    pickShopArea = () => false,
+    onToggleShop = () => {},
     pickMinimap = () => null,
     onMinimapPan = () => {},
     onMinimapRelease = () => {},
@@ -154,6 +159,8 @@ export function setupInput(
     } else if (e.button === 0 && pickLevelButton(e.clientX, e.clientY)) {
       // 스킬 올리기 "+" 버튼 (조준 중이어도 시전하지 않는다)
       onInput({ type: 'levelSkill', skill: pickLevelButton(e.clientX, e.clientY) });
+    } else if (e.button === 0 && pickShopArea(e.clientX, e.clientY)) {
+      onToggleShop();
     } else if (e.button === 0 && isDevMode() && (e.ctrlKey || e.shiftKey)) {
       // [개발자 모드] Ctrl+좌클릭: 허수아비 순간이동 / Shift+좌클릭: 내 캐릭터 순간이동
       const { x, y } = screenToWorld(e.clientX, e.clientY);
@@ -242,6 +249,8 @@ export function setupInput(
     } else if (key === 'a') {
       cancelAim(); // 공격 명령: 스킬 조준 취소
       attackMoveMode = true;
+    } else if (key === 'p') {
+      onToggleShop();
     } else if (key === 's') {
       attackMoveMode = false;
       cancelAim();

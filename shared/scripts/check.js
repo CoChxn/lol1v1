@@ -23,6 +23,9 @@ import { HOMEGUARD, homeguardEnd } from '../homeguard.js';
 import { plateGold } from '../plates.js';
 import { CC, applyCC, ccDuration } from '../cc.js';
 import { applyDamage, addShield, heal, totalShield } from '../combat.js';
+import { ITEMS, ITEM_TIERS, getItem, combineCost, sellPrice, purchasePlan, buyBlockReason, buyItem, sellItem, undoShop } from '../items.js';
+import { computeMoveSpeed } from '../movement.js';
+import { totalHpRegen } from '../regen.js';
 import { MATCH } from '../match.js';
 import { VISION, visibleSet, fogView } from '../vision.js';
 
@@ -3102,6 +3105,147 @@ try {
   console.log('✓ 보호막·회복·흡혈 (먼저 끝나는 보호막부터, 방어력 적용 뒤 피해, 전부 막으면 귀환 유지, 최대 체력까지 회복, 평타 흡혈·스킬과 포탑 제외, 스킬 데이터)');
 } catch (e) {
   fail(`보호막·회복·흡혈: ${e.message}`);
+}
+
+// 아이템 데이터
+try {
+  const ok = (v, msg) => {
+    if (!v) throw new Error(msg);
+  };
+  const created = createPlayer({ id: 'a', name: 'A', team: 'blue', x: 0, y: 0 });
+  for (const key in ITEMS) {
+    const item = ITEMS[key];
+    const id = Number(key);
+    ok(item.name && item.cost > 0, `${key}: 이름이나 가격이 없습니다`);
+    ok(ITEM_TIERS.some(([t]) => t === item.tier), `${item.name}: 없는 종류 ${item.tier}`);
+    for (const c of item.from ?? []) ok(getItem(c), `${item.name}: 없는 재료 ${c}`);
+    ok(combineCost(id) >= 0, `${item.name}: 재료 값이 총 가격보다 비쌉니다`);
+    ok(Object.values(item.stats).every((v) => Number.isFinite(v) && v > 0), `${item.name}: 능력치 값이 잘못됐습니다`);
+    ok(sellPrice(id) > 0 && sellPrice(id) < item.cost, `${item.name}: 판매 금액이 잘못됐습니다`);
+    // 능력치 이름이 맞는지: 사면 플레이어 값이 능력치 개수만큼 바뀐다
+    const p = { ...created, gold: 99999, dead: true };
+    ok(buyItem(p, id, TEST_MAP), `${item.name}: 살 수 없습니다`);
+    const changed = Object.keys(p).filter((k) => typeof p[k] === 'number' && k !== 'gold' && p[k] !== created[k]);
+    ok(changed.length === Object.keys(item.stats).length, `${item.name}: 적용되지 않은 능력치가 있습니다 (바뀐 값: ${changed})`);
+    ok(sellItem(p, 0, id, TEST_MAP) && Object.keys(item.stats).length > 0, `${item.name}: 팔 수 없습니다`);
+    for (const k of changed) ok(Math.abs(p[k] - created[k]) < 1e-6, `${item.name}: 판 뒤 ${k}이(가) 원래대로 돌아오지 않았습니다`);
+  }
+  console.log(`✓ 아이템 데이터 (${Object.keys(ITEMS).length}개, 재료·가격·능력치 적용과 제거)`);
+} catch (e) {
+  fail(`아이템 데이터: ${e.message}`);
+}
+
+// 상점: 구매·조합·판매·되돌리기
+try {
+  const eq = (v, e, msg, tol = 1e-6) => {
+    if (!(Math.abs(v - e) <= tol)) throw new Error(`${msg}: ${v} (예상 ${e})`);
+  };
+  const ok = (v, msg) => {
+    if (!v) throw new Error(msg);
+  };
+  RECALL.fountainRadius = FOUNTAIN_RADIUS; // 상점은 진영 범위 안에서만
+  const spawn = createGameState().map.spawns.blue;
+  const make = (over = {}, enemyAt = null) => {
+    let q = createGameState({ minions: false });
+    q = addPlayer(q, { ...createPlayer({ id: 'a', name: 'A', team: 'blue', x: spawn.x, y: spawn.y }), hpRegen: 0, gold: 10000, ...over });
+    const red = enemyAt ?? q.map.spawns.red;
+    return addPlayer(q, { ...createPlayer({ id: 'b', name: 'B', team: 'red', x: red.x, y: red.y }), hpRegen: 0 });
+  };
+  const send = (q, ...cmds) => step(q, cmds.map((c) => ({ playerId: 'a', ...c })));
+  const buy = (itemId) => ({ type: 'buy', itemId });
+  const me = (q) => q.players.a;
+  const filled = (q) => me(q).items.filter(Boolean).join(',');
+
+  // 구매: 골드·능력치·추가 공격력, 원본 상태는 그대로
+  const q0 = make();
+  let q = send(q0, buy(1036));
+  eq(me(q).gold, 10000 - 350, '롱소드 구매 뒤 골드');
+  eq(me(q).attackDamage - me(q).baseAttackDamage, 10, '추가 공격력');
+  ok(me(q0).items[0] === 0 && me(q0).shopUndo.length === 0, '구매가 이전 상태를 바꿨습니다');
+  // 조합: 가진 재료만큼 싸지고 재료는 사라진다 (롱소드 → 흡혈의 낫 550 → 피바라기)
+  q = send(q, buy(1053));
+  eq(me(q).gold, 10000 - 900, '흡혈의 낫 조합 뒤 골드');
+  ok(filled(q) === '1053', `조합 뒤 아이템: ${filled(q)}`);
+  eq(purchasePlan([1036, 0, 0, 0, 0, 0], 3072).cost, 3400 - 350, '하위의 하위 재료 할인');
+  eq(purchasePlan([1038, 1037, 1018, 0, 0, 0], 3031).cost, 725, '무한의 대검 조합 비용');
+  eq(purchasePlan([1036, 0, 0, 0, 0, 0], 3133).cost, 1050 - 350, '같은 재료 둘 중 하나만 있을 때');
+  q = send(q, buy(3072));
+  eq(me(q).gold, 10000 - 3400, '피바라기까지 쓴 골드');
+  eq(me(q).lifeSteal, 0.15, '피바라기 흡혈');
+  // 판매 70%, 시작 아이템 40%, 칸의 아이템이 다르면 팔지 않음
+  const g = me(q).gold;
+  ok(filled(send(q, { type: 'sell', slot: 0, itemId: 1036 })) === '3072', '다른 아이템 번호로 팔렸습니다');
+  q = send(q, { type: 'sell', slot: 0, itemId: 3072 });
+  eq(me(q).gold - g, 2380, '피바라기 판매 금액');
+  eq(me(q).attackDamage, me(q).baseAttackDamage, '판 뒤 공격력');
+  eq(sellPrice(1055), 180, '도란의 검 판매 금액');
+
+  // 못 사는 경우
+  const reason = (over, id) => buyBlockReason({ ...me(make(over)) }, id, q0.map);
+  ok(reason({ gold: 349 }, 1036) === 'gold', '골드가 모자란데 살 수 있습니다');
+  ok(reason({}, 9999) === 'noItem' && reason({}, 'constructor') === 'noItem', '없는 아이템을 살 수 있습니다');
+  ok(reason({ items: [3006, 0, 0, 0, 0, 0] }, 1001) === 'boots', '장화를 둘 살 수 있습니다');
+  ok(reason({ items: [1001, 0, 0, 0, 0, 0] }, 3006) === null, '장화를 업그레이드할 수 없습니다');
+  ok(reason({ items: [1028, 1028, 1028, 1028, 1028, 1028] }, 1036) === 'slots', '칸이 없는데 살 수 있습니다');
+  ok(reason({ items: [1028, 1028, 1028, 1028, 1028, 1028] }, 1011) === null, '칸이 가득해도 재료를 쓰는 조합은 되어야 합니다');
+  ok(reason({ x: spawn.x + 5000, y: spawn.y - 5000 }, 1036) === 'range', '진영 밖에서 살 수 있습니다');
+  ok(reason({ x: spawn.x + 5000, y: spawn.y - 5000, dead: true, hp: 0 }, 1036) === null, '죽어 있을 때 살 수 없습니다');
+
+  // 체력: 사면 지금 체력도 오르고, 팔면 넘치는 만큼만 깎인다. 되돌리기로 체력을 채울 수 없다
+  const p = { ...me(make({ hp: 300 })) };
+  buyItem(p, 1028, q0.map);
+  eq(p.hp, 450, '루비 수정 구매 뒤 체력');
+  eq(p.maxHp, 750, '루비 수정 구매 뒤 최대 체력');
+  undoShop(p, q0.map);
+  eq(p.hp, 300, '구매를 되돌린 뒤 체력');
+  eq(p.gold, 10000, '구매를 되돌린 뒤 골드');
+  buyItem(p, 1028, q0.map);
+  sellItem(p, 0, 1028, q0.map);
+  eq(p.hp, 450, '판 뒤 체력');
+  undoShop(p, q0.map);
+  eq(p.hp, 450, '판매를 되돌린 뒤 체력');
+  eq(p.maxHp, 750, '판매를 되돌린 뒤 최대 체력');
+  const dead = { ...me(make({ hp: 0, dead: true })) };
+  buyItem(dead, 1028, q0.map);
+  eq(dead.hp, 0, '죽어 있을 때 산 뒤 체력');
+
+  // 되돌리기: 조합하면 재료가 돌아오고, 범위를 벗어나거나 피해를 받으면 지워진다
+  q = send(make(), buy(1036), buy(1053));
+  q = send(q, { type: 'undo' });
+  ok(filled(q) === '1036', `조합을 되돌린 뒤 아이템: ${filled(q)}`);
+  eq(me(q).gold, 10000 - 350, '조합을 되돌린 뒤 골드');
+  let away = { ...q, players: { ...q.players, a: { ...me(q), x: spawn.x + 5000, y: spawn.y - 5000 } } };
+  away = send(away);
+  ok(me(away).shopUndo.length === 0, '진영을 벗어났는데 되돌리기 기록이 남았습니다');
+  let hit = make({}, { x: spawn.x + 400, y: spawn.y - 100 });
+  hit = send(hit, buy(1036));
+  hit = step(hit, [{ playerId: 'b', type: 'attack', targetId: 'a' }]);
+  for (let i = 0; i < 60 && !hit.events.some((e) => e.type === 'damage'); i++) hit = step(hit);
+  ok(hit.events.some((e) => e.type === 'damage') && me(hit).shopUndo.length === 0, '피해를 받았는데 되돌리기 기록이 남았습니다');
+
+  // 능력치 반영: 이동속도, 공격속도, 기본 체력 회복
+  q = send(make(), buy(1001), buy(1042));
+  q = send(q);
+  const homeOff = { ...me(q), homeguard: null };
+  eq(computeMoveSpeed(homeOff), 350, '장화 이동속도');
+  eq(me(q).attackSpeed, 0.625 * 1.1, '단검 공격속도');
+  const regen = { ...createPlayer({ id: 'r', name: 'R', team: 'blue', x: 0, y: 0 }), gold: 9999, dead: true };
+  buyItem(regen, 1006, q0.map);
+  eq(totalHpRegen(regen), 8, '원기 회복의 구슬 체력 회복 (5초당)');
+
+  // 상대에게는 마지막으로 봤을 때의 아이템만 보인다
+  q = send(make(), buy(1036));
+  ok(fogView(q, 'red').roster.a.items[0] === 0, '안 보이는 상대의 새 아이템이 보입니다');
+  ok(fogView(q, 'blue').roster.a.items[0] === 1036, '내 아이템이 점수판에 없습니다');
+  const mid = laneToWorldTest(5000);
+  q = { ...q, players: { ...q.players, a: { ...me(q), ...mid }, b: { ...q.players.b, x: mid.x + 200, y: mid.y - 200 } } };
+  q = step(q);
+  ok(fogView(q, 'red').roster.a.items[0] === 1036, '보이는 상대의 아이템이 갱신되지 않았습니다');
+  console.log('✓ 상점 (구매, 하위 재료 할인, 판매 70%·40%, 골드·칸·장화·범위 제한, 죽었을 때 구매, 되돌리기와 체력, 이동·공격속도·회복 반영, 안개 속 아이템)');
+} catch (e) {
+  fail(`상점: ${e.message}`);
+} finally {
+  RECALL.fountainRadius = -1;
 }
 
 if (failed) {

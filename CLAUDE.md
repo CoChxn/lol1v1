@@ -68,10 +68,10 @@ lol-1v1/
 
 | 세션 | 고치는 파일 | 고치지 않는 파일 |
 |---|---|---|
-| **스탯 세션** | `shared/champions/<챔피언>.js`, `shared/turret.js`의 `TURRET`, `shared/minions.js`의 `MINIONS`·`MINION_COMBAT`·`MINION_WAVES`, `shared/economy.js`의 `ECONOMY`, `shared/death.js`의 `DEATH`, `shared/recall.js`의 `RECALL`, `shared/homeguard.js`의 `HOMEGUARD`, `shared/match.js`의 `MATCH`, `shared/vision.js`의 `VISION`의 **숫자만** | 그 외 전부 |
+| **스탯 세션** | `shared/champions/<챔피언>.js`, `shared/turret.js`의 `TURRET`, `shared/minions.js`의 `MINIONS`·`MINION_COMBAT`·`MINION_WAVES`, `shared/economy.js`의 `ECONOMY`, `shared/death.js`의 `DEATH`, `shared/recall.js`의 `RECALL`, `shared/homeguard.js`의 `HOMEGUARD`, `shared/match.js`의 `MATCH`, `shared/vision.js`의 `VISION`, `shared/items.js`의 `ITEMS`·`SHOP`의 **숫자만** | 그 외 전부 |
 | **개발 세션** | 로직, 화면, 서버, 문서 등 나머지 전부 | 위 데이터의 기존 숫자 |
 
-- 스탯 세션은 `docs/CHAMPION_STATS.md`(챔피언), `docs/TURRET_MINION_STATS.md`(포탑·미니언·골드·사망·귀환·승리 조건·시야)를 보고 숫자를 조정한다. 코드 구조, 항목 이름, 줄 순서는 바꾸지 않는다.
+- 스탯 세션은 `docs/CHAMPION_STATS.md`(챔피언), `docs/TURRET_MINION_STATS.md`(포탑·미니언·골드·사망·귀환·승리 조건·시야·아이템)를 보고 숫자를 조정한다. 코드 구조, 항목 이름, 줄 순서는 바꾸지 않는다.
 - 개발 세션이 챔피언 파일에 새 항목(예: 스킬)을 추가해야 하면 **파일 맨 끝에만 추가**하고 기존 줄은 건드리지 않는다.
   새 항목을 추가하면 `shared/champions/validate.js`의 검사 규칙과 `docs/CHAMPION_STATS.md`도 함께 고친다.
 - 두 세션 모두 커밋 전에 `npm run check`가 통과해야 한다.

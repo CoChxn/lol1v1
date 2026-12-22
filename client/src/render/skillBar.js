@@ -1,10 +1,12 @@
-// 화면 아래 스킬 칸: 키, 이름, 레벨(칸 위쪽 점), 마나, 쿨타임 숫자. 왼쪽에 챔피언 레벨·경험치·스킬 포인트, 오른쪽에 골드·CS.
+// 화면 아래 스킬 칸: 키, 이름, 레벨(칸 위쪽 점), 마나, 쿨타임 숫자. 왼쪽에 챔피언 레벨·경험치·스킬 포인트, 오른쪽에 골드·CS와 아이템 6칸 (누르면 상점).
 // 스킬 포인트가 있으면 올릴 수 있는 스킬 칸 위에 "+" 버튼 (누르거나 Alt+키로 찍는다, 3-5).
 // 찍지 않은(0레벨) 스킬은 어둡게 그린다.
+import { drawItemSlots } from './itemIcon.js';
 import { SKILL_KEYS, getSkillData, levelValue, skillCooldown, castBlockReason, getPassiveData, getSummonerData, levelProgress, skillLevelBlockReason, skillMaxLevel, isImmobile } from '@lol1v1/shared';
 
 const SIZE = 64;
 const GAP = 10;
+const GOLD_WIDTH = 96;
 const PLUS = 22; // "+" 버튼 크기
 
 // 마지막으로 그린 "+" 버튼 위치 (클릭 판정용, 화면 좌표)
@@ -18,6 +20,17 @@ export function pickLevelButton(sx, sy) {
   return null;
 }
 
+// 아이템 칸 (골드 오른쪽, 3칸 × 2줄)
+const ITEM_LAYOUT = { size: 30, gap: 4, cols: 3 };
+const ITEMS_WIDTH = 3 * 30 + 2 * 4;
+let shopArea = null; // 골드 + 아이템 칸 위치 (클릭하면 상점)
+
+/** 화면 좌표가 골드·아이템 칸 위인지 (상점 열기) */
+export function pickShopArea(sx, sy) {
+  const a = shopArea;
+  return !!a && sx >= a.x && sx <= a.x + a.w && sy >= a.y && sy <= a.y + a.h;
+}
+
 export function drawSkillBar(ctx, width, height, player) {
   const keys = SKILL_KEYS.filter((k) => player.skills[k]);
   const passive = getPassiveData(player);
@@ -26,7 +39,7 @@ export function drawSkillBar(ctx, width, height, player) {
   levelButtons = [];
   if (!slots) return;
   const total = slots * SIZE + (slots - 1) * GAP + (summonerSlots.length ? GAP * 2 : 0);
-  let x = Math.round(width / 2 - total / 2);
+  let x = Math.round(width / 2 - total / 2 - (ITEMS_WIDTH + GAP) / 2); // 아이템 칸만큼 왼쪽으로
   const y = height - SIZE - 28;
   const left = x;
 
@@ -113,7 +126,16 @@ export function drawSkillBar(ctx, width, height, player) {
   }
 
   drawLevel(ctx, left - GAP * 2, y, player);
-  drawGold(ctx, x - GAP + GAP * 2, y, player);
+  const goldX = x + GAP;
+  drawGold(ctx, goldX, y, player);
+  const itemsX = goldX + GOLD_WIDTH + GAP;
+  drawItemSlots(ctx, itemsX, y, player.items, ITEM_LAYOUT);
+  shopArea = { x: goldX, y, w: itemsX + ITEMS_WIDTH - goldX, h: SIZE };
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ccd';
+  ctx.fillText('P 상점', itemsX + ITEMS_WIDTH / 2, y + SIZE + 15);
+  ctx.textAlign = 'start';
 }
 
 /** 스킬 레벨: 칸 위쪽에 점 (찍은 만큼 채움) */
@@ -187,7 +209,7 @@ function drawLevel(ctx, right, y, player) {
 
 /** 스킬바 오른쪽: 골드와 CS */
 function drawGold(ctx, x, y, player) {
-  const w = 96;
+  const w = GOLD_WIDTH;
   ctx.fillStyle = 'rgba(15, 20, 30, 0.9)';
   ctx.fillRect(x, y, w, SIZE);
   ctx.strokeStyle = '#665';

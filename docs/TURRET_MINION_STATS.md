@@ -312,3 +312,30 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 - 서버는 플레이어마다 보이는 것만 보낸다. 안 보이는 상대 챔피언은 점수판용 공개 값(이름·챔피언·레벨·킬/데스·CS·죽음·부활 시간)만 보내고, 상대 골드는 보내지 않는다
 - 경기가 끝나면 안개 없이 모두 보낸다 (결과 화면 통계)
 
+## 아이템 (`shared/items.js`의 `ITEMS`, `SHOP`)
+
+가격·능력치·조합식의 처음 값은 롤 16.24.1 데이터와 같다. 번호(예: `1036`)와 이름, `tier`는 바꾸지 않는다.
+
+| 항목 | 뜻 | 단위 |
+|---|---|---|
+| `cost` | 총 가격. 조합 비용 = `cost` − 재료 `cost`의 합 (0 이상이어야 한다) | 골드 |
+| `from` | 재료 아이템 번호 목록. 갖고 있으면 그 값만큼 싸진다 | |
+| `sellRatio` | 판매 비율 (없으면 `SHOP.sellRatio`) | 0~1 |
+| `boots` | 장화 (하나만 가질 수 있다) | |
+| `SHOP.slots` | 아이템 칸 수 | 개 |
+| `SHOP.sellRatio` | 기본 판매 비율 | 0~1 |
+
+능력치 `stats`:
+
+| 항목 | 뜻 | 단위 |
+|---|---|---|
+| `attackDamage`, `abilityPower` | 추가 공격력, 주문력 | |
+| `attackSpeed` | 추가 공격속도 | 비율 (0.1 = +10%) |
+| `critChance`, `critDamage` | 치명타 확률, 치명타 피해 배율에 더하는 값 | 비율 |
+| `maxHp`, `armor`, `magicResist` | 최대 체력, 방어력, 마법 저항력 | |
+| `hpRegenBase` | 지금 레벨의 기본 체력 회복을 이만큼 더 | 비율 (1 = +100%) |
+| `abilityHaste` | 스킬 가속 | |
+| `lifeSteal`, `tenacity` | 흡혈, 강인함 | 비율 |
+| `moveSpeed`, `moveSpeedPercent` | 이동속도 고정 값, 비율 | 유닛/초, 비율 |
+
+사고팔 수 있는 범위는 진영 회복 범위 `RECALL.fountainRadius`와 같다.

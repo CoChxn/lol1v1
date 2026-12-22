@@ -89,7 +89,7 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
 
   // 시간 조절
   const timeTitle = document.createElement('h3');
-  timeTitle.textContent = '시간 (P: 일시정지  N: 한 틱  M: 속도)';
+  timeTitle.textContent = '시간 (O: 일시정지  N: 한 틱  M: 속도)';
   const timeRow = document.createElement('div');
   timeRow.className = 'grid time';
   const pauseBtn = document.createElement('button');

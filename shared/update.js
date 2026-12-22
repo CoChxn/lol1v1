@@ -3,6 +3,8 @@ import { movePlayer, computeMoveSpeed } from './movement.js';
 import { tickEffects } from './effects.js';
 import { updateCC } from './cc.js';
 import { tickShields } from './combat.js';
+import { tickShopUndo } from './items.js';
+import { updateSeenItems } from './vision.js';
 import { dummyInputs } from './dummyAI.js';
 import { tickSkillCooldowns, updateCasting, updateSkillshot, updateHomingSkill } from './skills.js';
 import { tickMarks } from './marks.js';
@@ -38,6 +40,7 @@ export const WORLD_DEBUG = ['skipTime', 'setMinionSpawning', 'spawnWave', 'clear
  *   - { playerId, type: 'recall' }  귀환 (recall.js)
  *   - { playerId, type: 'surrender' }  항복: 상대 팀 승리로 경기를 끝낸다 (match.js, 끝나지 않은 경기만)
  *   - { playerId, type: 'levelSkill', skill }  스킬 포인트로 스킬 올리기 (leveling.js)
+ *   - { playerId, type: 'buy', itemId } / { type: 'sell', slot, itemId } / { type: 'undo' }  상점 (items.js)
  * @param {number} dt  흐른 시간(초)
  * @returns {object} 다음 게임 상태
  */
@@ -229,6 +232,10 @@ export function update(state, inputs, dt) {
     const p = players[s.playerId];
     if (p) match = endMatch(match, opponentTeam(p.team), 'surrender', time + dt, ctx.events);
   }
+
+  // 7. 상점 되돌리기 기록 정리, 상대가 본 아이템 갱신
+  for (const id in players) tickShopUndo(players[id], state.map, ctx.events);
+  updateSeenItems({ players, minions, turrets });
 
   return {
     ...state,

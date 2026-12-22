@@ -28,6 +28,7 @@ import { isDisabled, isImmobile } from './cc.js';
 import { applyDebugInput } from './debug.js';
 import { orderSummoner } from './summoners.js';
 import { levelUpSkill } from './leveling.js';
+import { SHOP_INPUTS, handleShopInput } from './items.js';
 import { startRecall, cancelRecall, isRecallWindup } from './recall.js';
 
 const EPSILON = 1e-6;
@@ -81,6 +82,11 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
   // 스킬 찍기는 저장하지 않고 바로 (죽어 있어도 된다, leveling.js)
   if (cmd.type === 'levelSkill') {
     levelUpSkill(player, cmd.skill);
+    return;
+  }
+  // 상점(구매·판매·되돌리기)도 바로: 죽어 있거나 귀환 준비 동작 중이어도 된다 (items.js)
+  if (SHOP_INPUTS.includes(cmd.type)) {
+    handleShopInput(player, cmd, map);
     return;
   }
   // 죽어 있는 동안에는 개발자 입력만 받는다 (death.js)

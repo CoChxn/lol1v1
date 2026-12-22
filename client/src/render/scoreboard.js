@@ -1,10 +1,14 @@
 // Tab 점수판 (5-4, 화면 쪽 기능): Tab을 누르고 있는 동안 화면 가운데에 두 사람의 정보를 표로 보여 준다.
-// - 위 파랑, 아래 빨강. 줄마다 초상화(챔피언 첫 글자), 챔피언 이름, 닉네임(내 줄 강조), 레벨, 킬/데스, CS
+// - 위 파랑, 아래 빨강. 줄마다 초상화(챔피언 첫 글자), 챔피언 이름, 닉네임(내 줄 강조), 아이템, 레벨, 킬/데스, CS
+//   (안개 속 상대의 아이템은 마지막으로 봤을 때의 것, shared/vision.js)
 // - 죽은 챔피언은 롤처럼 초상화가 회색이 되고 그 위에 부활까지 남은 초가 크게 보인다
 // - 위쪽: 게임 시간, 승리 조건
 // scoreboardRows는 그리기와 분리된 순수 함수라 client/scripts/check.js에서 검사한다.
+import { drawItemSlots } from './itemIcon.js';
 import { getChampion, matchRuleText, MATCH } from '@lol1v1/shared';
 
+const ITEM_LAYOUT = { size: 26, gap: 4, cols: 6 };
+const ITEMS_W = 6 * 26 + 5 * 4;
 const TEAM_ORDER = ['blue', 'red'];
 const COLORS = { blue: { main: '#4a90ff', text: '#9fc4ff' }, red: { main: '#ff5a5a', text: '#ffaaaa' } };
 
@@ -25,6 +29,7 @@ export function scoreboardRows(state, myId) {
       kills: p.kills ?? 0,
       deaths: p.deaths ?? 0,
       cs: p.cs ?? 0,
+      items: p.items ?? [],
       dead: !!p.dead,
       respawn: p.dead ? Math.max(0, Math.ceil(p.respawnTimer ?? 0)) : null,
     };
@@ -39,7 +44,7 @@ function formatTime(sec) {
 /** 점수판 그리기 (화면 고정 좌표) */
 export function drawScoreboard(ctx, width, height, state, myId) {
   const rows = scoreboardRows(state, myId);
-  const w = 620;
+  const w = 740;
   const rowH = 64;
   const headH = 64;
   const colH = 26;
@@ -72,11 +77,12 @@ export function drawScoreboard(ctx, width, height, state, myId) {
   ctx.stroke();
 
   // 열 제목
-  const cols = { level: x + 380, kd: x + 470, cs: x + 560 };
+  const cols = { items: x + 270, level: x + 500, kd: x + 590, cs: x + 680 };
   const cy = y + headH + colH / 2 - 8;
   ctx.font = '12px sans-serif';
   ctx.fillStyle = '#8a96a8';
   ctx.textAlign = 'center';
+  ctx.fillText('아이템', cols.items + ITEMS_W / 2, cy);
   ctx.fillText('레벨', cols.level, cy);
   ctx.fillText('킬 / 데스', cols.kd, cy);
   ctx.fillText('CS', cols.cs, cy);
@@ -121,6 +127,8 @@ export function drawScoreboard(ctx, width, height, state, myId) {
     ctx.font = '12px sans-serif';
     ctx.fillStyle = r.dead ? '#666' : c.text;
     ctx.fillText(r.champion, x + 80, mid + 11);
+
+    drawItemSlots(ctx, cols.items, mid - ITEM_LAYOUT.size / 2, r.items, ITEM_LAYOUT);
 
     // 값
     ctx.textAlign = 'center';

@@ -3,6 +3,7 @@ import { getChampion, DEFAULT_CHAMPION } from './champions/index.js';
 import { createSkillStates } from './skills.js';
 import { createSummonerStates } from './summoners.js';
 import { ECONOMY } from './economy.js';
+import { emptyItems } from './items.js';
 
 /**
  * @param {object} opts
@@ -17,6 +18,7 @@ import { ECONOMY } from './economy.js';
  */
 export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPION, isDummy = false, skillLevel = 0 }) {
   const champ = getChampion(championId);
+  const items = emptyItems();
   return {
     id,
     name,
@@ -88,6 +90,12 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     lastChampionHit: null, // 마지막으로 나에게 피해를 준 적 챔피언 { id, time } (처치 인정용)
     gold: ECONOMY.startingGold, // 골드 (economy.js). 소수점까지 쌓이고 화면에는 정수로
     cs: 0, // 미니언 막타 수
+    items, // 아이템 6칸 [번호, …], 빈 칸은 0 (items.js). 능력치는 위 값들에 더해져 있다
+    seenItems: items, // 상대가 마지막으로 본 내 아이템 (vision.js, 점수판)
+    shopUndo: [], // 되돌릴 수 있는 구매·판매 기록 (items.js)
+    itemMoveSpeed: 0, // 아이템 이동속도 (movement.js)
+    itemMoveSpeedPercent: 0, // 아이템 이동속도 비율
+    hpRegenBase: 0, // 아이템: 기본 체력 회복 증가 비율 (1 = +100%, regen.js)
     kills: 0, // 상대가 죽은 횟수 (포탑·미니언에게 죽어도 센다, match.js)
     deaths: 0, // 내가 죽은 횟수
     damageDealt: 0, // 상대 챔피언에게 실제로 준 피해 (결과 화면 통계, match.js)

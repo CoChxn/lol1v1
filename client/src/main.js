@@ -3,11 +3,12 @@
 // - 연습 모드: 혼자 허수아비와 (게임 로직을 브라우저에서 실행, 개발자 모드 사용 가능)
 // - 온라인 대전: 서버 대기열 → 매치룸 배정 (4-1) → 서버가 게임을 돌리고 상태를 보낸다 (4-2).
 //   온라인 게임 중에는 브라우저에서 update를 돌리지 않고, 입력만 서버로 보내고 받은 상태를 그린다.
-import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, matchReasonText, isRecallWindup, fogView, rosterOf } from '@lol1v1/shared';
+import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, matchReasonText, isRecallWindup, SHOP_INPUTS, fogView, rosterOf } from '@lol1v1/shared';
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
-import { pickLevelButton } from './render/skillBar.js';
+import { createShop } from './ui/shop.js';
+import { pickLevelButton, pickShopArea } from './render/skillBar.js';
 import { findUnit } from './render/targetPanel.js';
 import { createDevMode } from './dev/devMode.js';
 import { createStatPanel } from './dev/statPanel.js';
@@ -253,9 +254,9 @@ function backToGame() {
 /** 온라인 시작 카운트다운 남은 초 (없으면 0) */
 const onlineCountdown = () => (isOnlineGame() ? latestState?.countdown ?? 0 : 0);
 
-/** 지금 막혀 있는 입력인지: 시작 카운트다운·귀환 준비 동작 중에는 스킬 찍기(와 개발자 입력)만 된다 (판정은 shared가 한다) */
+/** 지금 막혀 있는 입력인지: 시작 카운트다운·귀환 준비 동작 중에는 스킬 찍기·상점(과 개발자 입력)만 된다 (판정은 shared가 한다) */
 function inputBlocked(input) {
-  if (input.type === 'levelSkill' || input.type === 'debug') return false;
+  if (input.type === 'levelSkill' || input.type === 'debug' || SHOP_INPUTS.includes(input.type)) return false;
   if (onlineCountdown() > 0) return true;
   if (input.type === 'surrender') return false; // 항복은 귀환 준비 동작 중에도 된다
   const me = hudState().players[myId];
@@ -308,6 +309,10 @@ const statPanel = createStatPanel({
   },
 });
 
+// 상점 (P): 게임 화면에서만. 결과 화면·메뉴로 가면 닫힌다 (render)
+const shop = createShop({ onInput: sendInput });
+const inGameScreen = () => (isPractice() || isOnlineGame()) && lobbyUI.current === 'hidden';
+
 const inputControl = setupInput(canvas, {
   screenToWorld: (sx, sy) => renderer.camera.screenToWorld(sx, sy),
   pickEnemy,
@@ -315,11 +320,13 @@ const inputControl = setupInput(canvas, {
   isDevMode: devActive,
   getCastMode,
   pickLevelButton,
+  pickShopArea,
+  onToggleShop: () => inGameScreen() && shop.toggle(),
   pickMinimap: (sx, sy, clamp) => renderer.pickMinimap(sx, sy, clamp),
   onMinimapPan: (x, y) => cameraControl.minimapPan(x, y),
   onMinimapRelease: () => cameraControl.minimapRelease(),
   // Tab 점수판 (5-4): 연습·온라인 게임 화면에서만 (결과 화면·메뉴·확인 창이 떠 있으면 안 됨)
-  canScoreboard: () => (isPractice() || isOnlineGame()) && lobbyUI.current === 'hidden' && !settingsPanel.isOpen(),
+  canScoreboard: () => inGameScreen() && !settingsPanel.isOpen(),
   isMenuOpen: () => settingsPanel.isOpen(),
   // 대상 정보창
   pickUnit,
@@ -339,7 +346,8 @@ const inputControl = setupInput(canvas, {
     if (input.type === 'move') renderer.clickMarker.show(input.x, input.y);
     if (input.type === 'attackMove') renderer.clickMarker.show(input.x, input.y, '255, 90, 90');
   },
-});// 설정 창을 열면 조준·어택땅·누르고 있던 키를 모두 푼다
+});
+// 설정 창을 열면 조준·어택땅·누르고 있던 키를 모두 푼다
 settingsPanel.onOpen(() => inputControl.cancelAll());
 
 
@@ -388,6 +396,7 @@ startLoop({
     // 대상이 사라지면(미니언 죽음·포탑 파괴·게임이 바뀜) 정보창을 닫는다
     if (selectedId && !findUnit(isOnlineGame() ? hudState() : view, selectedId)) selectedId = null;
     checkMatchEnd();
+    shop.update(inGameScreen() ? hudState().players[myId] ?? null : null, state.map);
   },
 });
 

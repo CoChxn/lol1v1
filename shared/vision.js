@@ -64,13 +64,27 @@ const OWN_EVENTS = new Set(['gold', 'xp', 'levelUp']);
 // 점수판·위쪽 정보에 쓰는 챔피언 공개 값 (시야와 상관없이 보낸다. 롤 점수판처럼)
 const ROSTER_FIELDS = ['id', 'name', 'team', 'championId', 'level', 'kills', 'deaths', 'cs', 'dead', 'respawnTimer'];
 
-/** 모든 챔피언의 공개 값 { [id]: { id, name, team, championId, level, kills, deaths, cs, dead, respawnTimer } } */
-export function rosterOf(state) {
+/** 아이템이 바뀐 챔피언이 상대에게 보이면, 상대가 아는 아이템(seenItems)을 새로 맞춘다. players를 직접 바꾼다 (update.js) */
+export function updateSeenItems(state) {
+  for (const id in state.players) {
+    const p = state.players[id];
+    if (p.seenItems === p.items) continue;
+    const enemy = p.team === 'blue' ? 'red' : 'blue';
+    if (visibleSet(state, enemy).has(id)) p.seenItems = p.items;
+  }
+}
+
+/**
+ * 모든 챔피언의 공개 값 { [id]: { id, name, team, championId, level, kills, deaths, cs, dead, respawnTimer, items } }
+ * @param {string} [team]  보는 팀. 있으면 상대의 아이템은 마지막으로 봤을 때의 것
+ */
+export function rosterOf(state, team) {
   const roster = {};
   for (const id in state.players ?? {}) {
     const p = state.players[id];
     const r = {};
     for (const f of ROSTER_FIELDS) r[f] = p[f];
+    r.items = team && p.team !== team ? p.seenItems : p.items;
     roster[id] = r;
   }
   return roster;
@@ -86,8 +100,8 @@ export function rosterOf(state) {
  * - 경기가 끝났으면 안개 없이 모두 보낸다 (결과 화면 통계)
  */
 export function fogView(state, team) {
-  const roster = rosterOf(state);
-  if (state.match?.ended) return { ...state, roster };
+  if (state.match?.ended) return { ...state, roster: rosterOf(state) };
+  const roster = rosterOf(state, team);
 
   const sources = visionSources(state, team);
   const visible = visibleSet(state, team, sources);

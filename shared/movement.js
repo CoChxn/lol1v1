@@ -25,8 +25,8 @@ export function applySoftCap(v) {
  * 이후 soft cap 적용.
  */
 export function computeMoveSpeed(player) {
-  let flat = 0;
-  let percent = player.homeguard?.bonus ?? 0; // 민병대 (homeguard.js)
+  let flat = player.itemMoveSpeed ?? 0; // 아이템 (items.js)
+  let percent = (player.homeguard?.bonus ?? 0) + (player.itemMoveSpeedPercent ?? 0); // 민병대 (homeguard.js) + 아이템
   let mult = 1;
   let slow = 0;
   for (const e of player.effects) {

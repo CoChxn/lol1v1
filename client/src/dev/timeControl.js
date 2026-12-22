@@ -49,7 +49,7 @@ export function createTimeControl(isDevMode) {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const key = e.key.toLowerCase();
-    if (key === 'p') control.togglePause();
+    if (key === 'o') control.togglePause();
     else if (key === 'n') control.stepOnce();
     else if (key === 'm') control.cycleSpeed();
   });

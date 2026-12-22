@@ -4,8 +4,10 @@
 //   왼쪽: 능력치 2열 × 4줄 (공격력·주문력 / 방어력·마법 저항력 / 공격속도·스킬 가속 / 치명타 확률·이동속도)
 //   가운데: 초상화 + 왼쪽 아래 레벨 배지 (미니언은 업그레이드 횟수)
 //   오른쪽: CS·킬/데스, 체력 막대(아군 초록·적 빨강), 마나 막대 (닉네임·챔피언 이름 줄은 없음)
-// (아래 효과 칸, 아이템 칸은 나중에)
+//   마나 막대 아래: 아이템 6칸 (챔피언만. 다른 유닛은 어두운 빈 칸)
+// (아래 효과 칸은 나중에)
 // targetInfo는 그리기와 분리된 순수 함수라 client/scripts/check.js에서 검사한다.
+import { drawItemSlots } from './itemIcon.js';
 import { getChampion, TURRET, totalShield } from '@lol1v1/shared';
 
 const MINION_SHORT = { melee: '근', caster: '원', cannon: '포' };
@@ -32,7 +34,7 @@ export function targetInfo(state, id, myId) {
   if (!found) return null;
   const { kind, unit: u } = found;
   const myTeam = state.players?.[myId]?.team;
-  const base = { kind, team: u.team, ally: u.team === myTeam, hp: Math.max(0, u.hp ?? 0), maxHp: u.maxHp ?? 0, shield: totalShield(u) };
+  const base = { kind, team: u.team, ally: u.team === myTeam, hp: Math.max(0, u.hp ?? 0), maxHp: u.maxHp ?? 0, shield: totalShield(u), items: kind === 'champion' ? u.items ?? null : null };
   if (kind === 'champion') {
     const champ = getChampion(u.championId);
     return {
@@ -52,7 +54,7 @@ export function targetInfo(state, id, myId) {
         mr: u.magicResist,
         as: u.attackSpeed,
         haste: u.abilityHaste ?? 0,
-        crit: u.critChance ?? 0,
+        crit: Math.min(u.critChance ?? 0, 1),
         ms: u.moveSpeed,
       },
     };
@@ -204,5 +206,6 @@ export function drawTargetPanel(ctx, x, y, info) {
   };
   bar(y + 30, info.hp, info.maxHp, info.ally ? '#3fae4a' : '#c23b3b', info.shield);
   bar(y + 49, info.mana, info.maxMana, '#3b6fd1');
+  drawItemSlots(ctx, rx, y + 71, info.items, { size: 18, gap: 2.4, cols: 6 });
   ctx.restore();
 }

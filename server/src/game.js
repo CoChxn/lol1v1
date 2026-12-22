@@ -7,10 +7,10 @@
 // - 전송용 상태 (snapshot): 화면에 필요한 값만. 미니언은 줄인 값, 좌표·미니언 체력은 소수 첫째 자리까지.
 //   서버 내부용 값(최근 피해 기록, 웨이브 대기열, 맵)은 빼고, 맵은 게임 시작 때 한 번만 보낸다.
 import { LIMITS } from './limits.js';
-import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill, endMatch, opponentTeam, fogView, rosterOf } from '@lol1v1/shared';
+import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill, endMatch, opponentTeam, fogView, rosterOf, getItem, SHOP, SHOP_INPUTS, handleShopInput } from '@lol1v1/shared';
 
 // 시작 카운트다운 (5-1): 이 시간 동안 게임은 멈춰 있다 (게임 시간·미니언 일정·자동 골드 모두).
-// 입력은 스킬 찍기(levelSkill)만 처리하고 나머지는 버린다. 전송 상태에는 countdown(남은 초)을 넣고,
+// 입력은 스킬 찍기(levelSkill)와 상점(buy·sell·undo)만 처리하고 나머지는 버린다. 전송 상태에는 countdown(남은 초)을 넣고,
 // time은 -countdown으로 보내서(0을 향해 늘어남) 클라이언트 보간이 같은 시각 상태를 버리지 않게 한다.
 export const START_COUNTDOWN = 3;
 
@@ -48,6 +48,16 @@ export function sanitizeInput(playerId, raw, { allowDebug = false, map = null } 
     if (!SKILL_KEYS.includes(raw.skill)) return null;
     return { playerId, type: t, skill: raw.skill };
   }
+  if (t === 'buy') {
+    if (!Number.isInteger(raw.itemId) || !getItem(raw.itemId)) return null;
+    return { playerId, type: t, itemId: raw.itemId };
+  }
+  if (t === 'sell') {
+    if (!Number.isInteger(raw.slot) || raw.slot < 0 || raw.slot >= SHOP.slots) return null;
+    if (!Number.isInteger(raw.itemId) || !getItem(raw.itemId)) return null;
+    return { playerId, type: t, slot: raw.slot, itemId: raw.itemId };
+  }
+  if (t === 'undo') return { playerId, type: t };
   if (t === 'cast') {
     if (!SKILL_KEYS.includes(raw.skill) || !okPos(raw.x, raw.y)) return null;
     return { playerId, type: t, skill: raw.skill, x: raw.x, y: raw.y };
@@ -77,7 +87,8 @@ function roundPos(o) {
 const MINION_FIELDS = ['id', 'minionType', 'team', 'x', 'y', 'hp', 'maxHp', 'ghosted', 'attackTargetId', 'attackState', 'upgrade'];
 
 // 챔피언에서 서버만 쓰는 값: 보내지 않는다 (화면 코드에서 필요해지면 여기서 뺀다)
-const SERVER_ONLY_FIELDS = ['avoidSide', 'avoidTicks', 'patrolAnchor', 'lastChampionHit', 'attackWindupKeepRange', 'attackMoveWalking'];
+const SERVER_ONLY_FIELDS = ['avoidSide', 'avoidTicks', 'patrolAnchor', 'lastChampionHit', 'attackWindupKeepRange', 'attackMoveWalking', 'seenItems', 'shopUndo',
+  'itemMoveSpeed', 'itemMoveSpeedPercent', 'hpRegenBase', 'growthAttackSpeed', 'attackWindupTargetId', 'revealed'];
 
 /** 전송용 상태: 화면에 필요한 값만 */
 export function snapshot(state) {
@@ -88,6 +99,8 @@ export function snapshot(state) {
     for (const f of SERVER_ONLY_FIELDS) delete players[id][f];
     // 민병대: 화면에는 있는지만 필요하다 (속도는 moveSpeed로 간다)
     players[id].homeguard = !!p.homeguard;
+    if (p.shopUndo.length) players[id].canUndo = true; // 상점 되돌리기 버튼
+    if (isNum(p.gold)) players[id].gold = Math.floor(p.gold * 10) / 10; // 내림: 살 수 있는지 화면과 서버가 다르게 보지 않게
   }
   const minions = {};
   for (const id in state.minions) {
@@ -130,14 +143,15 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
   const ids = new Set(players.map((p) => p.id));
   let remaining = Math.max(0, countdown); // 시작 카운트다운 남은 시간
 
-  /** 카운트다운 중 스킬 찍기: 그 챔피언만 복사해서 바꾼다 (게임은 진행하지 않음) */
-  function levelSkillNow(input) {
+  /** 카운트다운 중 스킬 찍기·상점: 그 챔피언만 복사해서 바꾼다 (게임은 진행하지 않음) */
+  function prepareNow(input) {
     const p = state.players[input.playerId];
     if (!p) return;
     const skills = {};
     for (const k in p.skills) skills[k] = { ...p.skills[k] };
     const copy = { ...p, skills };
-    if (levelUpSkill(copy, input.skill)) state = { ...state, players: { ...state.players, [copy.id]: copy } };
+    const done = input.type === 'levelSkill' ? levelUpSkill(copy, input.skill) : handleShopInput(copy, input, state.map);
+    if (done) state = { ...state, players: { ...state.players, [copy.id]: copy } };
   }
 
   /** 전송용 상태 + 카운트다운. view: 보낼 상태 (기본은 안개 없는 전체) */
@@ -174,10 +188,10 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
       return true;
     },
 
-    /** 한 틱 진행 (카운트다운 중에는 스킬 찍기만) */
+    /** 한 틱 진행 (카운트다운 중에는 스킬 찍기·상점만) */
     step() {
       if (remaining > 0) {
-        for (const input of inputs) if (input.type === 'levelSkill') levelSkillNow(input);
+        for (const input of inputs) if (input.type === 'levelSkill' || SHOP_INPUTS.includes(input.type)) prepareNow(input);
         inputs = [];
         remaining -= TICK_DT;
         if (remaining < 1e-6) remaining = 0;
