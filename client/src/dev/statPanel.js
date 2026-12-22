@@ -20,6 +20,7 @@ const FIELDS = [
   ['baseMoveSpeed', '기본 이동속도', 5, 0],
   ['slowResist', '둔화 저항 (0~1)', 0.05, 2],
   ['tenacity', '강인함 (0~1)', 0.05, 2],
+  ['lifeSteal', '흡혈 (0~1)', 0.05, 2],
   ['hpRegen', '체력 회복 (5초당)', 1, 2],
   ['manaRegen', '마나 회복 (5초당)', 1, 2],
   ['gold', '골드', 100, 0],
@@ -175,6 +176,12 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     const b = document.createElement('button');
     b.textContent = label;
     b.onclick = () => send({ action: 'addCC', cc });
+    grid.appendChild(b);
+  }
+  for (const [label, input] of [['보호막 200 5초', { action: 'addShield', value: 200, duration: 5 }], ['회복 100', { action: 'heal', value: 100 }]]) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => send(input);
     grid.appendChild(b);
   }
   const clear = document.createElement('button');

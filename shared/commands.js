@@ -99,7 +99,7 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
     return;
   }
   if (cmd.type === 'debug') {
-    applyDebugInput(players, player, cmd, map, bodies);
+    applyDebugInput(players, player, cmd, map, bodies, ctx);
     return;
   }
   // 귀환 중: 이동·평타·어택땅·정지는 귀환을 끊는다. 스킬은 실제로 시전될 때만 (아래)

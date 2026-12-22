@@ -6,7 +6,7 @@
 //   오른쪽: CS·킬/데스, 체력 막대(아군 초록·적 빨강), 마나 막대 (닉네임·챔피언 이름 줄은 없음)
 // (아래 효과 칸, 아이템 칸은 나중에)
 // targetInfo는 그리기와 분리된 순수 함수라 client/scripts/check.js에서 검사한다.
-import { getChampion, TURRET } from '@lol1v1/shared';
+import { getChampion, TURRET, totalShield } from '@lol1v1/shared';
 
 const MINION_SHORT = { melee: '근', caster: '원', cannon: '포' };
 const TEAM_FILL = { blue: '#4a90ff', red: '#ff5a5a' };
@@ -32,7 +32,7 @@ export function targetInfo(state, id, myId) {
   if (!found) return null;
   const { kind, unit: u } = found;
   const myTeam = state.players?.[myId]?.team;
-  const base = { kind, team: u.team, ally: u.team === myTeam, hp: Math.max(0, u.hp ?? 0), maxHp: u.maxHp ?? 0 };
+  const base = { kind, team: u.team, ally: u.team === myTeam, hp: Math.max(0, u.hp ?? 0), maxHp: u.maxHp ?? 0, shield: totalShield(u) };
   if (kind === 'champion') {
     const champ = getChampion(u.championId);
     return {
@@ -181,12 +181,18 @@ export function drawTargetPanel(ctx, x, y, info) {
 
   // 체력·마나 막대
   const barW = w - (rx - x) - 10;
-  const bar = (by0, value, max, color) => {
+  const bar = (by0, value, max, color, shield = 0) => {
     ctx.fillStyle = value === null ? '#151922' : '#1f242e'; // 없는 막대는 더 어둡게 (0이면 빈 막대)
     ctx.fillRect(rx, by0, barW, 15);
     if (value !== null && max > 0) {
+      const full = Math.max(max, value + shield); // 보호막은 체력 뒤에 흰색으로
+      const fw = barW * Math.max(value / full, 0);
       ctx.fillStyle = color;
-      ctx.fillRect(rx, by0, barW * Math.min(Math.max(value / max, 0), 1), 15);
+      ctx.fillRect(rx, by0, fw, 15);
+      if (shield > 0) {
+        ctx.fillStyle = '#aab4c4';
+        ctx.fillRect(rx + fw, by0, (barW * shield) / full, 15);
+      }
     }
     ctx.strokeStyle = '#000';
     ctx.lineWidth = 1;
@@ -194,9 +200,9 @@ export function drawTargetPanel(ctx, x, y, info) {
     ctx.textAlign = 'center';
     ctx.font = 'bold 11px sans-serif';
     ctx.fillStyle = value === null ? MISSING_TEXT : '#fff';
-    ctx.fillText(value === null ? '—' : `${Math.ceil(value)} / ${Math.round(max)}`, rx + barW / 2, by0 + 8);
+    ctx.fillText(value === null ? '—' : `${Math.ceil(value)}${shield > 0 ? ` (+${Math.ceil(shield)})` : ''} / ${Math.round(max)}`, rx + barW / 2, by0 + 8);
   };
-  bar(y + 30, info.hp, info.maxHp, info.ally ? '#3fae4a' : '#c23b3b');
+  bar(y + 30, info.hp, info.maxHp, info.ally ? '#3fae4a' : '#c23b3b', info.shield);
   bar(y + 49, info.mana, info.maxMana, '#3b6fd1');
   ctx.restore();
 }

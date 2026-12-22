@@ -3,7 +3,7 @@
 // player·players는 update에서 복사한 객체라 직접 바꿔도 된다.
 import { addEffect } from './effects.js';
 import { applyCC } from './cc.js';
-import { applyDamage, spendMana, restoreFull } from './combat.js';
+import { applyDamage, addShield, heal, spendMana, restoreFull } from './combat.js';
 import { clampToMap, resolveOverlap } from './movement.js';
 import { cancelAttack } from './attack.js';
 import { DUMMY_MODES } from './dummyAI.js';
@@ -30,6 +30,7 @@ export const DEBUG_STATS = {
   baseMoveSpeed: { min: 0 },
   slowResist: { min: 0, max: () => 1 },
   tenacity: { min: 0, max: () => 1 },
+  lifeSteal: { min: 0, max: () => 1 },
   hpRegen: { min: 0 },
   manaRegen: { min: 0 },
   gold: { min: 0 },
@@ -63,7 +64,7 @@ export function setStat(player, stat, value) {
  * @param {object} map
  * @param {object} [bodies]  몸 충돌 대상 (순간이동 뒤 겹침 밀어내기). 없으면 players
  */
-export function applyDebugInput(players, player, input, map, bodies = players) {
+export function applyDebugInput(players, player, input, map, bodies = players, ctx = null) {
   const { action } = input;
   const target = input.targetId ? players[input.targetId] : player;
   if (!target) return;
@@ -80,11 +81,13 @@ export function applyDebugInput(players, player, input, map, bodies = players) {
     let dirX = target.x - (from?.x ?? target.x);
     const dirY = target.y - (from?.y ?? target.y);
     if (dirX === 0 && dirY === 0) dirX = 1;
-    if (kind === 'knockback' ? distance >= 0 : duration > 0) applyCC(target, { kind, duration, distance, dirX, dirY }, null);
+    if (kind === 'knockback' ? distance >= 0 : duration > 0) applyCC(target, { kind, duration, distance, dirX, dirY }, ctx);
   } else if (action === 'clearEffects') {
     target.effects = [];
     target.cc = [];
-  }
+    target.shields = [];
+  } else if (action === 'addShield') addShield(target, input.value, input.duration);
+  else if (action === 'heal') heal(target, input.value, ctx);
   else if (action === 'setFlag') {
     if (DEBUG_FLAGS.includes(input.flag)) {
       target[input.flag] = !!input.value;

@@ -45,6 +45,22 @@ const SKILL_SCHEMA = {
 
 // 효과 종류별 규칙 (effects 배열의 원소)
 const EFFECT_SCHEMAS = {
+  // 시전자 회복·보호막 (combat.js): 기본량(레벨별) + 계수
+  heal: {
+    type: { type: 'string' },
+    base: { type: 'levels', min: 0 },
+    adRatio: { type: 'number', min: 0, optional: true },
+    bonusAdRatio: { type: 'number', min: 0, optional: true },
+    apRatio: { type: 'number', min: 0, optional: true },
+  },
+  shield: {
+    type: { type: 'string' },
+    base: { type: 'levels', min: 0 },
+    adRatio: { type: 'number', min: 0, optional: true },
+    bonusAdRatio: { type: 'number', min: 0, optional: true },
+    apRatio: { type: 'number', min: 0, optional: true },
+    duration: { type: 'number', minExclusive: 0 },
+  },
   projectile: {
     type: { type: 'string' },
     speed: { type: 'number', minExclusive: 0 },

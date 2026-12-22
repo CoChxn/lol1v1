@@ -416,6 +416,9 @@ function handleEvents(events) {
     if (ev.type === 'manaRestore' && target && ev.amount > 0) {
       renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
     }
+    if (ev.type === 'heal' && target && ev.amount >= 1) {
+      renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
+    }
     // 내 골드(막타한 미니언 자리)·레벨업
     if (ev.type === 'gold' && ev.targetId === myId) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y + (ev.plate ? 10 : -50) });
     if (ev.type === 'plateBroken') renderer.plateEffects.add(ev); // 포탑 방패 깨짐

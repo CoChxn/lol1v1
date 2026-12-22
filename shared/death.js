@@ -66,6 +66,7 @@ export function killChampion(player) {
   player.attackTimerTotal = 0;
   player.effects = [];
   player.cc = [];
+  player.shields = [];
   player.homeguard = null;
   player.marks = [];
   player.passive = { stacks: 0, remaining: 0 };

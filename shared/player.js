@@ -35,6 +35,8 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     effects: [], // 지속 효과 목록 (effects.js)
     hp: champ.maxHp,
     maxHp: champ.maxHp,
+    shields: [], // 보호막 [{ amount, remaining, total }] (combat.js)
+    lifeSteal: 0, // 흡혈 (0~1): 평타 피해의 비율만큼 회복 (combat.js)
     mana: champ.maxMana,
     maxMana: champ.maxMana,
     armor: champ.armor, // 방어력

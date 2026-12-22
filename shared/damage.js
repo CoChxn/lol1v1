@@ -1,9 +1,10 @@
 // 데미지 계산과 난수.
 // - 평타: 공격력(AD) 100% 물리 피해 → 치명타 → 방어력으로 감소 → 적중 시 효과(on-hit)
-// - 데미지 이벤트: { type: 'damage', damageType: 'physical' | 'magic' | 'true', amount, raw, crit, skill? }
+// - 데미지 이벤트: { type: 'damage', damageType: 'physical' | 'magic' | 'true', amount, raw, crit, shielded?, skill? }
+//   amount: 실제로 들어간 피해 (보호막이 막은 것 포함), shielded: 그중 보호막이 막은 양 (막았을 때만)
 // - 난수는 Math.random 대신 게임 상태에 저장된 시드로 만든다.
 //   같은 상태 + 같은 입력이면 서버·테스트에서 항상 같은 결과가 나온다 (update가 순수 함수로 유지됨).
-import { applyDamage } from './combat.js';
+import { applyDamage, damageResult, applyLifeSteal } from './combat.js';
 
 /**
  * 방어력에 따른 피해 배율
@@ -93,9 +94,10 @@ const ON_HIT_EFFECTS = [];
 export function dealAttackDamage(attacker, target, hit, ctx) {
   const raw = hit.crit ? hit.raw * hit.critDamage : hit.raw;
   const damageType = hit.damageType ?? 'physical'; // 포탑을 때리면 마법 피해일 수 있다 (attack.js structureHit)
-  const amount = applyDamage(target, mitigate(raw, damageType, target));
+  const dealt = applyDamage(target, mitigate(raw, damageType, target));
   // raw: 방어력 적용 전 피해, amount: 실제로 들어간 피해 (무적이면 0)
-  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, amount, crit: hit.crit });
+  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit: hit.crit });
+  applyLifeSteal(attacker, target, dealt.amount, ctx);
   for (const effect of ON_HIT_EFFECTS) effect(attacker, target, ctx);
 }
 
@@ -109,6 +111,6 @@ export function dealAttackDamage(attacker, target, hit, ctx) {
  * @param {object} [extra]  이벤트에 덧붙일 정보 (예: { mark: true })
  */
 export function dealSkillDamage(attacker, target, raw, damageType, skill, ctx, extra = {}) {
-  const amount = applyDamage(target, mitigate(raw, damageType, target));
-  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, amount, crit: false, skill, ...extra });
+  const dealt = applyDamage(target, mitigate(raw, damageType, target));
+  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit: false, skill, ...extra });
 }

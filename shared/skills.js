@@ -12,6 +12,7 @@
 //   targets: 'all' = 챔피언 + 미니언, 'champions' = 챔피언만, ['champion', 'turret'] 처럼 목록이면 그 종류만.
 //   포탑은 목록에 'turret'이 있을 때만 맞는다 (부서진 포탑은 통과)
 //         blink (조준한 위치로 순간이동)
+//         heal·shield (시전자 회복·보호막, combat.js)
 //         homingProjectile (자동 대상 선택 → 유도 투사체)
 //         → 적중 시 onHit: damage(physical·magic·true), reduceCooldowns, applyMark(표식, marks.js), reveal(시야),
 //           stun·root·knockback(군중 제어, cc.js. 밀어내는 방향은 투사체 방향)
@@ -19,7 +20,7 @@
 // player·projectile은 update에서 복사한 객체라 직접 바꿔도 된다.
 import { getChampion } from './champions/index.js';
 import { SKILL_KEYS, SKILL_MAX_LEVEL, skillMaxLevel } from './champions/validate.js';
-import { spendMana } from './combat.js';
+import { spendMana, heal, addShield } from './combat.js';
 import { cancelWindup } from './attack.js';
 import { dealSkillDamage, damageRaw } from './damage.js';
 import { clampToMap, resolveOverlap } from './movement.js';
@@ -213,6 +214,18 @@ const EFFECTS = {
     return null;
   },
 
+  // 시전자 회복 (기본 회복량 + 계수, 피해와 같은 계산식)
+  heal(player, effect, cast, data, level, players, map, ctx) {
+    heal(player, damageRaw(player, effect, level), ctx);
+    return null;
+  },
+
+  // 시전자 보호막 (기본량 + 계수, duration초)
+  shield(player, effect, cast, data, level) {
+    addShield(player, damageRaw(player, effect, level), effect.duration);
+    return null;
+  },
+
   // 유도 투사체: 대상이 없으면 나가지 않는다
   homingProjectile(player, effect, cast, data, level, players) {
     const target = pickHomingTarget(player, players, effect);
@@ -260,7 +273,7 @@ const EFFECTS = {
  * 시전 진행. 시전 시간이 끝나면 효과를 발동하고, 새 투사체 목록을 돌려준다.
  * @returns {object[]} 새 투사체들(아이디 없음)
  */
-export function updateCasting(player, dt, players, map) {
+export function updateCasting(player, dt, players, map, ctx) {
   const c = player.casting;
   if (!c) return [];
   if (player.hp <= 0) {
@@ -275,7 +288,7 @@ export function updateCasting(player, dt, players, map) {
   const level = player.skills[c.skill].level;
   const spawned = [];
   for (const effect of data.effects) {
-    const out = EFFECTS[effect.type]?.(player, effect, c, data, level, players, map);
+    const out = EFFECTS[effect.type]?.(player, effect, c, data, level, players, map, ctx);
     if (out) spawned.push(out);
   }
   return spawned;

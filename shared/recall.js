@@ -8,7 +8,7 @@
 //   - 시작할 수 없는 때: 죽어 있을 때, 스킬 시전 중일 때, 기절·속박·밀어내기 중일 때. 이미 귀환 중이면 무시 (처음부터 다시 시작하지 않음)
 //   - 시작하면 하던 이동·평타(선딜레이 포함)·선입력을 모두 멈춘다
 //   - 끊기는 경우: 이동·평타·어택땅·정지 명령, 실제로 시전된 스킬, 사용된 소환사 주문(commands.js),
-//     피해를 받음(챔피언·미니언·포탑 모두), 기절·속박·밀어내기(cc.js), 죽음
+//     피해를 받음(챔피언·미니언·포탑 모두, 보호막이 전부 막으면 안 끊김), 기절·속박·밀어내기(cc.js), 죽음
 //   - 이벤트: recallStart / recallCancel / recallDone
 // 진영 회복:
 //   - 우리 진영 시작 지점 중심 fountainRadius 안에 있으면 초당 최대 체력·마나의 일정 비율 회복 (살아 있을 때만)
@@ -16,6 +16,7 @@
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 import { orderStop } from './attack.js';
 import { isImmobile } from './cc.js';
+import { fullyShielded } from './combat.js';
 import { resolveOverlap } from './movement.js';
 
 // 귀환·진영 데이터 (숫자 조정은 여기서)
@@ -70,8 +71,8 @@ export function updateRecall(player, map, ctx, dt, bodies) {
     cancelRecall(player, ctx);
     return;
   }
-  // 피해를 받았거나, 선입력해 둔 스킬이 시전됐으면 끊긴다
-  if (player.casting || ctx.events.some((ev) => ev.type === 'damage' && ev.targetId === player.id)) {
+  // 피해를 받았거나(보호막이 전부 막은 피해는 제외), 선입력해 둔 스킬이 시전됐으면 끊긴다
+  if (player.casting || ctx.events.some((ev) => ev.type === 'damage' && ev.targetId === player.id && !fullyShielded(ev))) {
     cancelRecall(player, ctx);
     return;
   }

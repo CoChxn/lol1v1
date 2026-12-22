@@ -1,4 +1,5 @@
-// 캐릭터 머리 위 표시: 닉네임, 체력바, 마나바.
+// 캐릭터 머리 위 표시: 닉네임, 체력바(보호막 포함), 마나바.
+import { totalShield } from '@lol1v1/shared';
 
 const BAR_WIDTH = 80;
 const HP_HEIGHT = 9;
@@ -24,16 +25,23 @@ export function drawOverhead(ctx, p, x, y, isMe) {
   ctx.fillRect(left - 2, hpTop - 2, BAR_WIDTH + 4, HP_HEIGHT + MANA_HEIGHT + 5);
 
   // 체력
-  const hpRatio = p.maxHp > 0 ? p.hp / p.maxHp : 0;
+  // 보호막은 체력 뒤에 흰색으로 이어 그린다. 합이 최대 체력을 넘으면 막대 전체가 그 합을 나타낸다 (롤과 같음)
+  const shield = totalShield(p);
+  const full = Math.max(p.maxHp, p.hp + shield);
+  const hpRatio = full > 0 ? p.hp / full : 0;
   ctx.fillStyle = '#2a2a2a';
   ctx.fillRect(left, hpTop, BAR_WIDTH, HP_HEIGHT);
   ctx.fillStyle = isMe ? HP_COLORS.me : HP_COLORS[p.team];
   ctx.fillRect(left, hpTop, BAR_WIDTH * hpRatio, HP_HEIGHT);
+  if (shield > 0) {
+    ctx.fillStyle = '#f2f5fa';
+    ctx.fillRect(left + BAR_WIDTH * hpRatio, hpTop, (BAR_WIDTH * shield) / full, HP_HEIGHT);
+  }
 
   // 체력 눈금
   ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-  for (let v = HP_TICK; v < p.maxHp; v += HP_TICK) {
-    const tx = left + Math.round((v / p.maxHp) * BAR_WIDTH);
+  for (let v = HP_TICK; v < full; v += HP_TICK) {
+    const tx = left + Math.round((v / full) * BAR_WIDTH);
     ctx.fillRect(tx, hpTop, 1, HP_HEIGHT);
   }
 

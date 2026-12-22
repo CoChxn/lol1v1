@@ -2,6 +2,7 @@
 import { movePlayer, computeMoveSpeed } from './movement.js';
 import { tickEffects } from './effects.js';
 import { updateCC } from './cc.js';
+import { tickShields } from './combat.js';
 import { dummyInputs } from './dummyAI.js';
 import { tickSkillCooldowns, updateCasting, updateSkillshot, updateHomingSkill } from './skills.js';
 import { tickMarks } from './marks.js';
@@ -101,6 +102,7 @@ export function update(state, inputs, dt) {
   // 0. 지속 효과·스킬 쿨타임·표식·패시브 시간 감소
   for (const id in players) {
     tickEffects(players[id], dt);
+    tickShields(players[id], dt); // 보호막 (combat.js)
     tickSkillCooldowns(players[id], dt);
     tickSummonerCooldowns(players[id], dt);
     tickMarks(players[id], dt);
@@ -149,7 +151,7 @@ export function update(state, inputs, dt) {
   // 2. 스킬 시전 진행 (시전 시간이 끝나면 발동하고, 그 틱에 바로 시전 중 선입력을 실행)
   for (const id in players) {
     const wasCasting = !!players[id].casting;
-    for (const shot of updateCasting(players[id], dt, skillUnits, state.map)) projectiles.push({ id: nextId++, ...shot });
+    for (const shot of updateCasting(players[id], dt, skillUnits, state.map, ctx)) projectiles.push({ id: nextId++, ...shot });
     if (wasCasting && !players[id].casting) runQueuedCommands(players, players[id], state.map, units);
   }
 

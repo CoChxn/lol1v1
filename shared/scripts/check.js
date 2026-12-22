@@ -22,6 +22,7 @@ import { RECALL, updateRecall } from '../recall.js';
 import { HOMEGUARD, homeguardEnd } from '../homeguard.js';
 import { plateGold } from '../plates.js';
 import { CC, applyCC, ccDuration } from '../cc.js';
+import { applyDamage, addShield, heal, totalShield } from '../combat.js';
 import { MATCH } from '../match.js';
 import { VISION, visibleSet, fogView } from '../vision.js';
 
@@ -2985,6 +2986,122 @@ try {
   console.log(`✓ 군중 제어 (기절·속박·밀어내기: 이동·평타·스킬·점멸·귀환 막기, 시전 중 스킬 유지, 마지막 명령 저장, 강인함 최소 ${CC.minDuration}초, 벽·포탑에서 멈춤, 유닛 통과, 미니언, 스킬 데이터)`);
 } catch (e) {
   fail(`군중 제어: ${e.message}`);
+}
+
+// 보호막·회복·흡혈
+try {
+  const id = 'ranger';
+  const eq = (v, e, msg, tol = 1e-6) => {
+    if (!(Math.abs(v - e) <= tol)) throw new Error(`${msg}: ${v} (예상 ${e})`);
+  };
+  const ok = (v, msg) => {
+    if (!v) throw new Error(msg);
+  };
+  const unit = (over = {}) => ({ ...createPlayer({ id: 'a', name: 'A', team: 'blue', ...laneToWorldTest(5000), championId: id }), hpRegen: 0, manaRegen: 0, ...over });
+
+  // 보호막: 먼저 끝나는 것부터, 남은 피해는 체력으로
+  let u = unit();
+  addShield(u, 100, 5);
+  addShield(u, 50, 2);
+  let r = applyDamage(u, 80);
+  eq(r.amount, 80, '들어간 피해');
+  eq(r.shielded, 80, '보호막이 막은 피해');
+  eq(u.hp, u.maxHp, '보호막이 막은 뒤 체력');
+  ok(u.shields.length === 1 && u.shields[0].total === 5, '먼저 끝나는 보호막부터 깎이지 않습니다');
+  eq(totalShield(u), 70, '남은 보호막');
+  r = applyDamage(u, 100);
+  eq(u.hp, u.maxHp - 30, '넘친 피해');
+  eq(r.amount, 100, '보호막 + 체력 피해');
+  ok(u.shields.length === 0, '다 깎인 보호막이 남아 있습니다');
+  u = unit({ invulnerable: true });
+  addShield(u, 50, 2);
+  eq(applyDamage(u, 30).amount + 50 - totalShield(u), 0, '무적이면 보호막도 안 깎임');
+  // 회복: 최대 체력까지, 죽었으면 안 됨
+  u = unit();
+  u.hp = u.maxHp - 30;
+  const ctx = { events: [] };
+  eq(heal(u, 100, ctx), 30, '최대 체력까지 회복');
+  eq(ctx.events[0].amount, 30, '회복 이벤트');
+  u.hp = 0;
+  eq(heal(u, 100, ctx), 0, '죽은 뒤 회복');
+
+  // 게임 안: 시간이 끝나면 사라짐, 방어력 적용 뒤 피해를 막음, 귀환은 전부 막으면 안 끊김
+  const make = (over = {}, gap = 300) => {
+    let q = createGameState();
+    q = addPlayer(q, unit(over));
+    return addPlayer(q, { ...createPlayer({ id: 'b', name: 'B', team: 'red', ...laneToWorldTest(5000 + gap), championId: id }), hpRegen: 0, critChance: 0 });
+  };
+  const dbg = (extra) => [{ playerId: 'a', type: 'debug', ...extra }];
+  let q = step(make(), dbg({ action: 'addShield', value: 200, duration: 1 }));
+  q = run3(q, 28);
+  eq(totalShield(q.players.a), 200, '끝나기 직전 보호막');
+  eq(totalShield(run3(q, 2).players.a), 0, '시간이 끝난 보호막');
+  const hitA = (q) => {
+    q = step(q, [{ playerId: 'b', type: 'attack', targetId: 'a' }]);
+    for (let i = 0; i < 90 && !q.events.some((e) => e.type === 'damage'); i++) q = step(q);
+    return { q, ev: q.events.find((e) => e.type === 'damage') };
+  };
+  q = step(make(), [{ playerId: 'a', type: 'recall' }]);
+  q = step(q, dbg({ action: 'addShield', value: 500, duration: 20 }));
+  let h = hitA(q);
+  const dmg = 60 * armorMultiplier(q.players.a.armor);
+  eq(h.ev.amount, dmg, '방어력 적용 뒤 피해');
+  eq(totalShield(h.q.players.a), 500 - dmg, '보호막에서 깎인 양');
+  ok(h.q.players.a.recall, '보호막이 전부 막았는데 귀환이 끊겼습니다');
+  q = step(make(), [{ playerId: 'a', type: 'recall' }]);
+  q = step(q, dbg({ action: 'addShield', value: 10, duration: 20 }));
+  ok(!hitA(q).q.players.a.recall, '체력이 깎였는데 귀환이 끊기지 않았습니다');
+
+  // 흡혈: 평타로 실제로 준 피해의 비율 (보호막이 막은 것 포함), 스킬·포탑은 없음
+  const attackB = (q, targetId = 'b') => {
+    q = step(q, [{ playerId: 'a', type: 'attack', targetId }]);
+    for (let i = 0; i < 90 && !q.events.some((e) => e.type === 'damage' && e.sourceId === 'a'); i++) q = step(q);
+    return q;
+  };
+  for (const shield of [0, 1000]) {
+    q = make({ hp: 100, lifeSteal: 0.2 });
+    addShield(q.players.b, shield, 30);
+    q = attackB(q);
+    eq(q.players.a.hp, 100 + 60 * armorMultiplier(q.players.b.armor) * 0.2, `흡혈 (상대 보호막 ${shield})`);
+    ok(q.events.some((e) => e.type === 'heal' && e.targetId === 'a'), '흡혈 회복 이벤트가 없습니다');
+  }
+  q = step(make({ hp: 100, lifeSteal: 0.5 }), [{ playerId: 'a', type: 'cast', skill: 'Q', ...laneToWorldTest(6000) }]);
+  for (let i = 0; i < 40 && !q.events.some((e) => e.type === 'damage'); i++) q = step(q);
+  ok(q.events.some((e) => e.skill === 'Q'), '준비: Q가 맞지 않았습니다');
+  eq(q.players.a.hp, 100, '스킬 피해 흡혈');
+  q = createGameState({ turrets: true });
+  const tr = q.turrets['turret-red'];
+  const tl = worldToLane(TEST_MAP, tr.x, tr.y);
+  q = addPlayer(q, unit({ ...laneToWorldTest(tl.u - 500, tl.v), hp: 100, lifeSteal: 0.5, targetable: false }));
+  q = attackB(q, 'turret-red');
+  ok(q.events.some((e) => e.type === 'damage' && e.targetId === 'turret-red'), '준비: 포탑을 때리지 못했습니다');
+  eq(q.players.a.hp, 100, '포탑 흡혈');
+
+  // 죽으면 보호막이 사라진다
+  q = make();
+  q.players.a.hp = 0;
+  addShield(q.players.b, 100, 9);
+  q.players.b.hp = 0;
+  eq(totalShield(step(q).players.b), 0, '죽은 뒤 보호막');
+
+  // 스킬 데이터: 시전자 회복·보호막
+  const champ = CHAMPIONS[id];
+  const saved = champ.skills.Q.effects;
+  try {
+    champ.skills.Q.effects = [{ type: 'heal', base: [50, 60, 70, 80, 90], apRatio: 0.5 }, { type: 'shield', base: [80, 90, 100, 110, 120], adRatio: 1, duration: 3 }];
+    ok(validateChampion(champ).length === 0, `올바른 회복·보호막 데이터가 거부됨: ${validateChampion(champ)[0]}`);
+    q = step(make({ hp: 100, abilityPower: 100 }), [{ playerId: 'a', type: 'cast', skill: 'Q', ...laneToWorldTest(6000) }]);
+    for (let i = 0; i < 20 && !q.players.a.shields.length; i++) q = step(q);
+    eq(q.players.a.hp, 200, '스킬 회복');
+    eq(totalShield(q.players.a), 140, '스킬 보호막');
+    champ.skills.Q.effects = [{ type: 'shield', base: [80, 90, 100, 110, 120] }];
+    ok(validateChampion(champ).length > 0, '시간이 없는 보호막 데이터를 통과시켰습니다');
+  } finally {
+    champ.skills.Q.effects = saved;
+  }
+  console.log('✓ 보호막·회복·흡혈 (먼저 끝나는 보호막부터, 방어력 적용 뒤 피해, 전부 막으면 귀환 유지, 최대 체력까지 회복, 평타 흡혈·스킬과 포탑 제외, 스킬 데이터)');
+} catch (e) {
+  fail(`보호막·회복·흡혈: ${e.message}`);
 }
 
 if (failed) {

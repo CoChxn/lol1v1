@@ -34,6 +34,10 @@ export function createDamageNumbers() {
         items.push({ x: pos.x, y: pos.y + 20, text: `+${Math.round(event.amount)} 마나`, crit: false, color: '#6cb8ff', small: true, start: performance.now() });
         return;
       }
+      if (event.type === 'heal') {
+        items.push({ x: pos.x + 34, y: pos.y + 12, text: `+${Math.round(event.amount)}`, crit: false, color: '#5fe07a', start: performance.now() });
+        return;
+      }
       items.push({
         x: pos.x + (Math.random() - 0.5) * 30, // 겹치지 않게 살짝 흩뿌림 (화면 효과라 Math.random 사용)
         y: pos.y - (event.mark ? 26 : 0), // 표식 피해는 같은 순간의 다른 피해와 겹치지 않게 위에
