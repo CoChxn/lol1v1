@@ -14,6 +14,7 @@
 //   발사 직후 1틱 동안 들어온 명령은 선입력으로 저장되어 다음 틱에 실행된다 (commands.js).
 //
 // player·projectile은 update에서 복사한 객체라 직접 바꿔도 된다.
+import { isDisabled } from './cc.js';
 import { getChampion } from './champions/index.js';
 import { setMoveTarget, clampToMap } from './movement.js';
 import { rollCrit, dealAttackDamage } from './damage.js';
@@ -223,7 +224,8 @@ export function updateAttack(player, players, map, dt, ctx) {
   }
 
   // 스킬 시전 중에는 평타를 진행하지 않는다 (명령은 유지 → 시전이 끝나면 이어서)
-  if (player.casting) {
+  // 기절·밀어내기 중에도 마찬가지 (cc.js)
+  if (player.casting || isDisabled(player)) {
     player.attackState = getAttackState(player, players, atk);
     return null;
   }

@@ -30,6 +30,8 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     baseMoveSpeed: champ.moveSpeed, // 기본 이동속도 (B)
     moveSpeed: champ.moveSpeed, // 최종 이동속도. 매 틱 효과를 반영해 다시 계산한다
     slowResist: 0, // 둔화 저항 (R, 0~1)
+    tenacity: 0, // 강인함 (0~1): 기절·속박 시간 감소 (cc.js)
+    cc: [], // 걸린 군중 제어 [{ kind, remaining, total, … }] (cc.js)
     effects: [], // 지속 효과 목록 (effects.js)
     hp: champ.maxHp,
     maxHp: champ.maxHp,

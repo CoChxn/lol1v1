@@ -2,6 +2,7 @@
 // Phase 4에서 서버는 개발 모드로 켰을 때만 { type: 'debug' } 입력을 받는다.
 // player·players는 update에서 복사한 객체라 직접 바꿔도 된다.
 import { addEffect } from './effects.js';
+import { applyCC } from './cc.js';
 import { applyDamage, spendMana, restoreFull } from './combat.js';
 import { clampToMap, resolveOverlap } from './movement.js';
 import { cancelAttack } from './attack.js';
@@ -28,6 +29,7 @@ export const DEBUG_STATS = {
   critDamage: { min: 1 },
   baseMoveSpeed: { min: 0 },
   slowResist: { min: 0, max: () => 1 },
+  tenacity: { min: 0, max: () => 1 },
   hpRegen: { min: 0 },
   manaRegen: { min: 0 },
   gold: { min: 0 },
@@ -71,7 +73,18 @@ export function applyDebugInput(players, player, input, map, bodies = players) {
   else if (action === 'addEffect') {
     const e = input.effect;
     if (e && EFFECT_KINDS.includes(e.kind) && Number.isFinite(e.value) && e.duration > 0) addEffect(target, e);
-  } else if (action === 'clearEffects') target.effects = [];
+  } else if (action === 'addCC') {
+    // 군중 제어. 밀어내기 방향: 다른 챔피언(보낸 사람, 자신에게 걸면 상대)에게서 멀어지는 쪽
+    const { kind, duration, distance } = input.cc ?? {};
+    const from = target !== player ? player : Object.values(players).find((p) => p.team !== target.team);
+    let dirX = target.x - (from?.x ?? target.x);
+    const dirY = target.y - (from?.y ?? target.y);
+    if (dirX === 0 && dirY === 0) dirX = 1;
+    if (kind === 'knockback' ? distance >= 0 : duration > 0) applyCC(target, { kind, duration, distance, dirX, dirY }, null);
+  } else if (action === 'clearEffects') {
+    target.effects = [];
+    target.cc = [];
+  }
   else if (action === 'setFlag') {
     if (DEBUG_FLAGS.includes(input.flag)) {
       target[input.flag] = !!input.value;

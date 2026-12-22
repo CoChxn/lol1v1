@@ -93,6 +93,14 @@ const ON_HIT_SCHEMAS = {
     type: { type: 'string' },
     duration: { type: 'number', minExclusive: 0 },
   },
+  // 군중 제어 (cc.js)
+  stun: { type: { type: 'string' }, duration: { type: 'number', minExclusive: 0 } },
+  root: { type: { type: 'string' }, duration: { type: 'number', minExclusive: 0 } },
+  knockback: {
+    type: { type: 'string' },
+    distance: { type: 'number', minExclusive: 0 },
+    duration: { type: 'number', minExclusive: 0, optional: true }, // 기본 CC.knockbackTime
+  },
   // 표식 부착: 시전자의 평타나 다른 스킬이 맞히면 터진다. 같은 스킬로 다시 맞히면 시간만 갱신
   applyMark: {
     type: { type: 'string' },

@@ -1,6 +1,7 @@
 // 미니언 그리기: 팀 색 원 + 작은 체력바. 근접 = 원, 원거리 = 가운데 점, 대포 = 네모. 유체화 중이면 반투명.
 // 이전 틱 위치와 보간해서 부드럽게 그린다.
 import { lerpPlayerPos } from './players.js';
+import { drawCCBar } from './ccBar.js';
 
 const COLORS = {
   blue: { body: '#3f7fe8', edge: '#bcd4ff', bar: '#4a90ff' },
@@ -50,6 +51,7 @@ export function drawMinionBars(ctx, prevState, state, alpha, upright = NO_ROTATI
       ctx.fillRect(left - 1, top - 1, BAR_WIDTH + 2, BAR_HEIGHT + 2);
       ctx.fillStyle = c.bar;
       ctx.fillRect(left, top, BAR_WIDTH * Math.max(0, m.hp / m.maxHp), BAR_HEIGHT);
+      drawCCBar(ctx, m.cc, ux, top - 5, BAR_WIDTH);
     });
   }
 }

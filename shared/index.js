@@ -6,6 +6,7 @@ export * from './map.js';
 export * from './player.js';
 export * from './movement.js';
 export * from './effects.js';
+export * from './cc.js';
 export * from './combat.js';
 export * from './champions/index.js';
 export * from './attack.js';

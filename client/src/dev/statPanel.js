@@ -19,6 +19,7 @@ const FIELDS = [
   ['critDamage', '치명타 배율', 0.05, 2],
   ['baseMoveSpeed', '기본 이동속도', 5, 0],
   ['slowResist', '둔화 저항 (0~1)', 0.05, 2],
+  ['tenacity', '강인함 (0~1)', 0.05, 2],
   ['hpRegen', '체력 회복 (5초당)', 1, 2],
   ['manaRegen', '마나 회복 (5초당)', 1, 2],
   ['gold', '골드', 100, 0],
@@ -30,6 +31,13 @@ const EFFECT_BUTTONS = [
   ['이속 +50% 3초', { kind: 'percent', value: 0.5, duration: 3 }],
   ['공속 +100% 3초', { kind: 'attackSpeed', value: 1, duration: 3 }],
   ['치명타 100% 3초', { kind: 'critChance', value: 1, duration: 3 }],
+];
+
+// 군중 제어 (cc.js). 밀어내기는 다른 챔피언에게서 멀어지는 쪽으로
+const CC_BUTTONS = [
+  ['기절 1.5초', { kind: 'stun', duration: 1.5 }],
+  ['속박 2초', { kind: 'root', duration: 2 }],
+  ['밀어내기 400', { kind: 'knockback', distance: 400 }],
 ];
 
 const CSS = `
@@ -161,6 +169,12 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     const b = document.createElement('button');
     b.textContent = label;
     b.onclick = () => send({ action: 'addEffect', effect });
+    grid.appendChild(b);
+  }
+  for (const [label, cc] of CC_BUTTONS) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => send({ action: 'addCC', cc });
     grid.appendChild(b);
   }
   const clear = document.createElement('button');

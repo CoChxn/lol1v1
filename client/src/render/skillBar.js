@@ -1,7 +1,7 @@
 // 화면 아래 스킬 칸: 키, 이름, 레벨(칸 위쪽 점), 마나, 쿨타임 숫자. 왼쪽에 챔피언 레벨·경험치·스킬 포인트, 오른쪽에 골드·CS.
 // 스킬 포인트가 있으면 올릴 수 있는 스킬 칸 위에 "+" 버튼 (누르거나 Alt+키로 찍는다, 3-5).
 // 찍지 않은(0레벨) 스킬은 어둡게 그린다.
-import { SKILL_KEYS, getSkillData, levelValue, skillCooldown, castBlockReason, getPassiveData, getSummonerData, levelProgress, skillLevelBlockReason, skillMaxLevel } from '@lol1v1/shared';
+import { SKILL_KEYS, getSkillData, levelValue, skillCooldown, castBlockReason, getPassiveData, getSummonerData, levelProgress, skillLevelBlockReason, skillMaxLevel, isImmobile } from '@lol1v1/shared';
 
 const SIZE = 64;
 const GAP = 10;
@@ -47,6 +47,12 @@ export function drawSkillBar(ctx, width, height, player) {
     ctx.fillRect(x, y, SIZE, SIZE);
     ctx.fillStyle = !learned ? 'rgba(35, 40, 50, 0.9)' : reason === 'mana' ? 'rgba(40, 60, 140, 0.9)' : 'rgba(60, 110, 160, 0.9)';
     ctx.fillRect(x + 3, y + 3, SIZE - 6, SIZE - 6);
+
+    // 군중 제어로 막힘: 붉고 어둡게
+    if (learned && reason === 'cc') {
+      ctx.fillStyle = 'rgba(70, 15, 15, 0.75)';
+      ctx.fillRect(x + 3, y + 3, SIZE - 6, SIZE - 6);
+    }
 
     // 쿨타임: 남은 비율만큼 어둡게 + 숫자
     if (st.cooldown > 0) {
@@ -102,7 +108,7 @@ export function drawSkillBar(ctx, width, height, player) {
   // 소환사 주문 칸 (스킬 칸과 조금 떨어뜨림)
   x += GAP * 2;
   for (const slot of summonerSlots) {
-    drawSummonerSlot(ctx, x, y, slot, player.summoners[slot]);
+    drawSummonerSlot(ctx, x, y, slot, player.summoners[slot], isImmobile(player));
     x += SIZE + GAP;
   }
 
@@ -236,12 +242,12 @@ function drawPassiveSlot(ctx, x, y, player, data) {
 }
 
 /** 소환사 주문 칸: 키, 이름, 쿨타임 숫자 */
-function drawSummonerSlot(ctx, x, y, slot, st) {
+function drawSummonerSlot(ctx, x, y, slot, st, blocked = false) {
   const data = getSummonerData(st.spell);
   const ready = st.cooldown <= 0;
   ctx.fillStyle = 'rgba(15, 20, 30, 0.9)';
   ctx.fillRect(x, y, SIZE, SIZE);
-  ctx.fillStyle = 'rgba(200, 170, 60, 0.85)';
+  ctx.fillStyle = blocked ? 'rgba(75, 40, 25, 0.9)' : 'rgba(200, 170, 60, 0.85)'; // 군중 제어로 막히면 어둡게
   ctx.fillRect(x + 3, y + 3, SIZE - 6, SIZE - 6);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -257,7 +263,7 @@ function drawSummonerSlot(ctx, x, y, slot, st) {
     ctx.font = 'bold 22px sans-serif';
     ctx.fillText(slot, x + SIZE / 2, y + SIZE / 2 - 4);
   }
-  ctx.strokeStyle = ready ? '#fe8' : '#665';
+  ctx.strokeStyle = ready && !blocked ? '#fe8' : '#665';
   ctx.lineWidth = 2;
   ctx.strokeRect(x, y, SIZE, SIZE);
   ctx.font = '11px sans-serif';

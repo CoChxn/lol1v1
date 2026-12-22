@@ -37,6 +37,7 @@
 // 이동속도 상승·어그로(나중에 구현할 것: docs/ROADMAP.md)
 //
 // minion은 update에서 복사한 객체라 직접 바꿔도 된다.
+import { isDisabled } from './cc.js';
 import { laneToWorld } from './map.js';
 import { SPAWN_INSET } from './constants.js';
 import { setMoveTarget } from './movement.js';
@@ -299,6 +300,7 @@ export function createMinion({ id, team, type, upgrade, wave, waveIndex = 0, map
     target: null,
     casting: null,
     effects: [],
+    cc: [], // 걸린 군중 제어 (cc.js)
     marks: [],
     ghosted: wave === 1, // 첫 웨이브는 생성 후 잠시 유체화
     ghostTimer: wave === 1 ? MINION_WAVES.firstWaveRules.ghostTime : 0, // 남은 유체화 시간
@@ -542,6 +544,11 @@ export function updateMinion(m, units, recent, map, dt, ctx) {
   if (m.firstWave) updateFirstWave(m, units, dt);
   // 길 막기 시간 (지난 틱의 이동 기록으로)
   updateBlockState(m, units, dt);
+  // 기절·밀어내기 중: 아무것도 하지 않는다 (cc.js)
+  if (isDisabled(m)) {
+    m.attackState = 'idle';
+    return null;
+  }
 
   if (m.assignedTargetId) {
     // 배정된 대상이 살아 있는 동안은 거리·우선순위와 상관없이 그 대상만 노린다

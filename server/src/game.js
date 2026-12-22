@@ -95,6 +95,7 @@ export function snapshot(state) {
     const o = {};
     for (const f of MINION_FIELDS) o[f] = m[f];
     o.hp = round1(o.hp);
+    if (m.cc.length) o.cc = m.cc; // 군중 제어 표시 (걸렸을 때만)
     minions[id] = roundPos(o);
   }
   return {

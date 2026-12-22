@@ -10,6 +10,7 @@
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 import { clampToMap, resolveOverlap } from './movement.js';
+import { isDisabled, isImmobile } from './cc.js';
 
 export const SUMMONER_SPELLS = {
   flash: {
@@ -54,6 +55,8 @@ export function orderSummoner(player, players, slot, x, y, map, ctx) {
   const st = player.summoners?.[slot];
   const data = st && getSummonerData(st.spell);
   if (!data || player.hp <= 0 || st.cooldown > EPSILON) return;
+  // 기절·밀어내기 중에는 못 쓰고, 순간이동 주문은 속박 중에도 못 쓴다 (cc.js)
+  if (isDisabled(player) || (isImmobile(player) && data.effects.some((e) => e.type === 'blink'))) return;
 
   if (st.spell === 'flash') flash(player, players, data, x, y, map, ctx);
   if (!player.noCooldown) st.cooldown = data.cooldown;

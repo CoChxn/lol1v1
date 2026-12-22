@@ -5,16 +5,17 @@
 //     우리 진영 시작 지점(map.spawns[team])으로 순간이동. 준비 동작도 귀환의 일부라 끊기는 조건이 같다
 //   - 준비 동작 중에는 이동·평타·어택땅·스킬·점멸·정지를 쓸 수 없다 (무시, 저장하지 않음). 스킬 찍기는 된다
 //     피해를 받거나 죽으면 준비 동작 중에도 끊긴다
-//   - 시작할 수 없는 때: 죽어 있을 때, 스킬 시전 중일 때. 이미 귀환 중이면 무시 (처음부터 다시 시작하지 않음)
+//   - 시작할 수 없는 때: 죽어 있을 때, 스킬 시전 중일 때, 기절·속박·밀어내기 중일 때. 이미 귀환 중이면 무시 (처음부터 다시 시작하지 않음)
 //   - 시작하면 하던 이동·평타(선딜레이 포함)·선입력을 모두 멈춘다
 //   - 끊기는 경우: 이동·평타·어택땅·정지 명령, 실제로 시전된 스킬, 사용된 소환사 주문(commands.js),
-//     피해를 받음(챔피언·미니언·포탑 모두), 죽음
+//     피해를 받음(챔피언·미니언·포탑 모두), 기절·속박·밀어내기(cc.js), 죽음
 //   - 이벤트: recallStart / recallCancel / recallDone
 // 진영 회복:
 //   - 우리 진영 시작 지점 중심 fountainRadius 안에 있으면 초당 최대 체력·마나의 일정 비율 회복 (살아 있을 때만)
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 import { orderStop } from './attack.js';
+import { isImmobile } from './cc.js';
 import { resolveOverlap } from './movement.js';
 
 // 귀환·진영 데이터 (숫자 조정은 여기서)
@@ -35,6 +36,7 @@ export function isRecallWindup(player) {
 export function recallBlockReason(player) {
   if (player.dead || player.hp <= 0) return 'dead';
   if (player.casting) return 'casting';
+  if (isImmobile(player)) return 'cc'; // 기절·속박·밀어내기 (cc.js)
   if (player.recall) return 'recalling';
   return null;
 }

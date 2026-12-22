@@ -13,7 +13,8 @@
 //   포탑은 목록에 'turret'이 있을 때만 맞는다 (부서진 포탑은 통과)
 //         blink (조준한 위치로 순간이동)
 //         homingProjectile (자동 대상 선택 → 유도 투사체)
-//         → 적중 시 onHit: damage(physical·magic·true), reduceCooldowns, applyMark(표식, marks.js), reveal(시야)
+//         → 적중 시 onHit: damage(physical·magic·true), reduceCooldowns, applyMark(표식, marks.js), reveal(시야),
+//           stun·root·knockback(군중 제어, cc.js. 밀어내는 방향은 투사체 방향)
 //
 // player·projectile은 update에서 복사한 객체라 직접 바꿔도 된다.
 import { getChampion } from './champions/index.js';
@@ -24,6 +25,7 @@ import { dealSkillDamage, damageRaw } from './damage.js';
 import { clampToMap, resolveOverlap } from './movement.js';
 import { applyMark, triggerMarks } from './marks.js';
 import { onSkillHit } from './passive.js';
+import { CC_KINDS, applyCC, isDisabled, isImmobile } from './cc.js';
 
 const EPSILON = 1e-6;
 
@@ -60,6 +62,11 @@ export function createSkillStates(champ, level = 0) {
   return skills;
 }
 
+/** 시전자가 순간이동하는 스킬인지 (속박 중에는 쓸 수 없다) */
+export function isMobilitySkill(player, key) {
+  return !!getSkillData(player, key)?.effects.some((e) => e.type === 'blink');
+}
+
 /** 지금 시전할 수 있는지. 안 되면 이유 문자열, 되면 null */
 export function castBlockReason(player, key) {
   const data = getSkillData(player, key);
@@ -68,6 +75,7 @@ export function castBlockReason(player, key) {
   if (player.hp <= 0) return 'dead';
   if (st.level < 1) return 'notLearned';
   if (player.casting) return 'casting';
+  if (isDisabled(player) || (isImmobile(player) && isMobilitySkill(player, key))) return 'cc'; // 군중 제어 (cc.js)
   if (st.cooldown > EPSILON) return 'cooldown';
   if (!player.infiniteMana && player.mana < levelValue(data.manaCost, st.level)) return 'mana';
   return null;
@@ -160,6 +168,7 @@ function applyOnHit(proj, owner, target, ctx) {
     else if (e.type === 'reduceCooldowns' && owner) reduceAllCooldowns(owner, e.amount);
     else if (e.type === 'applyMark') applyMark(proj.ownerId, target, proj.skill, e.duration);
     else if (e.type === 'reveal') target.revealed = Math.max(target.revealed ?? 0, e.duration);
+    else if (CC_KINDS.includes(e.type)) applyCC(target, { ...e, kind: e.type, dirX: proj.dirX ?? target.x - proj.x, dirY: proj.dirY ?? target.y - proj.y }, ctx);
   }
   // 이 스킬로 시전자의 표식이 터진다 (같은 스킬의 표식은 제외)
   triggerMarks(owner, target, { by: 'skill', skill: proj.skill, manaCost: proj.manaCost }, ctx);

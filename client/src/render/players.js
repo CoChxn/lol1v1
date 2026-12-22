@@ -1,5 +1,6 @@
 // 플레이어 그리기. 이전 상태와 현재 상태 사이를 보간해서 부드럽게 그린다.
 import { drawOverhead } from './overhead.js';
+import { drawCCBar } from './ccBar.js';
 
 const TEAM_COLORS = {
   blue: { body: '#4a90ff', outline: '#cfe0ff' },
@@ -51,6 +52,7 @@ export function drawPlayerBars(ctx, prevState, state, alpha, myId, upright = NO_
         return;
       }
       drawOverhead(ctx, p, ux, uy, id === myId);
+      drawCCBar(ctx, p.cc, ux, uy - p.gameplayRadius - 48);
       drawMarks(ctx, p, ux, uy);
     });
   }
@@ -98,7 +100,7 @@ function drawBody(ctx, prevState, state, alpha, myId, id, upright) {
 
 /** 캐릭터에 붙은 표식: 체력바 위쪽에 빛나는 구슬 + 남은 시간 */
 function drawMarks(ctx, p, x, y) {
-  drawMarkIcons(ctx, p.marks, x, y - p.gameplayRadius - 66);
+  drawMarkIcons(ctx, p.marks, x, y - p.gameplayRadius - (p.cc?.length ? 96 : 66)); // 군중 제어 표시와 겹치지 않게
 }
 
 /** 표식 아이콘 (빛나는 원 + 스킬 키·남은 시간). 챔피언·포탑이 같이 쓴다. top: 아이콘 중심 높이 */

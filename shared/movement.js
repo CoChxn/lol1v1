@@ -41,6 +41,7 @@ export function computeMoveSpeed(player) {
 
 // 벽 충돌: 좌표를 통로 안으로 맞춘다 (shared/map.js)
 import { clampToMap } from './map.js';
+import { hasCC, isImmobile } from './cc.js';
 export { clampToMap };
 
 /** 이동 목표를 설정한다. 벽 바깥을 찍으면 가장 가까운 벽 안쪽 지점이 목표가 된다. */
@@ -48,9 +49,9 @@ export function setMoveTarget(player, x, y, map) {
   player.target = clampToMap(x, y, player.pathingRadius, map);
 }
 
-/** 두 캐릭터가 서로 몸으로 막는지 (유체화면 통과) */
+/** 두 캐릭터가 서로 몸으로 막는지 (유체화면 통과, 밀려나는 중인 유닛도 통과) */
 function blocks(a, b) {
-  return a.id !== b.id && !a.ghosted && !b.ghosted && b.hp > 0;
+  return a.id !== b.id && !a.ghosted && !b.ghosted && b.hp > 0 && !hasCC(a, 'knockback') && !hasCC(b, 'knockback');
 }
 
 // 막힘 처리: 가는 길이 다른 유닛·지형 원에 막히면 그 둘레(접선 방향)를 따라 돌아간다.
@@ -158,7 +159,7 @@ function chooseSide(player, dirX, dirY, blocker, bodies, map, tangent) {
  * - 목적지가 막는 몸 안이면 닿은 곳에서 멈춘다.
  */
 export function movePlayer(player, players, dt, map) {
-  if (!player.target || player.casting) {
+  if (!player.target || player.casting || isImmobile(player)) {
     player.moveProgress = null; // 움직이지 않음 (길 막기 판정용 기록, 아래)
     return;
   }

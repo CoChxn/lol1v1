@@ -1,6 +1,7 @@
 // 게임 로직 한 틱. 순수 함수: 입력 상태를 바꾸지 않고 새 상태를 돌려준다.
 import { movePlayer, computeMoveSpeed } from './movement.js';
 import { tickEffects } from './effects.js';
+import { updateCC } from './cc.js';
 import { dummyInputs } from './dummyAI.js';
 import { tickSkillCooldowns, updateCasting, updateSkillshot, updateHomingSkill } from './skills.js';
 import { tickMarks } from './marks.js';
@@ -174,6 +175,9 @@ export function update(state, inputs, dt) {
   for (const id in minions) {
     movePlayer(minions[id], bodies, dt, state.map);
   }
+
+  // 3-1. 군중 제어: 밀려남, 남은 시간 (cc.js)
+  for (const id in bodies) updateCC(bodies[id], bodies, state.map, dt);
 
   // 4. 투사체 이동·적중
   projectiles = projectiles.filter((proj) => {

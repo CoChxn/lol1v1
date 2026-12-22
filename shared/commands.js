@@ -2,7 +2,8 @@
 //
 // 선입력은 두 종류로 따로 보관한다 (docs/SKILL_DESIGN.md 5번).
 // ① 행동 불가 중 선입력: queuedCommand (슬롯 하나, 마지막 입력이 이긴다)
-//    - 언제: 스킬 시전 시간 중, 평타 발사 직후 1틱(commandLockTicks)
+//    - 언제: 스킬 시전 시간 중, 평타 발사 직후 1틱(commandLockTicks), 기절·밀어내기 중(cc.js)
+//      속박 중에는 순간이동 스킬만 (다른 명령은 바로 처리한다. 이동은 목표만 정해지고 풀리면 걷는다)
 //    - 무엇이든(이동·평타·어택땅·스킬) 저장하고, 새 입력이 오면 덮어쓴다
 //    - 시전 중인 스킬의 activation.castBuffer가 'deny'면 저장하지 않고 버린다
 //    - 행동 불가가 끝나는 틱에 꺼내서 일반 입력처럼 다시 처리한다
@@ -22,7 +23,8 @@
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 import { setMoveTarget } from './movement.js';
 import { orderAttack, orderAttackMove, orderStop, cancelAttack } from './attack.js';
-import { orderCast, getSkillData, SKILL_KEYS } from './skills.js';
+import { orderCast, getSkillData, isMobilitySkill, SKILL_KEYS } from './skills.js';
+import { isDisabled, isImmobile } from './cc.js';
 import { applyDebugInput } from './debug.js';
 import { orderSummoner } from './summoners.js';
 import { levelUpSkill } from './leveling.js';
@@ -32,7 +34,12 @@ const EPSILON = 1e-6;
 
 /** 행동 불가 중인지 (명령을 바로 실행할 수 없는 상태) */
 function isLockedOut(player) {
-  return player.commandLockTicks > 0 || !!player.casting;
+  return player.commandLockTicks > 0 || !!player.casting || isDisabled(player);
+}
+
+/** 속박 때문에 풀릴 때까지 기다려야 하는 명령인지 (순간이동 스킬) */
+function isRootBlocked(player, cmd) {
+  return cmd.type === 'cast' && isImmobile(player) && isMobilitySkill(player, cmd.skill);
 }
 
 /** 명령 하나 실행 */
@@ -104,7 +111,7 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
     orderStop(player);
     return;
   }
-  if (isLockedOut(player)) {
+  if (isLockedOut(player) || isRootBlocked(player, cmd)) {
     // ① 행동 불가 중: 슬롯 하나에 저장 (마지막 입력이 이긴다). 시전 중인 스킬이 'deny'면 버림
     const castingData = player.casting && getSkillData(player, player.casting.skill);
     if (castingData?.activation.castBuffer !== 'deny') player.queuedCommand = cmd;
@@ -122,7 +129,7 @@ export function runQueuedCommands(players, player, map, units = players) {
   if (isLockedOut(player) || player.dead) return;
 
   // ① 행동 불가 중 선입력: 일반 입력처럼 다시 처리 (쿨타임 중인 스킬이면 쿨타임 선입력으로 옮겨질 수 있다)
-  if (player.queuedCommand) {
+  if (player.queuedCommand && !isRootBlocked(player, player.queuedCommand)) {
     const cmd = player.queuedCommand;
     player.queuedCommand = null;
     handle(players, player, cmd, map, units);
@@ -133,6 +140,7 @@ export function runQueuedCommands(players, player, map, units = players) {
   for (const key of SKILL_KEYS) {
     const q = player.queuedCasts[key];
     if (!q || player.skills[key]?.cooldown > EPSILON) continue;
+    if (isRootBlocked(player, { type: 'cast', skill: key })) continue; // 속박이 풀릴 때까지 기다린다
     const { [key]: _, ...rest } = player.queuedCasts;
     player.queuedCasts = rest;
     execute(players, player, { type: 'cast', skill: key, x: q.x, y: q.y }, map, units);
