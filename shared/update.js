@@ -12,6 +12,7 @@ import { tickPassiveGold, rewardMinionKill, rewardTurretKill } from './economy.j
 import { updateDeaths, tickRespawn } from './death.js';
 import { tickRegen } from './regen.js';
 import { updateRecall, tickFountain } from './recall.js';
+import { tickHomeguard, endHomeguardInCombat } from './homeguard.js';
 import { updateMatch, createMatch, endMatch, opponentTeam } from './match.js';
 import { tickTurret, updateTurret, updateTurretShot, checkTurretDestroyed, updateReinforced } from './turret.js';
 import { updateWaves, createMinion, queueWave, waveStateAt, updateMinion, updateMinionShot, updateRecentHits, applyMinionSpeedRamp } from './minions.js';
@@ -49,7 +50,7 @@ export function update(state, inputs, dt) {
     for (const key in p.skills) skills[key] = { ...p.skills[key] };
     const summoners = {};
     for (const slot in p.summoners) summoners[slot] = { ...p.summoners[slot] };
-    players[id] = { ...p, skills, summoners, casting: p.casting && { ...p.casting }, recall: p.recall && { ...p.recall }, marks: p.marks.map((m) => ({ ...m })), passive: { ...p.passive } };
+    players[id] = { ...p, skills, summoners, casting: p.casting && { ...p.casting }, recall: p.recall && { ...p.recall }, homeguard: p.homeguard && { ...p.homeguard }, marks: p.marks.map((m) => ({ ...m })), passive: { ...p.passive } };
   }
   // 게임 전체에 적용되는 개발자 입력 (시간 건너뛰기, 미니언 생성 켜기/끄기 등)
   let time = state.time;
@@ -138,6 +139,7 @@ export function update(state, inputs, dt) {
 
   // 최종 이동속도·총 공격속도 계산 (이번 틱 이동·평타에 사용)
   for (const id in players) {
+    tickHomeguard(players[id], state.map, time + dt, dt, turrets, minions); // 민병대 (homeguard.js)
     players[id].moveSpeed = computeMoveSpeed(players[id]);
     players[id].attackSpeed = computeAttackSpeed(players[id]);
   }
@@ -183,6 +185,9 @@ export function update(state, inputs, dt) {
 
   // 4-0. 체력이 0이 된 챔피언은 사망 (처치 인정·보상, death.js)
   updateDeaths(players, ctx.events, time + dt);
+
+  // 민병대: 이번 틱에 피해를 주거나 받았으면 사라진다 (homeguard.js)
+  for (const id in players) endHomeguardInCombat(players[id], ctx.events);
 
   // 4-0-1. 귀환 진행: 이번 틱에 피해를 받았거나 죽었으면 취소, 다 채우면 시작 지점으로 (recall.js)
   for (const id in players) updateRecall(players[id], state.map, ctx, dt, skillUnits);

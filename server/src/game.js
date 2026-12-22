@@ -76,12 +76,18 @@ function roundPos(o) {
 // upgrade: 업그레이드 횟수 (대상 정보창의 공격력·레벨 배지 계산용)
 const MINION_FIELDS = ['id', 'minionType', 'team', 'x', 'y', 'hp', 'maxHp', 'ghosted', 'attackTargetId', 'attackState', 'upgrade'];
 
+// 챔피언에서 서버만 쓰는 값: 보내지 않는다 (화면 코드에서 필요해지면 여기서 뺀다)
+const SERVER_ONLY_FIELDS = ['avoidSide', 'avoidTicks', 'patrolAnchor', 'lastChampionHit', 'attackWindupKeepRange', 'attackMoveWalking'];
+
 /** 전송용 상태: 화면에 필요한 값만 */
 export function snapshot(state) {
   const players = {};
   for (const id in state.players) {
     const p = state.players[id];
     players[id] = { ...roundPos(p), target: p.target && roundPos(p.target), attackMoveTarget: p.attackMoveTarget && roundPos(p.attackMoveTarget) };
+    for (const f of SERVER_ONLY_FIELDS) delete players[id][f];
+    // 민병대: 화면에는 있는지만 필요하다 (속도는 moveSpeed로 간다)
+    players[id].homeguard = !!p.homeguard;
   }
   const minions = {};
   for (const id in state.minions) {

@@ -72,6 +72,7 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     growthAttackSpeed: 0, // 레벨업으로 쌓인 추가 공격속도 (leveling.js)
     summoners: createSummonerStates(), // 소환사 주문 { F: { spell: 'flash', cooldown } } (summoners.js)
     recall: null, // 귀환 중이면 { remaining, total } (recall.js)
+    homeguard: null, // 민병대 { elapsed, bonus } (homeguard.js). 진영을 나갈 때 이동속도 증가
     casting: null, // 시전 중인 스킬 { skill, dirX, dirY, remaining }
     unitType: 'champion', // 유닛 종류 (나중에 'minion', 'monster' 등)
     marks: [], // 이 캐릭터에 붙은 표식 [{ ownerId, skill, remaining }] (marks.js)

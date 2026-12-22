@@ -19,6 +19,7 @@ import { DEATH, respawnTimeFor } from '../death.js';
 import { growthFactor, ULTIMATE_LEVELS } from '../leveling.js';
 import { computeAttackSpeed } from '../attack.js';
 import { RECALL, updateRecall } from '../recall.js';
+import { HOMEGUARD, homeguardEnd } from '../homeguard.js';
 import { MATCH } from '../match.js';
 import { VISION, visibleSet, fogView } from '../vision.js';
 
@@ -2659,6 +2660,95 @@ try {
   console.log(`✓ 미니언 이동속도 상승 (${base} → 10:00 ${base + 25} → 15:00 ${base + 50} → 20:00 ${base + 75} → 25:00 ${base + 100}, 걷던 미니언에도 적용, 시간 건너뛰기)`);
 } catch (e) {
   fail(`미니언 이동속도 상승: ${e.message}`);
+}
+
+// 민병대: 진영을 나갈 때 이동속도 증가, 끝 지점·전투에서 사라짐
+try {
+  RECALL.fountainRadius = FOUNTAIN_RADIUS;
+  const near = (v, e, msg, tol = 1e-6) => {
+    if (!(Math.abs(v - e) <= tol)) throw new Error(`${msg}: ${v} (예상 ${e})`);
+  };
+  const L = TEST_MAP.lane.length;
+  const make = (team, u, opts = {}) => {
+    const q = createGameState({ turrets: true });
+    return addPlayer(q, createPlayer({ id: 'a', name: 'A', team, ...laneToWorldTest(u), ...opts }));
+  };
+  const { early, late, lateAt, decayTime, turretGap, minionGap } = HOMEGUARD;
+  const walk = (u) => [{ playerId: 'a', type: 'move', ...laneToWorldTest(u) }];
+  const bonus = (q) => q.players.a.homeguard?.bonus ?? null;
+  for (const team of ['blue', 'red']) {
+    const at = (u) => (team === 'blue' ? u : L - u);
+    // 경기 시작: 진영 안에서 바로 받고, 이동속도에 soft cap까지 반영
+    let q = step(make(team, at(400)));
+    near(bonus(q), early.start, `${team} 시작 때 증가`);
+    near(q.players.a.moveSpeed, 325 * 1.8 * 0.5 + 230, `${team} 진영 안 이동속도`);
+    // 나가면 decayTime초에 걸쳐 줄고, 그 뒤 유지
+    q = step(q, walk(at(9000)));
+    while (inFountainTest(q)) q = step(q);
+    q = step(q);
+    const half = Math.round(decayTime / 2 / TICK_DT) - q.players.a.homeguard.elapsed / TICK_DT;
+    q = run3(q, Math.round(half));
+    near(bonus(q), (early.start + early.end) / 2, `${team} 절반 지났을 때`, 0.001);
+    q = run3(q, Math.round((decayTime / 2 + 1) / TICK_DT));
+    near(bonus(q), early.end, `${team} 다 줄어든 뒤`);
+    // 끝 지점(우리 포탑 500 뒤)에서 사라진다
+    const uOf = () => (team === 'blue' ? 1 : -1) * worldToLane(TEST_MAP, q.players.a.x, q.players.a.y).u + (team === 'blue' ? 0 : L);
+    let last = 0;
+    for (let i = 0; i < 1500 && q.players.a.homeguard; i++) {
+      last = uOf();
+      q = step(q);
+    }
+    const turretU = team === 'blue' ? TURRET.positions.blue.u : L - TURRET.positions.red.u;
+    if (q.players.a.homeguard) throw new Error(`${team} 끝 지점에서 사라지지 않습니다`);
+    near(last, turretU - turretGap, `${team} 끝난 위치`, 20);
+    near(q.players.a.moveSpeed, 325, `${team} 끝난 뒤 이동속도`);
+  }
+  function inFountainTest(q) {
+    const p = q.players.a;
+    const sp = q.map.spawns[p.team];
+    return Math.hypot(p.x - sp.x, p.y - sp.y) <= RECALL.fountainRadius;
+  }
+  // 14분 이후 값, 미니언 기준 끝 지점 (포탑 기준보다 뒤면 포탑 기준)
+  let q = step({ ...make('blue', 400), time: lateAt });
+  near(bonus(q), late.start, '14분 뒤 증가');
+  const m = (u, team = 'blue') => ({ m: { ...createMinion({ id: 'm', team, type: 'melee', upgrade: 1, wave: 2, map: TEST_MAP }), ...laneToWorldTest(u) } });
+  const behind = TURRET.positions.blue.u - turretGap;
+  near(homeguardEnd('blue', TEST_MAP, 60, {}, m(9000)), behind, '14분 전 끝 지점');
+  near(homeguardEnd('blue', TEST_MAP, lateAt, {}, m(9000)), 9000 - minionGap, '14분 뒤 끝 지점', 0.01);
+  near(homeguardEnd('blue', TEST_MAP, 60, { t: { destroyed: true } }, m(9000)), 9000 - minionGap, '포탑 파괴 뒤 끝 지점', 0.01);
+  near(homeguardEnd('blue', TEST_MAP, lateAt, {}, m(3000)), behind, '미니언이 뒤에 있을 때');
+  near(homeguardEnd('blue', TEST_MAP, lateAt, {}, m(12000, 'red')), behind, '적 미니언은 무시');
+  near(homeguardEnd('red', TEST_MAP, lateAt, {}, m(7000, 'red')), L - 7000 - minionGap, '빨강 끝 지점', 0.01);
+  // 전투: 피해를 주거나 받으면 사라지고, 밖에서는 다시 생기지 않는다
+  for (const attacker of ['a', 'b']) {
+    q = step(make('blue', 400));
+    q = addPlayer(q, createPlayer({ id: 'b', name: 'B', team: 'red', ...laneToWorldTest(2300) }));
+    q.players.a = { ...q.players.a, ...laneToWorldTest(2000) };
+    q = step(q);
+    if (!q.players.a.homeguard) throw new Error('진영 밖에서 바로 사라졌습니다');
+    q = step(q, [{ playerId: attacker, type: 'attack', targetId: attacker === 'a' ? 'b' : 'a' }]);
+    for (let i = 0; i < 60 && !q.events.some((e) => e.type === 'damage'); i++) q = step(q);
+    if (q.players.a.homeguard) throw new Error(`피해를 ${attacker === 'a' ? '줬' : '받았'}는데 남아 있습니다`);
+    if (run3(q, 30).players.a.homeguard) throw new Error('진영 밖에서 다시 생겼습니다');
+  }
+  // 받지 않는 경우: 진영 밖에서 시작, 상대 진영, 허수아비
+  if (step(make('blue', 3000)).players.a.homeguard || step(make('blue', L - 400)).players.a.homeguard) throw new Error('우리 진영 밖에서 받았습니다');
+  if (step(make('blue', 400, { isDummy: true })).players.a.homeguard) throw new Error('허수아비가 받았습니다');
+  // 귀환 도착과 부활
+  q = step(make('blue', 5000), [{ playerId: 'a', type: 'recall' }]);
+  q = run3(q, Math.ceil((RECALL.windupTime + RECALL.channelTime) / TICK_DT) + 3);
+  near(bonus(q), early.start, '귀환 뒤');
+  q = step(make('blue', 400));
+  q.players.a = { ...q.players.a, hp: 0, lastChampionHit: null };
+  q = step(q);
+  if (!q.players.a.dead || q.players.a.homeguard) throw new Error('죽었는데 민병대가 남아 있습니다');
+  q = run3(q, Math.ceil(respawnTimeFor(1) / TICK_DT) + 3);
+  near(bonus(q), early.start, '부활 뒤');
+  console.log('✓ 민병대 (시작·귀환·부활 때 +80% → 4초 뒤 +40% 유지, 14분부터 +150% → +65%, 포탑 500 뒤·미니언 2000 뒤에서 끝, 피해를 주거나 받으면 사라짐)');
+} catch (e) {
+  fail(`민병대: ${e.message}`);
+} finally {
+  RECALL.fountainRadius = -1;
 }
 
 if (failed) {

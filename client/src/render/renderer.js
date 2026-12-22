@@ -12,6 +12,7 @@ import { drawSkillIndicator } from './skillIndicator.js';
 import { drawSkillBar } from './skillBar.js';
 import { createFlashEffects } from './flashEffect.js';
 import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recall.js';
+import { drawHomeguard } from './homeguard.js';
 import { drawMinimap, minimapLayout, minimapToWorld } from './minimap.js';
 import { drawMatchHud } from './matchHud.js';
 import { drawScoreboard } from './scoreboard.js';
@@ -104,6 +105,7 @@ export function createRenderer(canvas) {
     clickMarker.draw(ctx);
     drawMinions(ctx, prevState, state, alpha);
     if (ui.devMode) drawMinionDebug(ctx, prevState, state, alpha);
+    drawHomeguard(ctx, prevState, state, alpha); // 민병대 발밑 효과
     drawRecallEffects(ctx, prevState, state, alpha); // 귀환 중 발밑 효과 (몸 아래)
     drawPlayers(ctx, prevState, state, alpha, myId, upright);
     if (ui.devMode) drawDebugOverlays(ctx, prevState, state, alpha, upright);
