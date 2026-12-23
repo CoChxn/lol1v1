@@ -28,6 +28,7 @@ export * from './leveling.js';
 export * from './recall.js';
 export * from './homeguard.js';
 export * from './items.js';
+export * from './itemEffects.js';
 export * from './match.js';
 export * from './vision.js';
 export * from './update.js';

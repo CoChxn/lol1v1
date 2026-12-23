@@ -322,6 +322,8 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 | `from` | 재료 아이템 번호 목록. 갖고 있으면 그 값만큼 싸진다 | |
 | `sellRatio` | 판매 비율 (없으면 `SHOP.sellRatio`) | 0~1 |
 | `boots` | 장화 (하나만 가질 수 있다) | |
+| `groups` | 함께 가질 수 없는 묶음: `spellblade` 주문 검, `fatality` 방어구 관통, `blight` 마법 관통. 같은 묶음은 하나만 살 수 있다 | |
+| `effects` | 고유 효과 (아래 표) | |
 | `takedown` | 상대 챔피언을 처치할 때마다 오르는 능력치: `stat` 이름, `perStack` 한 번에 오르는 값, `maxStacks` 최대 횟수 | |
 | `SHOP.slots` | 아이템 칸 수 | 개 |
 | `SHOP.sellRatio` | 기본 판매 비율 | 0~1 |
@@ -347,7 +349,22 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 | `attackReduction` | 받는 챔피언·미니언 평타 피해 감소 (포탑 제외) | 비율 |
 | `moveSpeed`, `moveSpeedPercent` | 이동속도 고정 값, 비율 | 유닛/초, 비율 |
 
+고유 효과 `effects` (로직 `shared/itemEffects.js`). 평타와, 챔피언의 `onHitSkills` 스킬이 맞을 때 발동한다. `{ melee, ranged }`는 근접·원거리 챔피언 값, `[처음, 끝]`은 레벨에 따라 오르는 값, 시간은 초.
+
+| 종류 | 항목 |
+|---|---|
+| `onHit` 적중 시 피해 | `damageType`, `base` 고정, `apRatio` 주문력 계수, `currentHp` 대상 현재 체력 비율, `minionMax` 미니언 최대 피해 |
+| `spellblade` 주문 검 | `baseAd` 기본 공격력 계수, `apRatio`, `critFlat` 치명타 확률 1당 피해, `cooldown`, `duration` 준비 유지 시간, `attackSpeed` 준비 중 공격속도, `frost` 서리 영역(`radius`, `slow`, `duration`), `mana`·`heal` 회복 계수, `extraOnHit` 적중 시 효과 추가 횟수 |
+| `thirdHit` N번째 적중 | `hits`, `window` 중첩 유지 시간, `melee`·`ranged` 피해, `levels` 오르기 시작하고 끝나는 레벨, `missingHp` 잃은 체력에 따른 최대 증가 비율 |
+| `slowHit` 챔피언을 N번 맞히면 둔화 | `hits`, `window`, `slow`, `duration`, `cooldown` |
+| `rage` 공격속도 중첩 | `attackSpeed` 중첩당, `maxStacks`, `duration`, `everyHit` 최대 중첩일 때 몇 번째마다 적중 시 효과를 한 번 더 |
+| `lightDark` 저항 ↔ 관통력 | `resist` 중첩당 저항, `pen` 중첩당 관통력, `maxStacks`, `duration` |
+| `hitSpeed` 적중 뒤 이동속도 | `moveSpeed`, `duration` |
+| `reap` 수확의 낫 | `heal` 적중 시 회복, `gold` 미니언당 골드, `maxKills`, `bonusGold` |
+
+포탑에는 주문 검, 고정·계수 피해, 구인수 중첩만 적용된다.
+
 관통력 계산: 저항 × (1 − 비율 관통) − 고정 관통. 0 아래로는 내려가지 않는다.
-`armorPen`, `magicPen`, `slowResist`는 여러 개면 곱으로 쌓인다 (13%와 40% → 47.8%).
+`armorPen`, `magicPen`, `slowResist`, `tenacity`는 여러 개면 곱으로 쌓인다 (13%와 40% → 47.8%).
 
 사고팔 수 있는 범위는 진영 회복 범위 `RECALL.fountainRadius`와 같다.

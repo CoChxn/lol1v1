@@ -4,6 +4,7 @@ import { tickEffects } from './effects.js';
 import { updateCC } from './cc.js';
 import { tickShields } from './combat.js';
 import { tickShopUndo } from './items.js';
+import { tickItemEffects, updateZones } from './itemEffects.js';
 import { updateSeenItems } from './vision.js';
 import { dummyInputs } from './dummyAI.js';
 import { tickSkillCooldowns, updateCasting, updateSkillshot, updateHomingSkill } from './skills.js';
@@ -100,11 +101,12 @@ export function update(state, inputs, dt) {
   // 허수아비 행동(개발자 모드)이 만든 입력도 일반 입력과 똑같이 처리한다
   const allInputs = [...inputs, ...dummyInputs(players, state.map)];
   // 난수·이벤트 (난수 시드는 다음 상태로 이어진다)
-  const ctx = { rng: { seed: state.rngSeed }, events: [] };
+  const ctx = { rng: { seed: state.rngSeed }, events: [], zones: [] };
 
   // 0. 지속 효과·스킬 쿨타임·표식·패시브 시간 감소
   for (const id in players) {
     tickEffects(players[id], dt);
+    tickItemEffects(players[id], dt); // 아이템 중첩·주문 검 (itemEffects.js)
     tickShields(players[id], dt); // 보호막 (combat.js)
     tickSkillCooldowns(players[id], dt);
     tickSummonerCooldowns(players[id], dt);
@@ -144,6 +146,9 @@ export function update(state, inputs, dt) {
     if (players[id].commandLockTicks > 0) players[id].commandLockTicks--;
   }
 
+  // 영역: 안에 있는 적 둔화 (itemEffects.js)
+  const zones = updateZones(state.zones ?? [], players, minions, dt);
+
   // 최종 이동속도·총 공격속도 계산 (이번 틱 이동·평타에 사용)
   for (const id in players) {
     tickHomeguard(players[id], state.map, time + dt, dt, turrets, minions); // 민병대 (homeguard.js)
@@ -178,7 +183,11 @@ export function update(state, inputs, dt) {
     movePlayer(players[id], bodies, dt, state.map);
   }
   for (const id in minions) {
-    movePlayer(minions[id], bodies, dt, state.map);
+    const m = minions[id];
+    const speed = m.moveSpeed;
+    m.moveSpeed = speed * (1 - (m.zoneSlow ?? 0)); // 영역 둔화는 이번 틱 이동에만
+    movePlayer(m, bodies, dt, state.map);
+    m.moveSpeed = speed;
   }
 
   // 3-1. 군중 제어: 밀려남, 남은 시간 (cc.js)
@@ -248,6 +257,7 @@ export function update(state, inputs, dt) {
     waves,
     recentHits: updateRecentHits(recentHits, ctx.events, time + dt),
     projectiles,
+    zones: [...zones, ...ctx.zones],
     nextId,
     rngSeed: ctx.rng.seed,
     events: ctx.events,

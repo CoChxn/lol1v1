@@ -38,6 +38,11 @@ export function createDamageNumbers() {
         items.push({ x: pos.x + 34, y: pos.y + 12, text: `+${Math.round(event.amount)}`, crit: false, color: '#5fe07a', start: performance.now() });
         return;
       }
+      if (event.item) {
+        // 아이템 적중 시 피해: 평타·스킬 피해와 같은 순간이라, 작게 양옆으로 (물리 왼쪽, 마법 오른쪽)
+        items.push({ x: pos.x, y: pos.y, dx: event.damageType === 'magic' ? 50 : -50, dy: 14, text: String(Math.round(event.amount)), crit: false, color: DAMAGE_COLORS[event.damageType] ?? '#ffffff', size: 17, start: performance.now() });
+        return;
+      }
       items.push({
         x: pos.x + (Math.random() - 0.5) * 30, // 겹치지 않게 살짝 흩뿌림 (화면 효과라 Math.random 사용)
         y: pos.y - (event.mark ? 26 : 0), // 표식 피해는 같은 순간의 다른 피해와 겹치지 않게 위에
@@ -55,14 +60,14 @@ export function createDamageNumbers() {
       ctx.textBaseline = 'middle';
       for (const it of items) {
         const t = (now - it.start) / 1000 / DURATION;
-        const size = it.crit ? 30 : it.small ? 15 : 20;
+        const size = it.crit ? 30 : it.size ?? (it.small ? 15 : 20);
         ctx.font = `bold ${size}px sans-serif`;
         ctx.globalAlpha = 1 - t * t;
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
         upright(it.x, it.y, (ax, ay) => {
-        const y = ay - RISE * t;
-        let textX = ax;
+        const y = ay + (it.dy ?? 0) - RISE * t;
+        let textX = ax + (it.dx ?? 0);
         // 치명타: 아이콘 + 숫자를 한 묶음으로 가운데 정렬
         if (it.crit && critIcon.complete && critIcon.naturalWidth > 0) {
           const iconH = size * CRIT_ICON_SCALE;

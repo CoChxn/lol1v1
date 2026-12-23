@@ -10,6 +10,7 @@
 import { ECONOMY, rewardChampionKill } from './economy.js';
 import { cancelAttack } from './attack.js';
 import { addTakedownStacks } from './items.js';
+import { clearItemState } from './itemEffects.js';
 
 // 사망·부활 데이터 (숫자 조정은 여기서)
 export const DEATH = {
@@ -66,6 +67,7 @@ export function killChampion(player) {
   player.attackTimer = 0;
   player.attackTimerTotal = 0;
   player.effects = [];
+  clearItemState(player);
   player.cc = [];
   player.shields = [];
   player.homeguard = null;

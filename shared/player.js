@@ -99,6 +99,7 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     cs: 0, // 미니언 막타 수
     items, // 아이템 6칸 [번호, …], 빈 칸은 0 (items.js). 능력치는 위 값들에 더해져 있다
     itemStacks: {}, // 아이템 처치 중첩 { 번호: 중첩 } (items.js)
+    itemState: {}, // 아이템 고유 효과 상태 (itemEffects.js)
     seenItems: items, // 상대가 마지막으로 본 내 아이템 (vision.js, 점수판)
     shopUndo: [], // 되돌릴 수 있는 구매·판매 기록 (items.js)
     itemMoveSpeed: 0, // 아이템 이동속도 (movement.js)

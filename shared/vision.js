@@ -96,6 +96,7 @@ export function rosterOf(state, team) {
  * - roster: 모든 챔피언의 공개 값 (점수판·위쪽 경기 정보·카운트다운 이름)
  * - minions: 보이는 미니언만 / turrets: 모두
  * - projectiles: 우리 팀 것, 보이는 위치의 것, 우리 유닛을 노리는 것
+ * - zones: 우리 팀 것과 중심이 보이는 것
  * - events: 경기 소식은 항상, 골드·경험치·레벨은 우리 팀 것만, 나머지는 우리 팀이나 보이는 유닛에 관한 것만
  * - 경기가 끝났으면 안개 없이 모두 보낸다 (결과 화면 통계)
  */
@@ -111,7 +112,7 @@ export function fogView(state, team) {
     if (!visible.has(id)) continue;
     if (p.team === team) players[id] = p;
     else {
-      const { gold: _hidden, ...rest } = p; // 상대 골드는 보내지 않는다
+      const { gold: _hidden, itemState: _state, ...rest } = p; // 상대 골드·아이템 상태는 보내지 않는다
       players[id] = rest;
     }
   }
@@ -128,5 +129,6 @@ export function fogView(state, team) {
     if (OWN_EVENTS.has(ev.type)) return mine(ev.targetId);
     return seen(ev.targetId) || seen(ev.sourceId);
   });
-  return { ...state, players, roster, minions, projectiles, events };
+  const zones = (state.zones ?? []).filter((z) => z.team === team || inVision(sources, z.x, z.y));
+  return { ...state, players, roster, minions, projectiles, zones, events };
 }

@@ -179,4 +179,7 @@ export default {
     hpRegen: 0.65,
     manaRegen: 0.65,
   },
+
+  // 적중 시 효과(아이템)가 발동하는 스킬
+  onHitSkills: ['Q'],
 };

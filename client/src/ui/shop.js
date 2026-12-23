@@ -50,7 +50,7 @@ const CSS = `
 .shop .foot .hint { font-size: 11px; color: #99a; line-height: 1.5; margin-left: auto; text-align: right; }
 `;
 
-const REASONS = { range: '진영에서만 살 수 있어요', gold: '골드가 부족해요', slots: '아이템 칸이 가득 찼어요', boots: '장화는 하나만 살 수 있어요', noItem: '' };
+const REASONS = { range: '진영에서만 살 수 있어요', gold: '골드가 부족해요', slots: '아이템 칸이 가득 찼어요', boots: '장화는 하나만 살 수 있어요', unique: '이미 갖고 있어요', group: '겹치는 효과가 있어요', noItem: '' };
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -248,7 +248,7 @@ export function createShop({ onInput }) {
     if (item.from) lines.push(`조합 비용 ${combineCost(selected)}`);
     lines.push(`판매 ${sellPrice(selected)}`);
     setText(priceText, lines.join(' · '));
-    setText(stackText, item.takedown ? `지금 ${me.itemStacks?.[selected] ?? 0}번` : '');
+    setText(stackText, item.takedown || item.effects?.reap ? `지금 ${me.itemStacks?.[selected] ?? 0}번` : '');
     const reason = buyBlockReason(me, selected, map);
     buyBtn.disabled = !!reason;
     setText(buyBtn, reason ? REASONS[reason] : '구매');

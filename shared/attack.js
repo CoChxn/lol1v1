@@ -18,6 +18,7 @@ import { isDisabled } from './cc.js';
 import { getChampion } from './champions/index.js';
 import { setMoveTarget, clampToMap } from './movement.js';
 import { rollCrit, dealAttackDamage } from './damage.js';
+import { itemAttackSpeed } from './itemEffects.js';
 import { triggerMarks } from './marks.js';
 import { passiveBonus } from './passive.js';
 import { TICK_DT } from './constants.js';
@@ -56,7 +57,7 @@ export function computeAttackSpeed(player) {
   const atk = getChampion(player.championId).attack;
   const base = player.baseAttackSpeed ?? atk.attackSpeed;
   const ratio = atk.attackSpeedRatio ?? base;
-  let bonus = (player.bonusAttackSpeed ?? 0) + (player.growthAttackSpeed ?? 0) + passiveBonus(player, 'attackSpeed');
+  let bonus = (player.bonusAttackSpeed ?? 0) + (player.growthAttackSpeed ?? 0) + passiveBonus(player, 'attackSpeed') + itemAttackSpeed(player);
   for (const e of player.effects) {
     if (e.kind === 'attackSpeed') bonus += e.value;
   }

@@ -8,6 +8,7 @@
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 
+import { onMinionKill } from './itemEffects.js';
 import { setChampionLevel } from './leveling.js';
 
 // 경제 데이터 (숫자 조정은 여기서)
@@ -79,6 +80,7 @@ export function rewardMinionKill(minion, killerId, players, ctx) {
     killer.gold += minion.gold;
     killer.cs += 1;
     ctx.events.push({ type: 'gold', targetId: killer.id, amount: minion.gold, x: minion.x, y: minion.y });
+    onMinionKill(killer, minion, ctx); // 수확의 낫 (itemEffects.js)
   }
   const xp = minion.xp ?? 0;
   for (const id in players) {

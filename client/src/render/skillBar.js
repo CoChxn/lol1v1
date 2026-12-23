@@ -129,7 +129,7 @@ export function drawSkillBar(ctx, width, height, player) {
   const goldX = x + GAP;
   drawGold(ctx, goldX, y, player);
   const itemsX = goldX + GOLD_WIDTH + GAP;
-  drawItemSlots(ctx, itemsX, y, player.items, ITEM_LAYOUT);
+  drawItemSlots(ctx, itemsX, y, player.items, ITEM_LAYOUT, player);
   shopArea = { x: goldX, y, w: itemsX + ITEMS_WIDTH - goldX, h: SIZE };
   ctx.font = '11px sans-serif';
   ctx.textAlign = 'center';

@@ -1,4 +1,5 @@
 // Canvas 2D 렌더러. 게임 상태를 읽어서 그리기만 하고, 상태를 바꾸지 않는다.
+import { drawZones } from './zones.js';
 import { createCamera } from './camera.js';
 import { drawArena, WALL_THICKNESS } from './arena.js';
 import { drawPlayers, drawPlayerBars, lerpPlayerPos } from './players.js';
@@ -104,6 +105,7 @@ export function createRenderer(canvas) {
     drawTurrets(ctx, state);
     if (ui.devMode) drawTurretDebug(ctx, state, me?.gameplayRadius ?? 0, upright);
     else drawTurretWarnings(ctx, state, me, focus);
+    drawZones(ctx, state, me?.team);
     clickMarker.draw(ctx);
     drawMinions(ctx, prevState, state, alpha);
     if (ui.devMode) drawMinionDebug(ctx, prevState, state, alpha);

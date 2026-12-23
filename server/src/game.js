@@ -7,7 +7,7 @@
 // - 전송용 상태 (snapshot): 화면에 필요한 값만. 미니언은 줄인 값, 좌표·미니언 체력은 소수 첫째 자리까지.
 //   서버 내부용 값(최근 피해 기록, 웨이브 대기열, 맵)은 빼고, 맵은 게임 시작 때 한 번만 보낸다.
 import { LIMITS } from './limits.js';
-import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill, endMatch, opponentTeam, fogView, rosterOf, getItem, SHOP, SHOP_INPUTS, handleShopInput } from '@lol1v1/shared';
+import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, levelUpSkill, endMatch, opponentTeam, fogView, rosterOf, getItem, SHOP, SHOP_INPUTS, handleShopInput, itemBadges } from '@lol1v1/shared';
 
 // 시작 카운트다운 (5-1): 이 시간 동안 게임은 멈춰 있다 (게임 시간·미니언 일정·자동 골드 모두).
 // 입력은 스킬 찍기(levelSkill)와 상점(buy·sell·undo)만 처리하고 나머지는 버린다. 전송 상태에는 countdown(남은 초)을 넣고,
@@ -77,6 +77,16 @@ export function sanitizeInput(playerId, raw, { allowDebug = false, map = null } 
 const round1 = (v) => (isNum(v) ? Math.round(v * 10) / 10 : v);
 
 /** 위치 값만 소수 첫째 자리로 */
+/** 안쪽까지 모든 숫자를 소수 셋째 자리로 (화면용이라 충분하고, 긴 소수를 보내지 않는다) */
+function roundDeep(v) {
+  if (typeof v === 'number') return Math.round(v * 1000) / 1000;
+  if (Array.isArray(v)) return v.map(roundDeep);
+  if (v === null || typeof v !== 'object') return v;
+  const o = {};
+  for (const k in v) o[k] = roundDeep(v[k]);
+  return o;
+}
+
 function roundPos(o) {
   return { ...o, x: round1(o.x), y: round1(o.y) };
 }
@@ -88,7 +98,7 @@ const MINION_FIELDS = ['id', 'minionType', 'team', 'x', 'y', 'hp', 'maxHp', 'gho
 
 // 챔피언에서 서버만 쓰는 값: 보내지 않는다 (화면 코드에서 필요해지면 여기서 뺀다)
 const SERVER_ONLY_FIELDS = ['avoidSide', 'avoidTicks', 'patrolAnchor', 'lastChampionHit', 'attackWindupKeepRange', 'attackMoveWalking', 'seenItems', 'shopUndo',
-  'itemMoveSpeed', 'itemMoveSpeedPercent', 'hpRegenBase', 'manaRegenBase', 'attackReduction', 'lethality', 'armorPen', 'magicPenFlat', 'magicPen', 'omnivamp', 'growthAttackSpeed', 'attackWindupTargetId', 'revealed'];
+  'itemMoveSpeed', 'itemMoveSpeedPercent', 'hpRegenBase', 'manaRegenBase', 'attackReduction', 'lethality', 'armorPen', 'magicPenFlat', 'magicPen', 'omnivamp', 'slowResist', 'tenacity', 'lifeSteal', 'moveProgress', 'growthAttackSpeed', 'attackWindupTargetId', 'revealed'];
 
 /** 전송용 상태: 화면에 필요한 값만 */
 export function snapshot(state) {
@@ -100,6 +110,11 @@ export function snapshot(state) {
     // 민병대: 화면에는 있는지만 필요하다 (속도는 moveSpeed로 간다)
     players[id].homeguard = !!p.homeguard;
     if (!Object.keys(p.itemStacks).length) delete players[id].itemStacks; // 처치 중첩은 있을 때만
+    // 아이템 고유 효과: 내 스킬 바에 표시할 값만 (상대 것은 vision.js가 itemState를 빼서 없다)
+    const badges = p.itemState && itemBadges(p);
+    delete players[id].itemState;
+    if (badges) players[id].itemBadges = badges;
+    players[id] = roundDeep(players[id]);
     if (p.shopUndo.length) players[id].canUndo = true; // 상점 되돌리기 버튼
     if (isNum(p.gold)) players[id].gold = Math.floor(p.gold * 10) / 10; // 내림: 살 수 있는지 화면과 서버가 다르게 보지 않게
   }
@@ -116,10 +131,11 @@ export function snapshot(state) {
     time: state.time,
     tick: state.tick,
     players,
-    turrets: Object.fromEntries(Object.entries(state.turrets).map(([id, { plateHits, ...t }]) => [id, t])), // plateHits는 서버만 쓴다
+    turrets: Object.fromEntries(Object.entries(state.turrets).map(([id, { plateHits, ...t }]) => [id, roundDeep(t)])), // plateHits는 서버만 쓴다
     minions,
-    projectiles: state.projectiles.map(roundPos),
+    projectiles: state.projectiles.map(({ hit, onHit, hitIds, raw, manaCost, speed, attackDamage, minionBonusDamage, ...p }) => roundDeep(roundPos(p))), // 피해 계산용 값은 서버만 쓴다
     waves: { enabled: state.waves.enabled, nextWaveTime: state.waves.nextWaveTime, waveCount: state.waves.waveCount },
+    ...(state.zones?.length ? { zones: state.zones.map(({ slow, ...z }) => roundPos(z)) } : {}), // 땅에 깔린 영역 (있을 때만)
     events: state.events,
     match: state.match, // 승리 조건과 결과 (5-2)
     ...(state.roster ? { roster: state.roster } : {}), // 모든 챔피언의 공개 값 (전장의 안개, shared/vision.js)

@@ -15,6 +15,11 @@ export function addEffect(player, { kind, value, duration }) {
   player.effects = [...player.effects, { kind, value, remaining: duration }];
 }
 
+/** 효과 추가. 같은 source의 효과가 있으면 새것으로 바꾼다 (겹치지 않고 시간만 갱신) */
+export function setEffect(player, source, { kind, value, duration }) {
+  player.effects = [...player.effects.filter((e) => e.source !== source), { kind, value, remaining: duration, source }];
+}
+
 // 소수점 오차로 효과가 한 틱 더 남는 것을 막기 위한 여유값
 const EPSILON = 1e-6;
 

@@ -23,6 +23,7 @@ import { SKILL_KEYS, SKILL_MAX_LEVEL, skillMaxLevel } from './champions/validate
 import { spendMana, heal, addShield } from './combat.js';
 import { cancelWindup } from './attack.js';
 import { dealSkillDamage, damageRaw } from './damage.js';
+import { applyItemOnHit, onAbilityCast } from './itemEffects.js';
 import { clampToMap, resolveOverlap } from './movement.js';
 import { applyMark, triggerMarks } from './marks.js';
 import { onSkillHit } from './passive.js';
@@ -171,6 +172,8 @@ function applyOnHit(proj, owner, target, ctx) {
     else if (e.type === 'reveal') target.revealed = Math.max(target.revealed ?? 0, e.duration);
     else if (CC_KINDS.includes(e.type)) applyCC(target, { ...e, kind: e.type, dirX: proj.dirX ?? target.x - proj.x, dirY: proj.dirY ?? target.y - proj.y }, ctx);
   }
+  // 적중 시 효과가 발동하는 스킬 (champions의 onHitSkills): 아이템 효과를 평타처럼 적용
+  if (owner && getChampion(owner.championId).onHitSkills?.includes(proj.skill)) applyItemOnHit(owner, target, ctx);
   // 이 스킬로 시전자의 표식이 터진다 (같은 스킬의 표식은 제외)
   triggerMarks(owner, target, { by: 'skill', skill: proj.skill, manaCost: proj.manaCost }, ctx);
   // 패시브: 스킬이 적을 맞힘 (맞은 적 하나당 1번)
@@ -286,6 +289,7 @@ export function updateCasting(player, dt, players, map, ctx) {
   player.casting = null;
   const data = getSkillData(player, c.skill);
   const level = player.skills[c.skill].level;
+  onAbilityCast(player); // 주문 검 준비 (이 스킬이 적중 시 스킬이면 이 스킬로도 발동한다)
   const spawned = [];
   for (const effect of data.effects) {
     const out = EFFECTS[effect.type]?.(player, effect, c, data, level, players, map, ctx);

@@ -14,6 +14,7 @@ import { createMatch } from './match.js';
  * - minions: 미니언 목록 { [id]: minion } (minions.js)
  * - waves: 미니언 웨이브 일정과 생성 대기열 (minions.js). minions: false면 웨이브가 나오지 않는다
  * - projectiles: 날아가는 투사체 목록
+ * - zones: 땅에 깔린 영역 [{ x, y, radius, team, slow, remaining, total }] (itemEffects.js)
  * - nextId: 다음에 만들 투사체 등의 고유 번호
  * - rngSeed: 난수 시드 (치명타 등). 같은 시드면 같은 결과
  * - events: 이번 틱에 일어난 일 (데미지 등). 화면 효과용, 매 틱 새로 만든다
@@ -30,6 +31,7 @@ export function createGameState({ seed = 1, map = createLaneMap(), turrets: with
     minions: {},
     waves: createWaveState(withMinions),
     projectiles: [],
+    zones: [],
     nextId: 1,
     rngSeed: seed,
     events: [],

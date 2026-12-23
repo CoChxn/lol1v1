@@ -187,6 +187,8 @@ const SCHEMA = {
       manaRegen: { type: 'number', min: 0, optional: true },
     },
   },
+  // 적중 시 아이템 효과가 발동하는 스킬 키 목록
+  onHitSkills: { type: 'skillKeys', optional: true },
   // 패시브 (docs/CHAMPION_STATS.md)
   passive: {
     type: 'object',
@@ -238,6 +240,10 @@ function checkFields(data, schema, path, errors, ctx = { levels: SKILL_MAX_LEVEL
         value.length === ctx.levels &&
         value.every((v) => typeof v === 'number' && Number.isFinite(v) && (rule.min === undefined || v >= rule.min));
       if (!ok) errors.push(`${where}: 숫자 ${ctx.levels}개짜리 배열이어야 합니다${rule.min !== undefined ? ` (각 ${rule.min} 이상)` : ''} (지금: ${JSON.stringify(value)})`);
+      continue;
+    }
+    if (rule.type === 'skillKeys') {
+      if (!Array.isArray(value) || !value.every((k) => data.skills?.[k])) errors.push(`${where}: 이 챔피언의 스킬 키 목록이어야 합니다 (지금: ${JSON.stringify(value)})`);
       continue;
     }
     if (rule.type === 'targets') {

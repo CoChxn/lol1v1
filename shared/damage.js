@@ -5,6 +5,7 @@
 // - 난수는 Math.random 대신 게임 상태에 저장된 시드로 만든다.
 //   같은 상태 + 같은 입력이면 서버·테스트에서 항상 같은 결과가 나온다 (update가 순수 함수로 유지됨).
 import { applyDamage, damageResult, applyLifeSteal, applySkillVamp } from './combat.js';
+import { applyItemOnHit } from './itemEffects.js';
 
 /**
  * 방어력에 따른 피해 배율
@@ -89,10 +90,6 @@ export function rollCrit(player, rng) {
   return nextRandom(rng) < chance;
 }
 
-// 적중 시 효과(on-hit) 목록. 아이템·스킬이 생기면 여기에 함수를 추가한다.
-// 각 함수: (attacker, target, ctx) => void
-const ON_HIT_EFFECTS = [];
-
 /**
  * 평타 적중 처리
  * @param {object|undefined} attacker  공격자 (투사체가 날아가는 동안 사라졌으면 undefined)
@@ -107,7 +104,15 @@ export function dealAttackDamage(attacker, target, hit, ctx) {
   // raw: 방어력 적용 전 피해, amount: 실제로 들어간 피해 (무적이면 0)
   ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit: hit.crit });
   applyLifeSteal(attacker, target, dealt.amount, ctx);
-  for (const effect of ON_HIT_EFFECTS) effect(attacker, target, ctx);
+  applyItemOnHit(attacker, target, ctx); // 아이템 적중 시 효과 (itemEffects.js)
+}
+
+/** 아이템 적중 시 추가 피해 (치명타 없음, 흡혈 적용). 이벤트에 item: true */
+export function dealItemDamage(attacker, target, raw, damageType, ctx) {
+  if (!(raw > 0) || target.hp <= 0) return;
+  const dealt = applyDamage(target, mitigate(raw, damageType, target, attacker));
+  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker.id, raw, ...damageResult(dealt), crit: false, item: true });
+  applyLifeSteal(attacker, target, dealt.amount, ctx);
 }
 
 /**

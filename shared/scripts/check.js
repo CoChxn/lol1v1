@@ -24,6 +24,7 @@ import { plateGold } from '../plates.js';
 import { CC, applyCC, ccDuration } from '../cc.js';
 import { applyDamage, addShield, heal, totalShield } from '../combat.js';
 import { ITEMS, ITEM_TIERS, getItem, combineCost, sellPrice, purchasePlan, buyBlockReason, buyItem, sellItem, undoShop, addTakedownStacks } from '../items.js';
+import { applyItemOnHit, onAbilityCast, tickItemEffects, itemAttackSpeed, clearItemState, onMinionKill, updateZones } from '../itemEffects.js';
 import { computeMoveSpeed } from '../movement.js';
 import { totalHpRegen, totalManaRegen } from '../regen.js';
 import { MATCH } from '../match.js';
@@ -3158,8 +3159,8 @@ try {
   eq(mitigate(100, 'true', wall, { magicPenFlat: 12, armorPen: 0.9 }), 100, '고정 피해');
   eq(mitigate(100, 'physical', wall), 50, '관통력 없는 공격자');
   // 비율 관통은 곱으로 쌓이고, 팔면 정확히 돌아온다
-  const pen = buyAll(shopper(), 4630, 3135, 4630);
-  eq(pen.magicPen, 1 - 0.6 * 0.87, '공허의 지팡이와 역병의 보석');
+  const pen = buyAll(shopper({ magicPen: 0.13 }), 3135);
+  eq(pen.magicPen, 1 - 0.6 * 0.87, '비율 관통의 곱 누적');
   sellItem(pen, pen.items.indexOf(3135), 3135, map);
   eq(pen.magicPen, 0.13, '공허의 지팡이를 판 뒤');
 
@@ -3233,6 +3234,173 @@ try {
   console.log('✓ 아이템 효과 (관통력 순서와 곱 누적, 모든 피해 흡혈, 판금 장화, 둔화 저항, 소환사 주문 가속, 처치 중첩, 마나)');
 } catch (e) {
   fail(`아이템 효과: ${e.message}`);
+}
+
+// 아이템 적중 시 효과·주문 검 (itemEffects.js)
+try {
+  const eq = (v, e, msg, tol = 1e-6) => {
+    if (!(Math.abs(v - e) <= tol)) throw new Error(`${msg}: ${v} (예상 ${e})`);
+  };
+  const ok = (v, msg) => {
+    if (!v) throw new Error(msg);
+  };
+  const map = createGameState().map;
+  const pad = (ids) => [...ids, 0, 0, 0, 0, 0, 0].slice(0, 6);
+  const hero = (ids, over = {}) => ({ ...createPlayer({ id: 'a', name: 'A', team: 'blue', x: 0, y: 0 }), attackDamage: 60, items: pad(ids), ...over });
+  const target = (over = {}) => ({ ...createPlayer({ id: 'b', name: 'B', team: 'red', x: 200, y: 0 }), maxHp: 1000, hp: 1000, armor: 0, magicResist: 0, unitType: 'champion', ...over });
+  const newCtx = () => ({ events: [], zones: [] });
+  /** 아이템 효과만 한 번 적용하고 들어간 피해 */
+  const proc = (a, t, ctx = newCtx()) => {
+    const before = t.hp;
+    applyItemOnHit(a, t, ctx);
+    return before - t.hp;
+  };
+
+  // 추가 피해: 고정, 주문력 계수, 현재 체력 (원거리 6%, 미니언 최대 100), 같은 아이템은 한 번만
+  eq(proc(hero([1043, 1043]), target()), 15, '곡궁 둘');
+  eq(proc(hero([3115], { abilityPower: 100 }), target()), 30, '내셔의 이빨');
+  eq(proc(hero([3091]), target({ magicResist: 100 })), 22.5, '마법사의 최후와 마법 저항력');
+  eq(proc(hero([3153]), target({ hp: 500 })), 30, '몰락한 왕의 검');
+  eq(proc(hero([3153]), target({ unitType: 'minion', hp: 3000, maxHp: 3000 })), 100, '몰락한 왕의 검: 미니언 최대');
+  // 포탑: 고정 피해는 적용, 체력 비례·크라켄은 제외
+  eq(proc(hero([3153, 6672]), target({ unitType: 'turret', hp: 3000, maxHp: 3000 })), 0, '포탑에 체력 비례');
+  eq(proc(hero([1043]), target({ unitType: 'turret' })), 15, '포탑에 고정 피해');
+  // 흡혈 적용
+  const leech = hero([3091], { lifeSteal: 0.1, hp: 100 });
+  proc(leech, target());
+  eq(leech.hp, 104.5, '적중 시 피해의 흡혈');
+
+  // 주문 검: 스킬을 써야 준비, 한 번 쓰면 재사용 대기시간, 그동안 쓴 스킬로는 준비되지 않음
+  const sheen = hero([3057]);
+  eq(proc(sheen, target()), 0, '스킬을 쓰지 않은 주문 검');
+  onAbilityCast(sheen);
+  eq(proc(sheen, target()), 60, '광휘의 검');
+  onAbilityCast(sheen);
+  eq(proc(sheen, target()), 0, '재사용 대기시간 중 주문 검');
+  tickItemEffects(sheen, 1.6);
+  onAbilityCast(sheen);
+  eq(proc(sheen, target()), 60, '재사용 대기시간 뒤 주문 검');
+  const late = hero([3057]);
+  onAbilityCast(late);
+  tickItemEffects(late, 10.1);
+  eq(proc(late, target()), 0, '10초가 지난 주문 검');
+  const blade = (id, over, t = target(), ctx = newCtx()) => {
+    const a = hero([id], over);
+    onAbilityCast(a);
+    return { a, ctx, dealt: proc(a, t, ctx) };
+  };
+  eq(blade(3078).dealt, 120, '삼위일체');
+  eq(blade(3100, { abilityPower: 100 }).dealt, 90, '리치베인');
+  eq(blade(3508, { critChance: 0.5, mana: 0 }).dealt, 100, '정수 약탈자');
+  eq(blade(3508, { critChance: 0.5, mana: 0 }).a.mana, 60 * 0.63 + 12.5, '정수 약탈자 마나');
+  const lich = hero([3100]);
+  eq(itemAttackSpeed(lich), 0, '준비 안 된 리치베인 공격속도');
+  onAbilityCast(lich);
+  eq(itemAttackSpeed(lich), 0.5, '준비된 리치베인 공격속도');
+  // 황혼과 새벽: 적중 시 효과를 한 번 더, 회복 (추가 체력 = 최대 체력 − 레벨 기본 체력)
+  const dawn = hero([2510, 1043], { abilityPower: 100, hp: 100, maxHp: 1600 });
+  onAbilityCast(dawn);
+  eq(proc(dawn, target()), 45 + 10 + 30, '황혼과 새벽 피해');
+  eq(dawn.hp, 100 + 10 + 0.03 * 1000, '황혼과 새벽 회복');
+
+  // 크라켄: 3번째마다, 잃은 체력 비례, 8 ~ 18레벨에 증가, 3초가 지나면 중첩이 사라짐
+  const kraken = hero([6672]);
+  eq(proc(kraken, target()) + proc(kraken, target()), 0, '크라켄 1·2번째');
+  eq(proc(kraken, target({ hp: 500 })), 120 * 1.375, '크라켄 3번째 (체력 절반)');
+  proc(kraken, target());
+  proc(kraken, target());
+  tickItemEffects(kraken, 3.1);
+  eq(proc(kraken, target()), 0, '중첩이 끝난 크라켄');
+  const k18 = hero([6672], { level: 18, itemState: { 6672: { count: 2, remaining: 1 } } });
+  eq(proc(k18, target()), 160, '18레벨 크라켄');
+
+  // 구인수: 중첩마다 공격속도, 최대 중첩에서 3번째마다 적중 시 효과 두 번
+  const rage = hero([3124]);
+  const hits = [];
+  for (let i = 0; i < 10; i++) hits.push(proc(rage, target()));
+  ok(hits.join() === '30,30,30,30,30,30,60,30,30,60', `구인수 피해: ${hits}`);
+  eq(itemAttackSpeed(rage), 0.32, '구인수 공격속도');
+  tickItemEffects(rage, 4.1);
+  eq(itemAttackSpeed(rage), 0, '끝난 구인수 공격속도');
+
+  // 경계: 저항 → 관통 번갈아, 최대 3중첩, 끝나거나 팔거나 죽으면 정확히 원래대로
+  const base = hero([3302]);
+  const guard = hero([3302]);
+  proc(guard, target());
+  eq(guard.armor, base.armor + 6, '빛 1중첩');
+  eq(guard.armorPen, 0, '빛에는 관통력 없음');
+  for (let i = 0; i < 9; i++) proc(guard, target());
+  eq(guard.magicResist, base.magicResist + 18, '빛 3중첩');
+  eq(guard.magicPen, 0.3, '어둠 3중첩');
+  const same = (p, msg) => ['armor', 'magicResist', 'armorPen', 'magicPen'].forEach((s) => eq(p[s], base[s], `${msg} ${s}`));
+  const sold = { ...guard, items: pad([]) };
+  tickItemEffects(sold, 0.01);
+  same(sold, '경계를 판 뒤');
+  const died = { ...guard };
+  clearItemState(died);
+  same(died, '죽은 뒤');
+  tickItemEffects(guard, 5.1);
+  same(guard, '시간이 끝난 뒤');
+  const vsMinion = hero([3302]);
+  proc(vsMinion, target({ unitType: 'minion' }));
+  same(vsMinion, '미니언을 때린 뒤');
+
+  // 몰락한 왕의 검 둔화, 탐식의 망치 이동속도 (겹치지 않고 갱신)
+  const king = hero([3153]);
+  const slowed = target();
+  for (let i = 0; i < 3; i++) proc(king, slowed);
+  ok(slowed.effects.length === 1 && slowed.effects[0].kind === 'slow' && slowed.effects[0].value === 0.3, '몰락한 왕의 검 둔화가 없습니다');
+  slowed.effects = [];
+  for (let i = 0; i < 3; i++) proc(king, slowed);
+  ok(slowed.effects.length === 0, '재사용 대기시간 중에 둔화가 걸렸습니다');
+  const phage = hero([3044]);
+  proc(phage, target());
+  proc(phage, target());
+  eq(computeMoveSpeed(phage) - computeMoveSpeed(hero([])), 20, '탐식의 망치 이동속도');
+
+  // 수확의 낫: 적중 회복, 미니언 골드와 보너스
+  const cull = hero([1083], { hp: 100, gold: 0 });
+  proc(cull, target());
+  eq(cull.hp, 103, '수확의 낫 회복');
+  for (let i = 0; i < 120; i++) onMinionKill(cull, { x: 0, y: 0 }, newCtx());
+  eq(cull.gold, 450, '수확의 낫 골드');
+
+  // 서리 영역: 안의 적만 25% 둔화 (미니언 포함), 2초 뒤 사라짐
+  const { ctx } = blade(6662);
+  eq(ctx.zones.length, 1, '서리 영역');
+  const inZone = target();
+  const ally = { ...target(), team: 'blue' };
+  const minion = { team: 'red', x: 200, y: 100, hp: 100, gameplayRadius: 40 };
+  const left = updateZones(ctx.zones, { inZone, ally }, { m: minion }, 0.1);
+  eq(computeMoveSpeed(inZone), computeMoveSpeed(target()) * 0.75, '서리 둔화', 0.5);
+  ok(ally.effects.length === 0 && minion.zoneSlow === 0.25, '서리 영역 대상이 잘못됐습니다');
+  eq(updateZones(left, {}, {}, 2).length, 0, '끝난 서리 영역');
+
+  // 함께 가질 수 없는 아이템
+  const reason = (have, id) => buyBlockReason(hero(have, { dead: true, gold: 99999 }), id, map);
+  ok(reason([3078], 3100) === 'group' && reason([3078], 3057) === 'group', '주문 검 아이템을 둘 살 수 있습니다');
+  ok(reason([3057], 3078) === null, '광휘의 검을 삼위일체로 조합할 수 없습니다');
+  ok(reason([3302], 3135) === 'group' && reason([3302], 3035) === 'group' && reason([3035], 3135) === null, '관통력 아이템 제한이 잘못됐습니다');
+  ok(reason([3031], 3031) === 'unique' && reason([1036], 1036) === null, '완성 아이템 제한이 잘못됐습니다');
+
+  // 실제 게임: 스킬 Q는 자기 주문 검을 바로 쓰고, 평타도 추가 피해를 준다. 원본 상태는 그대로
+  let q = createGameState({ minions: false });
+  const mid = laneToWorldTest(5000);
+  q = addPlayer(q, { ...createPlayer({ id: 'a', name: 'A', team: 'blue', ...mid, skillLevel: 1 }), items: pad([3057]) });
+  q = addPlayer(q, { ...createPlayer({ id: 'b', name: 'B', team: 'red', x: mid.x + 250, y: mid.y }), maxHp: 5000, hp: 5000 });
+  const q0 = q;
+  q = step(q, [{ playerId: 'a', type: 'cast', skill: 'Q', x: mid.x + 250, y: mid.y }]);
+  const seen = [];
+  for (let i = 0; i < 30; i++) {
+    q = step(q);
+    seen.push(...q.events.filter((e) => e.type === 'damage'));
+  }
+  ok(seen.length === 2 && seen[0].skill === 'Q' && seen[1].item && seen[1].raw === 60, `Q의 주문 검: ${JSON.stringify(seen)}`);
+  ok(Object.keys(q0.players.a.itemState).length === 0 && q.players.a.itemState.spellblade.cooldown > 0, '아이템 상태가 잘못됐습니다');
+  ok(!fogView(q, 'red').players.a.itemState && fogView(q, 'blue').players.a.itemState, '상대의 아이템 상태가 보입니다');
+  console.log('✓ 아이템 적중 시 효과 (추가 피해, 주문 검 6종, 크라켄, 구인수, 경계, 둔화·이동속도, 수확의 낫, 서리 영역, 포탑 제외, 함께 못 사는 아이템, Q 적용)');
+} catch (e) {
+  fail(`아이템 적중 시 효과: ${e.message}`);
 }
 
 // 상점: 구매·조합·판매·되돌리기

@@ -125,7 +125,8 @@ try {
 
   // 전송 상태: 맵·내부 값 없음, 크기 기준 이하 (미니언이 많을 때)
   const g2 = createRoomGame({ roomId: 'room2', players, countdown: 0, rule: 'free' });
-  for (const id in g2.state().players) Object.assign(g2.state().players[id], { items: [3031, 3072, 3046, 3089, 3075, 3083] }); // 아이템이 가득할 때의 크기
+  for (const id in g2.state().players) Object.assign(g2.state().players[id], { items: [3078, 3153, 6672, 3124, 3302, 1083], itemStacks: { 1083: 50 },
+    itemState: { spellblade: { ready: 1000, cooldown: 0 }, 3153: { count: 1, remaining: 1000 }, 6672: { count: 1, remaining: 1000 }, 3124: { count: 4, hits: 1, remaining: 1000 }, 3302: { light: 3, lightTime: 1000, dark: 3, darkTime: 1000, next: 'light', resist: 18, pen: 0.3 } } }); // 아이템과 효과가 가득할 때의 크기
   let maxBytes = 0;
   let maxMinions = 0;
   for (let i = 0; i < 30 * 60 * 3; i++) {
