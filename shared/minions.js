@@ -520,7 +520,7 @@ function updateTurretHaste(owner, target) {
 /** 미니언 공격 적중 (물리 피해) */
 export function dealMinionDamage(attacker, sourceId, target, ctx) {
   const raw = minionHitRaw(attacker, target);
-  const dealt = applyDamage(target, mitigate(raw, 'physical', target));
+  const dealt = applyDamage(target, mitigate(raw, 'physical', target) * (1 - (target.attackReduction ?? 0)));
   ctx.events.push({ type: 'damage', damageType: 'physical', targetId: target.id, sourceId, raw, ...damageResult(dealt), crit: false, minion: true });
 }
 

@@ -4,7 +4,7 @@
 //   amount: 실제로 들어간 피해 (보호막이 막은 것 포함), shielded: 그중 보호막이 막은 양 (막았을 때만)
 // - 난수는 Math.random 대신 게임 상태에 저장된 시드로 만든다.
 //   같은 상태 + 같은 입력이면 서버·테스트에서 항상 같은 결과가 나온다 (update가 순수 함수로 유지됨).
-import { applyDamage, damageResult, applyLifeSteal } from './combat.js';
+import { applyDamage, damageResult, applyLifeSteal, applySkillVamp } from './combat.js';
 
 /**
  * 방어력에 따른 피해 배율
@@ -22,15 +22,24 @@ export function physicalDamage(raw, armor) {
 }
 
 /**
+ * 관통력을 적용한 저항: 비율 관통 → 고정 관통 순서. 0 아래로는 내려가지 않고, 원래 0 이하면 관통이 없다.
+ */
+export function penetrate(resist, percent = 0, flat = 0) {
+  if (resist <= 0) return resist;
+  return Math.max(0, resist * (1 - percent) - flat);
+}
+
+/**
  * 피해 종류별 감소 적용
+ * - attacker가 있으면 맞는 순간 공격자의 관통력을 적용한다 (챔피언만 갖는 값)
  * - physical: 방어력, magic: 마법 저항력 (같은 공식), true(고정): 방어력 감소 없음
  * - 대상의 damageReduction(받는 피해 감소 비율, 예: 포탑 강화 방어)은 모든 종류에 적용
  */
-export function mitigate(raw, damageType, target) {
+export function mitigate(raw, damageType, target, attacker) {
   // 받는 피해 감소 (예: 포탑 강화 방어 80%)
   const reduce = 1 - (target.damageReduction ?? 0);
-  if (damageType === 'physical') return raw * armorMultiplier(target.armor) * reduce;
-  if (damageType === 'magic') return raw * armorMultiplier(target.magicResist) * reduce;
+  if (damageType === 'physical') return raw * armorMultiplier(penetrate(target.armor, attacker?.armorPen, attacker?.lethality)) * reduce;
+  if (damageType === 'magic') return raw * armorMultiplier(penetrate(target.magicResist, attacker?.magicPen, attacker?.magicPenFlat)) * reduce;
   return raw * reduce;
 }
 
@@ -94,7 +103,7 @@ const ON_HIT_EFFECTS = [];
 export function dealAttackDamage(attacker, target, hit, ctx) {
   const raw = hit.crit ? hit.raw * hit.critDamage : hit.raw;
   const damageType = hit.damageType ?? 'physical'; // 포탑을 때리면 마법 피해일 수 있다 (attack.js structureHit)
-  const dealt = applyDamage(target, mitigate(raw, damageType, target));
+  const dealt = applyDamage(target, mitigate(raw, damageType, target, attacker) * (1 - (target.attackReduction ?? 0)));
   // raw: 방어력 적용 전 피해, amount: 실제로 들어간 피해 (무적이면 0)
   ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit: hit.crit });
   applyLifeSteal(attacker, target, dealt.amount, ctx);
@@ -108,9 +117,11 @@ export function dealAttackDamage(attacker, target, hit, ctx) {
  * @param {number} raw  감소 전 피해
  * @param {string} damageType  'physical' | 'magic' | 'true'
  * @param {string} skill  스킬 키 (예: 'Q')
+ * @param {boolean} [area]  여러 대상을 맞히는 스킬인지 (모든 피해 흡혈이 미니언에게 줄어든다)
  * @param {object} [extra]  이벤트에 덧붙일 정보 (예: { mark: true })
  */
-export function dealSkillDamage(attacker, target, raw, damageType, skill, ctx, extra = {}) {
-  const dealt = applyDamage(target, mitigate(raw, damageType, target));
+export function dealSkillDamage(attacker, target, raw, damageType, skill, ctx, extra = {}, area = false) {
+  const dealt = applyDamage(target, mitigate(raw, damageType, target, attacker));
   ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit: false, skill, ...extra });
+  applySkillVamp(attacker, target, dealt.amount, area, ctx);
 }

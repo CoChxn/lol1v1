@@ -9,6 +9,7 @@
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 import { ECONOMY, rewardChampionKill } from './economy.js';
 import { cancelAttack } from './attack.js';
+import { addTakedownStacks } from './items.js';
 
 // 사망·부활 데이터 (숫자 조정은 여기서)
 export const DEATH = {
@@ -102,7 +103,10 @@ export function updateDeaths(players, events, time) {
     const killer = findKiller(p, players, events, time);
     killChampion(p);
     events.push({ type: 'championKill', victimId: p.id, killerId: killer?.id ?? null, respawnTime: p.respawnTimer, x: p.x, y: p.y });
-    if (killer) rewardChampionKill(p, killer, { events });
+    if (killer) {
+      rewardChampionKill(p, killer, { events });
+      addTakedownStacks(killer);
+    }
   }
 }
 

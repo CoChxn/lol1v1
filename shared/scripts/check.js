@@ -4,16 +4,16 @@ import { validateChampion } from '../champions/validate.js';
 import { createGameState as createRealGameState, addPlayer } from '../state.js';
 import { createLaneMap, clampToMap, worldToLane, laneDirection, laneToWorld as laneToWorldReal } from '../map.js';
 import { movePlayer } from '../movement.js';
-import { SUMMONER_SPELLS } from '../summoners.js';
+import { SUMMONER_SPELLS, summonerCooldown } from '../summoners.js';
 import { createPlayer as createPlayerReal } from '../player.js';
 // 기존 검사는 스킬을 바로 쓰므로 스킬 1레벨로 시작한다 (스킬 포인트 검사는 skillLevel: 0으로)
 const createPlayer = (opts) => createPlayerReal({ skillLevel: 1, ...opts });
 import { update } from '../update.js';
 import { TICK_DT } from '../constants.js';
-import { armorMultiplier, physicalDamage, mitigate, damageRaw } from '../damage.js';
+import { armorMultiplier, physicalDamage, mitigate, damageRaw, penetrate, dealAttackDamage, dealSkillDamage } from '../damage.js';
 import { TURRET, turretAttackDamage, turretResist, updateTurret } from '../turret.js';
 import { minionMoveSpeed } from '../minions.js';
-import { MINIONS, MINION_WAVES, MINION_COMBAT, createWaveState, updateWaves, upgradeCount, minionStat, waveInterval, createMinion, minionPriority } from '../minions.js';
+import { MINIONS, MINION_WAVES, MINION_COMBAT, createWaveState, updateWaves, upgradeCount, minionStat, waveInterval, createMinion, minionPriority, dealMinionDamage } from '../minions.js';
 import { ECONOMY, levelFromXp } from '../economy.js';
 import { DEATH, respawnTimeFor } from '../death.js';
 import { growthFactor, ULTIMATE_LEVELS } from '../leveling.js';
@@ -23,9 +23,9 @@ import { HOMEGUARD, homeguardEnd } from '../homeguard.js';
 import { plateGold } from '../plates.js';
 import { CC, applyCC, ccDuration } from '../cc.js';
 import { applyDamage, addShield, heal, totalShield } from '../combat.js';
-import { ITEMS, ITEM_TIERS, getItem, combineCost, sellPrice, purchasePlan, buyBlockReason, buyItem, sellItem, undoShop } from '../items.js';
+import { ITEMS, ITEM_TIERS, getItem, combineCost, sellPrice, purchasePlan, buyBlockReason, buyItem, sellItem, undoShop, addTakedownStacks } from '../items.js';
 import { computeMoveSpeed } from '../movement.js';
-import { totalHpRegen } from '../regen.js';
+import { totalHpRegen, totalManaRegen } from '../regen.js';
 import { MATCH } from '../match.js';
 import { VISION, visibleSet, fogView } from '../vision.js';
 
@@ -3133,6 +3133,106 @@ try {
   console.log(`✓ 아이템 데이터 (${Object.keys(ITEMS).length}개, 재료·가격·능력치 적용과 제거)`);
 } catch (e) {
   fail(`아이템 데이터: ${e.message}`);
+}
+
+// 관통력·모든 피해 흡혈·장화 효과·마나 아이템
+try {
+  const eq = (v, e, msg, tol = 1e-6) => {
+    if (!(Math.abs(v - e) <= tol)) throw new Error(`${msg}: ${v} (예상 ${e})`);
+  };
+  const map = createGameState().map;
+  const unit = (id, team, over = {}) => ({ ...createPlayer({ id, name: id, team, x: 0, y: 0 }), dead: false, gold: 99999, ...over });
+  const shopper = (over) => unit('a', 'blue', { dead: true, ...over }); // 죽어 있으면 어디서든 살 수 있다
+  const buyAll = (p, ...ids) => {
+    for (const id of ids) if (!buyItem(p, id, map)) throw new Error(`${getItem(id).name}을(를) 살 수 없습니다`);
+    return p;
+  };
+
+  // 관통력: 비율 → 고정, 0 아래로 내려가지 않음, 0 이하 저항에는 없음, 공격자가 없으면 없음
+  eq(penetrate(100, 0.4, 12), 48, '비율과 고정 관통');
+  eq(penetrate(10, 0, 12), 0, '저항보다 큰 고정 관통');
+  eq(penetrate(-20, 0.4, 12), -20, '음수 저항');
+  const wall = unit('b', 'red', { armor: 100, magicResist: 50 });
+  eq(mitigate(100, 'physical', wall, { lethality: 10, armorPen: 0.18, magicPen: 0.9 }), 10000 / 172, '물리 관통 피해');
+  eq(mitigate(100, 'magic', wall, { magicPenFlat: 12, armorPen: 0.9 }), 10000 / 138, '마법 관통 피해');
+  eq(mitigate(100, 'true', wall, { magicPenFlat: 12, armorPen: 0.9 }), 100, '고정 피해');
+  eq(mitigate(100, 'physical', wall), 50, '관통력 없는 공격자');
+  // 비율 관통은 곱으로 쌓이고, 팔면 정확히 돌아온다
+  const pen = buyAll(shopper(), 4630, 3135, 4630);
+  eq(pen.magicPen, 1 - 0.6 * 0.87, '공허의 지팡이와 역병의 보석');
+  sellItem(pen, pen.items.indexOf(3135), 3135, map);
+  eq(pen.magicPen, 0.13, '공허의 지팡이를 판 뒤');
+
+  // 모든 피해 흡혈: 평타는 흡혈과 더하고, 스킬도 회복, 광역 스킬은 미니언에게 33%, 포탑 제외
+  const vamp = (over, fn) => {
+    const p = unit('a', 'blue', { hp: 100, ...over });
+    fn(p, { events: [] });
+    return p.hp - 100;
+  };
+  const soft = (unitType) => ({ ...unit('b', 'red', { armor: 0, magicResist: 0, hp: 500 }), unitType });
+  const hit = { raw: 100, crit: false, critDamage: 2 };
+  eq(vamp({ lifeSteal: 0.1, omnivamp: 0.05 }, (p, c) => dealAttackDamage(p, soft('champion'), hit, c)), 15, '평타 회복');
+  eq(vamp({ lifeSteal: 0.1, omnivamp: 0.05 }, (p, c) => dealSkillDamage(p, soft('champion'), 100, 'magic', 'Q', c)), 5, '스킬 회복');
+  eq(vamp({ omnivamp: 0.1 }, (p, c) => dealSkillDamage(p, soft('minion'), 100, 'magic', 'R', c, {}, true)), 3.3, '광역 스킬로 미니언');
+  eq(vamp({ omnivamp: 0.1 }, (p, c) => dealSkillDamage(p, soft('champion'), 100, 'magic', 'R', c, {}, true)), 10, '광역 스킬로 챔피언');
+  eq(vamp({ omnivamp: 0.1 }, (p, c) => dealSkillDamage(p, soft('turret'), 100, 'magic', 'W', c)), 0, '포탑에 스킬');
+
+  // 판금 장화: 챔피언·미니언 평타만 10% 감소, 스킬은 그대로
+  const lost = (fn) => {
+    const t = buyAll(shopper(), 3047);
+    Object.assign(t, { dead: false, armor: 0, magicResist: 0, hp: 500 });
+    fn(t, { events: [] });
+    return 500 - t.hp;
+  };
+  eq(lost((t, c) => dealAttackDamage(unit('x', 'red'), t, hit, c)), 90, '판금 장화: 챔피언 평타');
+  eq(lost((t, c) => dealMinionDamage({ attackDamage: 100 }, 'm', t, c)), 100 * MINION_COMBAT.damageVsChampion * 0.9, '판금 장화: 미니언');
+  eq(lost((t, c) => dealSkillDamage(unit('x', 'red'), t, 100, 'physical', 'Q', c)), 100, '판금 장화: 스킬');
+
+  // 신속의 장화 둔화 저항, 명석함의 아이오니아 장화 소환사 주문 가속
+  const swift = buyAll(shopper(), 3009);
+  swift.effects = [{ kind: 'slow', value: 0.4, remaining: 1 }];
+  eq(computeMoveSpeed(swift), computeMoveSpeed({ ...swift, slowResist: 0, effects: [] }) * 0.7, '40% 둔화가 30%로', 0.5);
+  eq(summonerCooldown(buyAll(shopper(), 3158), { cooldown: 300 }), 300 / 1.1, '점멸 쿨타임');
+
+  // 탐욕의 군화: 처치마다 0.6%씩 최대 10번, 팔면 사라지고 다시 사면 이어진다
+  const greaves = buyAll(shopper(), 3008);
+  for (let i = 0; i < 3; i++) addTakedownStacks(greaves);
+  eq(greaves.omnivamp, 0.058, '처치 3번 뒤 모든 피해 흡혈');
+  sellItem(greaves, 0, 3008, map);
+  eq(greaves.omnivamp, 0, '탐욕의 군화를 판 뒤');
+  buyAll(greaves, 3008);
+  for (let i = 0; i < 20; i++) addTakedownStacks(greaves);
+  eq(greaves.omnivamp, 0.1, '최대 중첩');
+  const plain = buyAll(shopper(), 1036);
+  addTakedownStacks(plain);
+  if (Object.keys(plain.itemStacks).length) throw new Error('중첩 아이템이 없는데 중첩이 쌓였습니다');
+  // 실제 처치에서 쌓인다
+  let q = createGameState({ minions: false });
+  q = addPlayer(q, unit('a', 'blue', { x: 3000, y: 3000, items: [3008, 0, 0, 0, 0, 0], omnivamp: 0.04, attackDamage: 5000 }));
+  q = addPlayer(q, unit('b', 'red', { x: 3150, y: 3000 }));
+  q = step(q, [{ playerId: 'a', type: 'attack', targetId: 'b' }]);
+  for (let i = 0; i < 60 && !q.players.b.dead; i++) q = step(q);
+  eq(q.players.a.itemStacks[3008] ?? 0, 1, '처치 뒤 탐욕의 군화 중첩');
+
+  // 마나: 사면 지금 마나도 오르고, 되돌리기를 반복해 마나를 채울 수 없다. 기본 마나 회복 비율
+  const mage = unit('a', 'blue', { ...map.spawns.blue, mana: 10 });
+  const fountain = RECALL.fountainRadius;
+  RECALL.fountainRadius = FOUNTAIN_RADIUS;
+  try {
+    const base = mage.maxMana;
+    buyAll(mage, 1027);
+    eq(mage.maxMana, base + 300, '사파이어 수정 최대 마나');
+    eq(mage.mana, 310, '사파이어 수정 구매 뒤 마나');
+    undoShop(mage, map);
+    eq(mage.mana, 10, '구매를 되돌린 뒤 마나');
+    buyAll(mage, 1004);
+    eq(totalManaRegen(mage), mage.manaRegen * 1.5, '요정의 부적 마나 회복');
+  } finally {
+    RECALL.fountainRadius = fountain;
+  }
+  console.log('✓ 아이템 효과 (관통력 순서와 곱 누적, 모든 피해 흡혈, 판금 장화, 둔화 저항, 소환사 주문 가속, 처치 중첩, 마나)');
+} catch (e) {
+  fail(`아이템 효과: ${e.message}`);
 }
 
 // 상점: 구매·조합·판매·되돌리기

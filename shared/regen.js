@@ -15,13 +15,21 @@ export function totalHpRegen(player) {
   return player.hpRegen + statAtLevel(champ.hpRegen ?? 0, champ.growth?.hpRegen, player.level ?? 1) * player.hpRegenBase;
 }
 
+/** 총 마나 회복 (5초당): 체력과 같은 방식 */
+export function totalManaRegen(player) {
+  if (!(player.manaRegenBase > 0)) return player.manaRegen;
+  const champ = getChampion(player.championId);
+  return player.manaRegen + statAtLevel(champ.manaRegen ?? 0, champ.growth?.manaRegen, player.level ?? 1) * player.manaRegenBase;
+}
+
 export function tickRegen(player, dt) {
   if (player.dead || player.hp <= 0) return;
   const hpRegen = totalHpRegen(player);
   if (hpRegen > 0 && player.hp < player.maxHp) {
     player.hp = Math.min(player.maxHp, player.hp + (hpRegen / REGEN_PERIOD) * dt);
   }
-  if (player.manaRegen > 0 && player.mana < player.maxMana) {
-    player.mana = Math.min(player.maxMana, player.mana + (player.manaRegen / REGEN_PERIOD) * dt);
+  const manaRegen = totalManaRegen(player);
+  if (manaRegen > 0 && player.mana < player.maxMana) {
+    player.mana = Math.min(player.maxMana, player.mana + (manaRegen / REGEN_PERIOD) * dt);
   }
 }

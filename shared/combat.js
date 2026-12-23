@@ -5,8 +5,12 @@
 // - 시간이 끝나거나 다 깎이거나 죽으면 사라진다. 배열과 그 안의 객체는 새로 만들어 교체한다
 // 흡혈(lifeSteal, 0~1): 평타로 실제로 준 피해(방어력 적용 뒤, 보호막이 막은 피해 포함)의 비율만큼 회복한다.
 //   스킬·표식 피해와 포탑을 때린 평타는 해당 없음
+// 모든 피해 흡혈(omnivamp, 0~1): 평타·스킬·표식으로 실제로 준 피해의 비율만큼 회복한다. 포탑은 해당 없음.
+//   광역 스킬(관통 투사체)로 미니언을 맞히면 OMNIVAMP_AREA_MINION만큼만
 
 const EPSILON = 1e-6;
+
+export const OMNIVAMP_AREA_MINION = 0.33;
 
 /**
  * 피해를 준다: 보호막 → 체력 순서. 체력은 0 아래로 내려가지 않는다. 무적(invulnerable)이면 깎이지 않는다.
@@ -75,10 +79,17 @@ export function heal(player, amount, ctx) {
   return healed;
 }
 
-/** 평타 흡혈: dealt = 실제로 준 피해 */
+/** 평타 흡혈 (모든 피해 흡혈 포함): dealt = 실제로 준 피해 */
 export function applyLifeSteal(attacker, target, dealt, ctx) {
-  if (!attacker || !(attacker.lifeSteal > 0) || target.unitType === 'turret') return;
-  heal(attacker, dealt * attacker.lifeSteal, ctx);
+  if (!attacker || target.unitType === 'turret') return;
+  heal(attacker, dealt * ((attacker.lifeSteal ?? 0) + (attacker.omnivamp ?? 0)), ctx);
+}
+
+/** 스킬 피해의 모든 피해 흡혈. area: 여러 대상을 맞히는 스킬인지 */
+export function applySkillVamp(attacker, target, dealt, area, ctx) {
+  if (!attacker || target.unitType === 'turret') return;
+  const rate = area && target.unitType === 'minion' ? OMNIVAMP_AREA_MINION : 1;
+  heal(attacker, dealt * (attacker.omnivamp ?? 0) * rate, ctx);
 }
 
 /** 마나를 amount만큼 쓴다. 0 아래로 내려가지 않는다. 무한 마나(infiniteMana)면 줄지 않는다. */

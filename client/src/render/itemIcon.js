@@ -5,23 +5,31 @@ import { getItem, SHOP } from '@lol1v1/shared';
 // 아이콘 색: 아이템 능력치 중 이 순서로 처음 있는 것
 const COLORS = [
   ['lifeSteal', '#a33a4a'],
+  ['omnivamp', '#a33a4a'],
   ['critChance', '#c2473a'],
+  ['lethality', '#7d3b2e'],
+  ['armorPen', '#7d3b2e'],
+  ['magicPen', '#8a3fa0'],
+  ['magicPenFlat', '#8a3fa0'],
   ['attackDamage', '#b8692c'],
   ['abilityPower', '#6a4bc0'],
   ['tenacity', '#3f7f9c'],
   ['attackSpeed', '#a08a2a'],
   ['armor', '#8a7440'],
   ['magicResist', '#3c6fb0'],
+  ['slowResist', '#3f7f9c'],
   ['maxHp', '#3a8a4a'],
+  ['maxMana', '#2f6fc0'],
+  ['manaRegenBase', '#4a86b8'],
   ['hpRegenBase', '#4a9a6a'],
   ['abilityHaste', '#5a7f8c'],
   ['moveSpeed', '#6b6f78'],
 ];
 
 // 앞 두 글자가 어색하거나 겹치는 것
-const SHORT = { 1055: '도검', 1056: '도반', 1054: '도방', 1038: 'BF', 1029: '천' };
+const SHORT = { 1055: '도검', 1056: '도반', 1054: '도방', 1038: 'BF', 1029: '천', 1086: '도활', 3020: '마신', 1052: '증폭' };
 
-const percent = (v) => `${Math.round(v * 100)}%`;
+const percent = (v) => `${Math.round(v * 1000) / 10}%`;
 const STAT_TEXT = {
   attackDamage: (v) => `공격력 +${v}`,
   abilityPower: (v) => `주문력 +${v}`,
@@ -37,14 +45,53 @@ const STAT_TEXT = {
   moveSpeed: (v) => `이동속도 +${v}`,
   moveSpeedPercent: (v) => `이동속도 +${percent(v)}`,
   tenacity: (v) => `강인함 +${percent(v)}`,
+  slowResist: (v) => `받는 둔화 효과 -${percent(v)}`,
+  maxMana: (v) => `마나 +${v}`,
+  manaRegenBase: (v) => `기본 마나 회복 +${percent(v)}`,
+  omnivamp: (v) => `모든 피해 흡혈 +${percent(v)}`,
+  lethality: (v) => `물리 관통력 +${v}`,
+  armorPen: (v) => `방어구 관통력 +${percent(v)}`,
+  magicPenFlat: (v) => `마법 관통력 +${v}`,
+  magicPen: (v) => `마법 관통력 +${percent(v)}`,
+  summonerHaste: (v) => `소환사 주문 가속 +${v}`,
+  attackReduction: (v) => `받는 평타 피해 -${percent(v)} (포탑 제외)`,
 };
 
 export const itemShort = (id) => SHORT[id] ?? getItem(id)?.name.slice(0, 2) ?? '?';
 export const itemColor = (id) => COLORS.find(([stat]) => getItem(id)?.stats[stat])?.[1] ?? '#555';
 
-/** 능력치 글자 목록 (예: ['공격력 +10', '체력 +80']) */
+const statLine = (stat, v) => STAT_TEXT[stat]?.(v) ?? `${stat} +${v}`;
+
+/** 능력치 글자 목록 (예: ['공격력 +10', '체력 +80']). 처치 중첩이 있으면 마지막 줄에 설명 */
 export function itemStatLines(id) {
-  return Object.entries(getItem(id)?.stats ?? {}).map(([stat, v]) => STAT_TEXT[stat]?.(v) ?? `${stat} +${v}`);
+  const item = getItem(id);
+  const lines = Object.entries(item?.stats ?? {}).map(([stat, v]) => statLine(stat, v));
+  if (item?.takedown) lines.push(`상대 처치마다 ${statLine(item.takedown.stat, item.takedown.perStack)} (최대 ${item.takedown.maxStacks}번)`);
+  return lines;
+}
+
+// 상점 분류 [이름, 이 능력치 중 하나라도 있으면 보인다]
+export const ITEM_FILTERS = [
+  ['전체', null],
+  ['공격력', ['attackDamage']],
+  ['주문력', ['abilityPower']],
+  ['공격속도', ['attackSpeed']],
+  ['치명타', ['critChance', 'critDamage']],
+  ['관통력', ['lethality', 'armorPen', 'magicPenFlat', 'magicPen']],
+  ['흡혈', ['lifeSteal', 'omnivamp']],
+  ['체력', ['maxHp', 'hpRegenBase']],
+  ['방어력', ['armor']],
+  ['마법 저항력', ['magicResist']],
+  ['마나', ['maxMana', 'manaRegenBase']],
+  ['스킬 가속', ['abilityHaste']],
+  ['이동속도', ['moveSpeed', 'moveSpeedPercent']],
+];
+
+/** 검색어(이름, 띄어쓰기 무시)와 분류에 모두 맞는지 */
+export function itemMatches(id, query, stats) {
+  const item = getItem(id);
+  const norm = (s) => s.replace(/\s/g, '').toLowerCase();
+  return norm(item.name).includes(norm(query)) && (!stats || stats.some((s) => item.stats[s]));
 }
 
 /**

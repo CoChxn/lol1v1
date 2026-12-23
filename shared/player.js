@@ -39,6 +39,12 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     maxHp: champ.maxHp,
     shields: [], // 보호막 [{ amount, remaining, total }] (combat.js)
     lifeSteal: 0, // 흡혈 (0~1): 평타 피해의 비율만큼 회복 (combat.js)
+    omnivamp: 0, // 모든 피해 흡혈 (0~1): 평타·스킬 피해의 비율만큼 회복 (combat.js)
+    lethality: 0, // 물리 관통력: 상대 방어력을 고정 값만큼 무시 (damage.js)
+    armorPen: 0, // 방어구 관통력 (0~1): 상대 방어력을 비율만큼 무시
+    magicPenFlat: 0, // 마법 관통력 (고정)
+    magicPen: 0, // 마법 관통력 (0~1)
+    attackReduction: 0, // 받는 평타 피해 감소 (0~1, 포탑 제외)
     mana: champ.maxMana,
     maxMana: champ.maxMana,
     armor: champ.armor, // 방어력
@@ -57,6 +63,7 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     attackWindupTargetId: null, // 지금 선딜레이 중인 평타의 대상 ID
     abilityPower: 0, // 주문력 (AP)
     abilityHaste: 0, // 스킬 가속: 스킬 쿨타임 × 100 / (100 + 스킬 가속) (skills.js skillCooldown). 아이템 등으로 오를 예정
+    summonerHaste: 0, // 소환사 주문 가속 (summoners.js)
     baseAttackDamage: champ.attack.damage, // 기본 공격력 (챔피언 값). 추가 공격력 = attackDamage − baseAttackDamage
     attackDamage: champ.attack.damage, // 총 공격력(AD). 챔피언 값으로 시작 (아이템 등으로 바뀔 수 있음)
     baseAttackSpeed: champ.attack.attackSpeed, // 기본 공격속도 (b). 챔피언 값으로 시작
@@ -91,11 +98,13 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     gold: ECONOMY.startingGold, // 골드 (economy.js). 소수점까지 쌓이고 화면에는 정수로
     cs: 0, // 미니언 막타 수
     items, // 아이템 6칸 [번호, …], 빈 칸은 0 (items.js). 능력치는 위 값들에 더해져 있다
+    itemStacks: {}, // 아이템 처치 중첩 { 번호: 중첩 } (items.js)
     seenItems: items, // 상대가 마지막으로 본 내 아이템 (vision.js, 점수판)
     shopUndo: [], // 되돌릴 수 있는 구매·판매 기록 (items.js)
     itemMoveSpeed: 0, // 아이템 이동속도 (movement.js)
     itemMoveSpeedPercent: 0, // 아이템 이동속도 비율
     hpRegenBase: 0, // 아이템: 기본 체력 회복 증가 비율 (1 = +100%, regen.js)
+    manaRegenBase: 0, // 아이템: 기본 마나 회복 증가 비율
     kills: 0, // 상대가 죽은 횟수 (포탑·미니언에게 죽어도 센다, match.js)
     deaths: 0, // 내가 죽은 횟수
     damageDealt: 0, // 상대 챔피언에게 실제로 준 피해 (결과 화면 통계, match.js)

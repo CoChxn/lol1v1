@@ -2,10 +2,11 @@
 // - 아이템 좌클릭: 오른쪽에 능력치·조합식, 우클릭: 바로 구매. 내 아이템 칸 우클릭: 판매
 // - 게임은 계속 진행되고, 창이 열려 있어도 이동·스킬 등 게임 조작은 그대로 된다
 // - 어디서든 열어 볼 수 있지만, 사고팔기는 진영 안이나 죽어 있을 때만 (판정은 shared/items.js)
+// - 위쪽: 이름 검색과 능력치 분류. 검색칸에 글자를 치는 동안은 게임 키가 눌리지 않고, Enter나 검색칸 밖을 누르면 끝난다
 // - Esc는 설정 창만 연다. 닫기: P, ✕
 // 아이템 칸(DOM)은 한 번만 만들고 매 프레임 모습만 바꾼다 (누르는 도중에 칸이 새로 만들어지지 않게)
 import { ITEMS, ITEM_TIERS, SHOP, getItem, purchasePlan, combineCost, buyBlockReason, canShop, canUndoShop, sellPrice, buildsInto } from '@lol1v1/shared';
-import { itemShort, itemColor, itemStatLines } from '../render/itemIcon.js';
+import { itemShort, itemColor, itemStatLines, itemMatches, ITEM_FILTERS } from '../render/itemIcon.js';
 
 const CSS = `
 .shop { position: fixed; left: 10px; top: 118px; z-index: 15; width: 610px; max-width: calc(100vw - 20px); height: min(560px, calc(100vh - 250px)); min-height: 300px;
@@ -21,6 +22,11 @@ const CSS = `
 .shop .body { flex: 1; display: flex; gap: 12px; min-height: 0; }
 .shop .list { flex: 1; overflow-y: auto; }
 .shop h3 { margin: 6px 0 4px; font-size: 12px; color: #b8a878; }
+.shop .find { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.shop .find input { width: 120px; box-sizing: border-box; padding: 4px 8px; font: 12px sans-serif; color: #fff; background: #1a1f28; border: 1px solid #3a3f4a; border-radius: 4px; }
+.shop .find button { padding: 4px 7px; font: 12px sans-serif; color: #aab; background: #1a1f28; border: 1px solid #3a3f4a; border-radius: 4px; cursor: pointer; }
+.shop .find button.on { color: #ffd84a; border-color: #ffd84a; }
+.shop .none { display: none; color: #99a; padding: 12px 4px; }
 .shop .grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .shop .tile { width: 52px; text-align: center; cursor: pointer; font-size: 11px; color: #889; }
 .shop .icon { width: 40px; height: 40px; margin: 0 auto 2px; box-sizing: border-box; border: 2px solid #3a3f4a; border-radius: 4px; color: #fff;
@@ -104,20 +110,65 @@ export function createShop({ onInput }) {
     return { id, node, price };
   }
 
+  // 검색과 분류
+  let filter = null;
+  const find = el('div', 'find');
+  const search = el('input');
+  search.placeholder = '아이템 검색';
+  search.addEventListener('input', () => applyFilter());
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) search.blur();
+  });
+  window.addEventListener('mousedown', (e) => {
+    if (e.target !== search) search.blur(); // 게임 화면을 누르면 다시 게임 키가 눌리게
+  }, true);
+  find.appendChild(search);
+  const filterButtons = ITEM_FILTERS.map(([label, stats]) => {
+    const b = el('button', stats === filter ? 'on' : '', label);
+    b.onclick = () => {
+      filter = stats;
+      filterButtons.forEach((o) => o.classList.toggle('on', o === b));
+      b.blur();
+      applyFilter();
+    };
+    find.appendChild(b);
+    return b;
+  });
+
+  const sections = []; // [{ title, grid, tiles }]
+  const none = el('div', 'none', '맞는 아이템이 없어요');
+  function applyFilter() {
+    let any = false;
+    for (const s of sections) {
+      let count = 0;
+      for (const t of s.tiles) {
+        const show = itemMatches(t.id, search.value, filter);
+        t.node.style.display = show ? '' : 'none';
+        if (show) count++;
+      }
+      s.title.style.display = s.grid.style.display = count ? '' : 'none';
+      any ||= count > 0;
+    }
+    none.style.display = any ? 'none' : 'block';
+  }
+
   const list = el('div', 'list');
   for (const [tier, label] of ITEM_TIERS) {
     const grid = el('div', 'grid');
     const ids = Object.keys(ITEMS).map(Number).filter((id) => ITEMS[id].tier === tier).sort((a, b) => ITEMS[a].cost - ITEMS[b].cost);
-    for (const id of ids) {
-      const t = makeTile(id);
+    const section = { title: el('h3', '', label), grid, tiles: ids.map(makeTile) };
+    for (const t of section.tiles) {
       tiles.push(t);
       grid.appendChild(t.node);
     }
-    list.append(el('h3', '', label), grid);
+    sections.push(section);
+    list.append(section.title, grid);
   }
+  list.appendChild(none);
   const listTiles = tiles.length;
 
   const detail = el('div', 'detail');
+  const stackText = el('div', 'stats');
   const priceText = el('div', 'price');
   const buyBtn = el('button', 'act');
   buyBtn.onclick = () => {
@@ -133,7 +184,7 @@ export function createShop({ onInput }) {
     detail.replaceChildren();
     const stats = el('div', 'stats');
     for (const line of itemStatLines(selected)) stats.appendChild(el('div', '', line));
-    detail.append(el('div', 'name', getItem(selected).name), priceText, stats);
+    detail.append(el('div', 'name', getItem(selected).name), priceText, stats, stackText);
     const section = (label, ids) => {
       if (!ids.length) return;
       const grid = el('div', 'grid');
@@ -175,7 +226,7 @@ export function createShop({ onInput }) {
 
   const body = el('div', 'body');
   body.append(list, detail);
-  root.append(head, body, foot);
+  root.append(head, find, body, foot);
   document.body.appendChild(root);
 
   function refresh() {
@@ -197,6 +248,7 @@ export function createShop({ onInput }) {
     if (item.from) lines.push(`조합 비용 ${combineCost(selected)}`);
     lines.push(`판매 ${sellPrice(selected)}`);
     setText(priceText, lines.join(' · '));
+    setText(stackText, item.takedown ? `지금 ${me.itemStacks?.[selected] ?? 0}번` : '');
     const reason = buyBlockReason(me, selected, map);
     buyBtn.disabled = !!reason;
     setText(buyBtn, reason ? REASONS[reason] : '구매');
@@ -219,6 +271,7 @@ export function createShop({ onInput }) {
 
   const isOpen = () => root.classList.contains('open');
   function close() {
+    search.blur();
     root.classList.remove('open');
   }
   return {

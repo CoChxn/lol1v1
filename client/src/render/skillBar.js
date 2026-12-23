@@ -2,7 +2,7 @@
 // 스킬 포인트가 있으면 올릴 수 있는 스킬 칸 위에 "+" 버튼 (누르거나 Alt+키로 찍는다, 3-5).
 // 찍지 않은(0레벨) 스킬은 어둡게 그린다.
 import { drawItemSlots } from './itemIcon.js';
-import { SKILL_KEYS, getSkillData, levelValue, skillCooldown, castBlockReason, getPassiveData, getSummonerData, levelProgress, skillLevelBlockReason, skillMaxLevel, isImmobile } from '@lol1v1/shared';
+import { SKILL_KEYS, getSkillData, levelValue, skillCooldown, castBlockReason, getPassiveData, getSummonerData, summonerCooldown, levelProgress, skillLevelBlockReason, skillMaxLevel, isImmobile } from '@lol1v1/shared';
 
 const SIZE = 64;
 const GAP = 10;
@@ -121,7 +121,7 @@ export function drawSkillBar(ctx, width, height, player) {
   // 소환사 주문 칸 (스킬 칸과 조금 떨어뜨림)
   x += GAP * 2;
   for (const slot of summonerSlots) {
-    drawSummonerSlot(ctx, x, y, slot, player.summoners[slot], isImmobile(player));
+    drawSummonerSlot(ctx, x, y, slot, player.summoners[slot], player);
     x += SIZE + GAP;
   }
 
@@ -264,7 +264,8 @@ function drawPassiveSlot(ctx, x, y, player, data) {
 }
 
 /** 소환사 주문 칸: 키, 이름, 쿨타임 숫자 */
-function drawSummonerSlot(ctx, x, y, slot, st, blocked = false) {
+function drawSummonerSlot(ctx, x, y, slot, st, player) {
+  const blocked = isImmobile(player);
   const data = getSummonerData(st.spell);
   const ready = st.cooldown <= 0;
   ctx.fillStyle = 'rgba(15, 20, 30, 0.9)';
@@ -274,7 +275,7 @@ function drawSummonerSlot(ctx, x, y, slot, st, blocked = false) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (!ready) {
-    const ratio = Math.min(st.cooldown / data.cooldown, 1);
+    const ratio = Math.min(st.cooldown / summonerCooldown(player, data), 1);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.fillRect(x + 3, y + 3 + (SIZE - 6) * (1 - ratio), SIZE - 6, (SIZE - 6) * ratio);
     ctx.fillStyle = '#fff';

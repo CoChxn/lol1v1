@@ -21,6 +21,11 @@ const FIELDS = [
   ['slowResist', '둔화 저항 (0~1)', 0.05, 2],
   ['tenacity', '강인함 (0~1)', 0.05, 2],
   ['lifeSteal', '흡혈 (0~1)', 0.05, 2],
+  ['omnivamp', '모든 피해 흡혈 (0~1)', 0.05, 3],
+  ['lethality', '물리 관통력', 1, 1],
+  ['armorPen', '방어구 관통력 (0~1)', 0.05, 2],
+  ['magicPenFlat', '마법 관통력', 1, 1],
+  ['magicPen', '마법 관통력 비율 (0~1)', 0.05, 2],
   ['hpRegen', '체력 회복 (5초당)', 1, 2],
   ['manaRegen', '마나 회복 (5초당)', 1, 2],
   ['gold', '골드', 100, 0],
@@ -375,7 +380,7 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     for (const [stat, , , digits] of FIELDS) {
       const input = inputs[stat];
       if (!force && document.activeElement === input) continue;
-      let text = Number(p[stat]).toFixed(digits);
+      let text = p[stat] === undefined ? '' : Number(p[stat]).toFixed(digits); // 온라인에서는 서버가 보내지 않는 값이 있다
       if (text.includes('.')) text = text.replace(/\.?0+$/, ''); // 소수점 뒤 불필요한 0만 제거
       if (input.value !== text) input.value = text;
     }

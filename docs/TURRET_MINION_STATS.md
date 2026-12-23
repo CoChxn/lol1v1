@@ -322,6 +322,7 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 | `from` | 재료 아이템 번호 목록. 갖고 있으면 그 값만큼 싸진다 | |
 | `sellRatio` | 판매 비율 (없으면 `SHOP.sellRatio`) | 0~1 |
 | `boots` | 장화 (하나만 가질 수 있다) | |
+| `takedown` | 상대 챔피언을 처치할 때마다 오르는 능력치: `stat` 이름, `perStack` 한 번에 오르는 값, `maxStacks` 최대 횟수 | |
 | `SHOP.slots` | 아이템 칸 수 | 개 |
 | `SHOP.sellRatio` | 기본 판매 비율 | 0~1 |
 
@@ -336,6 +337,17 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 | `hpRegenBase` | 지금 레벨의 기본 체력 회복을 이만큼 더 | 비율 (1 = +100%) |
 | `abilityHaste` | 스킬 가속 | |
 | `lifeSteal`, `tenacity` | 흡혈, 강인함 | 비율 |
+| `omnivamp` | 모든 피해 흡혈: 평타·스킬 피해의 비율만큼 회복 (포탑 제외, 광역 스킬로 미니언을 맞히면 33%) | 비율 |
+| `maxMana` | 최대 마나 | |
+| `manaRegenBase` | 지금 레벨의 기본 마나 회복을 이만큼 더 | 비율 (1 = +100%) |
+| `lethality`, `armorPen` | 물리 관통력(고정), 방어구 관통력(비율) | , 비율 |
+| `magicPenFlat`, `magicPen` | 마법 관통력 (고정), (비율) | , 비율 |
+| `slowResist` | 받는 둔화 효과 감소 | 비율 |
+| `summonerHaste` | 소환사 주문 가속: 쿨타임 × 100 / (100 + 값) | |
+| `attackReduction` | 받는 챔피언·미니언 평타 피해 감소 (포탑 제외) | 비율 |
 | `moveSpeed`, `moveSpeedPercent` | 이동속도 고정 값, 비율 | 유닛/초, 비율 |
+
+관통력 계산: 저항 × (1 − 비율 관통) − 고정 관통. 0 아래로는 내려가지 않는다.
+`armorPen`, `magicPen`, `slowResist`는 여러 개면 곱으로 쌓인다 (13%와 40% → 47.8%).
 
 사고팔 수 있는 범위는 진영 회복 범위 `RECALL.fountainRadius`와 같다.

@@ -164,7 +164,7 @@ function applyOnHit(proj, owner, target, ctx) {
   for (const e of proj.onHit) {
     if (e.type === 'damage') {
       const raw = target.unitType !== 'champion' && e.rawNonChampion !== undefined ? e.rawNonChampion : e.raw;
-      dealSkillDamage(owner, target, raw, e.damageType, proj.skill, ctx);
+      dealSkillDamage(owner, target, raw, e.damageType, proj.skill, ctx, {}, proj.collision === 'pierce');
     }
     else if (e.type === 'reduceCooldowns' && owner) reduceAllCooldowns(owner, e.amount);
     else if (e.type === 'applyMark') applyMark(proj.ownerId, target, proj.skill, e.duration);

@@ -88,7 +88,7 @@ const MINION_FIELDS = ['id', 'minionType', 'team', 'x', 'y', 'hp', 'maxHp', 'gho
 
 // 챔피언에서 서버만 쓰는 값: 보내지 않는다 (화면 코드에서 필요해지면 여기서 뺀다)
 const SERVER_ONLY_FIELDS = ['avoidSide', 'avoidTicks', 'patrolAnchor', 'lastChampionHit', 'attackWindupKeepRange', 'attackMoveWalking', 'seenItems', 'shopUndo',
-  'itemMoveSpeed', 'itemMoveSpeedPercent', 'hpRegenBase', 'growthAttackSpeed', 'attackWindupTargetId', 'revealed'];
+  'itemMoveSpeed', 'itemMoveSpeedPercent', 'hpRegenBase', 'manaRegenBase', 'attackReduction', 'lethality', 'armorPen', 'magicPenFlat', 'magicPen', 'omnivamp', 'growthAttackSpeed', 'attackWindupTargetId', 'revealed'];
 
 /** 전송용 상태: 화면에 필요한 값만 */
 export function snapshot(state) {
@@ -99,6 +99,7 @@ export function snapshot(state) {
     for (const f of SERVER_ONLY_FIELDS) delete players[id][f];
     // 민병대: 화면에는 있는지만 필요하다 (속도는 moveSpeed로 간다)
     players[id].homeguard = !!p.homeguard;
+    if (!Object.keys(p.itemStacks).length) delete players[id].itemStacks; // 처치 중첩은 있을 때만
     if (p.shopUndo.length) players[id].canUndo = true; // 상점 되돌리기 버튼
     if (isNum(p.gold)) players[id].gold = Math.floor(p.gold * 10) / 10; // 내림: 살 수 있는지 화면과 서버가 다르게 보지 않게
   }

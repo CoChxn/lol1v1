@@ -1,11 +1,13 @@
 // 아이템과 상점.
 //
-// - 번호(키)·가격·능력치·조합식은 롤 16.24.1 데이터 그대로. 고유 효과(가시 반사, 라바돈의 주문력 % 증가 등)는 아직 없다
+// - 번호(키)·가격·능력치·조합식은 롤 16.24.1 데이터 그대로. 고유 효과는 장화 것만 있다 (가시 반사, 라바돈의 주문력 % 증가 등은 아직 없다)
 // - player.items: 6칸 [번호, …], 빈 칸은 0. 배열은 바꿀 때마다 새로 만든다
 // - 능력치는 사고팔 때 차이만큼 player 값에 더하고 뺀다 (applyItems). 레벨 성장·개발자 모드 값과 섞여도 유지된다
 // - 사고팔 수 있는 때: 우리 진영 회복 범위(RECALL.fountainRadius) 안, 또는 죽어 있을 때 (canShop)
 // - 조합: 갖고 있는 하위 아이템은 재료로 쓰이고 그 값만큼 싸진다. 하위의 하위도 같다
 // - 되돌리기(undo): 구매·판매를 마지막 것부터 취소한다. 상점 범위를 벗어나거나, 피해를 주고받거나, 부활하면 지워진다
+// - 관통력(%)과 둔화 저항은 여러 개면 곱으로 쌓인다 (MULTIPLY_STATS): 13%와 40% → 1 − 0.87 × 0.6 = 47.8%
+// - 처치 중첩(takedown): 상대 챔피언을 처치할 때마다 능력치가 오른다 (player.itemStacks { 번호: 중첩 }). 팔면 사라지지만 다시 사면 이어진다
 // - 상대가 점수판에서 보는 아이템은 마지막으로 보였을 때의 것 (player.seenItems, vision.js)
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
@@ -15,13 +17,18 @@ import { inFountain } from './recall.js';
 //   cost: 총 가격 (조합 비용 = cost − 재료 cost의 합), from: 재료, tier: 상점에서 묶는 종류
 //   stats: attackDamage 공격력 / abilityPower 주문력 / attackSpeed 추가 공격속도 비율 / critChance, critDamage 치명타 확률·추가 배율
 //          maxHp / hpRegenBase 기본 체력 회복 증가 비율 (1 = +100%) / armor / magicResist / abilityHaste / lifeSteal
-//          moveSpeed 이동속도 / moveSpeedPercent 이동속도 비율 / tenacity 강인함
+//          moveSpeed 이동속도 / moveSpeedPercent 이동속도 비율 / tenacity 강인함 / slowResist 둔화 저항
+//          maxMana / manaRegenBase 기본 마나 회복 증가 비율 / omnivamp 모든 피해 흡혈
+//          lethality 물리 관통력(고정) / armorPen 방어구 관통력(비율) / magicPenFlat, magicPen 마법 관통력(고정, 비율)
+//          summonerHaste 소환사 주문 가속 / attackReduction 받는 평타 피해 감소 비율 (포탑 제외)
+//   takedown: { stat, perStack, maxStacks } 처치 중첩
 //   sellRatio: 판매 비율 (없으면 SHOP.sellRatio), boots: 장화 (하나만 가질 수 있다)
 export const ITEMS = {
   // 시작
-  1055: { name: '도란의 검', tier: 'starter', cost: 450, sellRatio: 0.4, stats: { attackDamage: 10, maxHp: 80 } },
+  1055: { name: '도란의 검', tier: 'starter', cost: 450, sellRatio: 0.4, stats: { attackDamage: 10, maxHp: 80, omnivamp: 0.025 } },
   1056: { name: '도란의 반지', tier: 'starter', cost: 400, sellRatio: 0.4, stats: { abilityPower: 18, maxHp: 90 } },
   1054: { name: '도란의 방패', tier: 'starter', cost: 450, sellRatio: 0.4, stats: { maxHp: 110 } },
+  1086: { name: '도란의 활', tier: 'starter', cost: 400, sellRatio: 0.4, stats: { attackDamage: 7, attackSpeed: 0.15, omnivamp: 0.015 } },
   // 기본
   1036: { name: '롱소드', tier: 'basic', cost: 350, stats: { attackDamage: 10 } },
   1037: { name: '곡괭이', tier: 'basic', cost: 875, stats: { attackDamage: 25 } },
@@ -35,6 +42,9 @@ export const ITEMS = {
   1029: { name: '천 갑옷', tier: 'basic', cost: 300, stats: { armor: 15 } },
   1033: { name: '마법무효화의 망토', tier: 'basic', cost: 400, stats: { magicResist: 20 } },
   2022: { name: '빛나는 티끌', tier: 'basic', cost: 250, stats: { abilityHaste: 5 } },
+  1004: { name: '요정의 부적', tier: 'basic', cost: 200, stats: { manaRegenBase: 0.5 } },
+  1027: { name: '사파이어 수정', tier: 'basic', cost: 300, stats: { maxMana: 300 } },
+  1026: { name: '방출의 마법봉', tier: 'basic', cost: 850, stats: { abilityPower: 45 } },
   1001: { name: '장화', tier: 'boots', cost: 300, boots: true, stats: { moveSpeed: 25 } },
   // 중간
   1053: { name: '흡혈의 낫', tier: 'epic', cost: 900, from: [1036], stats: { attackDamage: 15, lifeSteal: 0.07 } },
@@ -46,11 +56,29 @@ export const ITEMS = {
   1031: { name: '쇠사슬 조끼', tier: 'epic', cost: 800, from: [1029], stats: { armor: 40 } },
   3076: { name: '덤불 조끼', tier: 'epic', cost: 800, from: [1029, 1029], stats: { armor: 30 } },
   1057: { name: '음전자 망토', tier: 'epic', cost: 850, from: [1033], stats: { magicResist: 45 } },
+  6690: { name: '꽁지깃', tier: 'epic', cost: 775, from: [1036], stats: { attackDamage: 15, moveSpeedPercent: 0.04 } },
+  3066: { name: '비상의 월갑', tier: 'epic', cost: 800, from: [1028], stats: { maxHp: 200, moveSpeedPercent: 0.04 } },
+  3108: { name: '악마의 마법서', tier: 'epic', cost: 850, from: [1052, 2022], stats: { abilityPower: 25, abilityHaste: 10 } },
+  3024: { name: '얼음 방패', tier: 'epic', cost: 900, from: [1029, 1027, 2022], stats: { armor: 25, maxMana: 300, abilityHaste: 10 } },
+  3113: { name: '에테르 환영', tier: 'epic', cost: 900, from: [1052], stats: { abilityPower: 30, moveSpeedPercent: 0.04 } },
+  4642: { name: '밴들유리 거울', tier: 'epic', cost: 900, from: [1004, 1052, 2022], stats: { abilityPower: 20, manaRegenBase: 1, abilityHaste: 10 } },
+  3134: { name: '톱날 단검', tier: 'epic', cost: 1000, from: [1036, 1036], stats: { attackDamage: 20, lethality: 10 } },
+  2019: { name: '강철 인장', tier: 'epic', cost: 1100, from: [1029, 1036, 1029], stats: { attackDamage: 15, armor: 30 } },
+  4630: { name: '역병의 보석', tier: 'epic', cost: 1100, from: [1052], stats: { abilityPower: 25, magicPen: 0.13 } },
+  2021: { name: '땅굴 채굴기', tier: 'epic', cost: 1150, from: [1036, 1028], stats: { attackDamage: 15, maxHp: 250 } },
+  3051: { name: '온기가 필요한 자의 도끼', tier: 'epic', cost: 1200, from: [1036, 1042, 1036], stats: { attackDamage: 20, attackSpeed: 0.2 } },
+  3211: { name: '망령의 두건', tier: 'epic', cost: 1250, from: [1028, 1033, 1006], stats: { maxHp: 200, magicResist: 35, hpRegenBase: 1 } },
+  6670: { name: '절정의 화살', tier: 'epic', cost: 1300, from: [1036, 1018], stats: { attackDamage: 15, critChance: 0.2 } },
+  2020: { name: '야수화', tier: 'epic', cost: 1337, from: [2022, 1037], stats: { attackDamage: 25, abilityHaste: 10, lethality: 5 } },
+  3035: { name: '최후의 속삭임', tier: 'epic', cost: 1450, from: [1036, 1036], stats: { attackDamage: 20, armorPen: 0.18 } },
   // 장화
   3006: { name: '광전사의 군화', tier: 'boots', cost: 1100, from: [1001, 1042, 1042], boots: true, stats: { attackSpeed: 0.3, moveSpeed: 45 } },
-  3047: { name: '판금 장화', tier: 'boots', cost: 1200, from: [1001, 1029], boots: true, stats: { armor: 25, moveSpeed: 45 } },
+  3047: { name: '판금 장화', tier: 'boots', cost: 1200, from: [1001, 1029], boots: true, stats: { armor: 25, moveSpeed: 45, attackReduction: 0.1 } },
   3111: { name: '헤르메스의 발걸음', tier: 'boots', cost: 1250, from: [1001, 1033], boots: true, stats: { magicResist: 20, moveSpeed: 45, tenacity: 0.3 } },
-  3158: { name: '명석함의 아이오니아 장화', tier: 'boots', cost: 900, from: [1001, 2022], boots: true, stats: { abilityHaste: 10, moveSpeed: 45 } },
+  3158: { name: '명석함의 아이오니아 장화', tier: 'boots', cost: 900, from: [1001, 2022], boots: true, stats: { abilityHaste: 10, moveSpeed: 45, summonerHaste: 10 } },
+  3009: { name: '신속의 장화', tier: 'boots', cost: 1000, from: [1001], boots: true, stats: { moveSpeed: 55, slowResist: 0.25 } },
+  3020: { name: '마법사의 신발', tier: 'boots', cost: 1100, from: [1001], boots: true, stats: { magicPenFlat: 12, moveSpeed: 45 } },
+  3008: { name: '탐욕의 군화', tier: 'boots', cost: 1100, from: [1001], boots: true, stats: { moveSpeed: 45, omnivamp: 0.04 }, takedown: { stat: 'omnivamp', perStack: 0.006, maxStacks: 10 } },
   // 완성
   3031: { name: '무한의 대검', tier: 'legendary', cost: 3500, from: [1038, 1037, 1018], stats: { attackDamage: 75, critChance: 0.25, critDamage: 0.3 } },
   3072: { name: '피바라기', tier: 'legendary', cost: 3400, from: [1038, 1037, 1053], stats: { attackDamage: 80, lifeSteal: 0.15 } },
@@ -58,6 +86,7 @@ export const ITEMS = {
   3089: { name: '라바돈의 죽음모자', tier: 'legendary', cost: 3500, from: [1058, 1058], stats: { abilityPower: 130 } },
   3075: { name: '가시 갑옷', tier: 'legendary', cost: 2450, from: [3076, 1031, 1028], stats: { maxHp: 150, armor: 75 } },
   3083: { name: '워모그의 갑옷', tier: 'legendary', cost: 3100, from: [1011, 1011, 3801], stats: { maxHp: 1000, hpRegenBase: 1 } },
+  3135: { name: '공허의 지팡이', tier: 'legendary', cost: 3000, from: [4630, 1026], stats: { abilityPower: 95, magicPen: 0.4 } },
 };
 
 export const SHOP = {
@@ -90,7 +119,20 @@ const STAT_FIELDS = {
   moveSpeed: 'itemMoveSpeed',
   moveSpeedPercent: 'itemMoveSpeedPercent',
   tenacity: 'tenacity',
+  slowResist: 'slowResist',
+  maxMana: 'maxMana',
+  manaRegenBase: 'manaRegenBase',
+  omnivamp: 'omnivamp',
+  lethality: 'lethality',
+  armorPen: 'armorPen',
+  magicPenFlat: 'magicPenFlat',
+  magicPen: 'magicPen',
+  summonerHaste: 'summonerHaste',
+  attackReduction: 'attackReduction',
 };
+
+// 여러 개면 곱으로 쌓이는 비율 능력치: 1 − (1 − a)(1 − b)
+const MULTIPLY_STATS = ['armorPen', 'magicPen', 'slowResist'];
 
 const EPSILON = 1e-6;
 
@@ -155,32 +197,51 @@ export function canUndoShop(player, map) {
   return (!!player.canUndo || player.shopUndo?.length > 0) && canShop(player, map);
 }
 
-const totalStat = (items, stat) => items.reduce((sum, id) => sum + (getItem(id)?.stats[stat] ?? 0), 0);
+/** 아이템 하나가 주는 능력치 (처치 중첩 포함) */
+function itemStat(id, stat, stacks) {
+  const item = getItem(id);
+  if (!item) return 0;
+  const stacked = item.takedown?.stat === stat ? (stacks?.[id] ?? 0) * item.takedown.perStack : 0;
+  return (item.stats[stat] ?? 0) + stacked;
+}
 
-/** 아이템 칸을 next로 바꾸고 능력치 차이를 적용한다. 바뀐 현재 체력 양을 돌려준다 */
-function applyItems(player, next) {
+/** 아이템 전체가 주는 능력치 합 (비율 관통 등은 곱으로) */
+function totalStat(items, stat, stacks) {
+  if (MULTIPLY_STATS.includes(stat)) return 1 - items.reduce((left, id) => left * (1 - itemStat(id, stat, stacks)), 1);
+  return items.reduce((sum, id) => sum + itemStat(id, stat, stacks), 0);
+}
+
+/** 아이템 칸을 next로(처치 중첩은 stacks로) 바꾸고 능력치 차이를 적용한다. 바뀐 현재 체력·마나 양을 돌려준다 */
+function applyItems(player, next, stacks = player.itemStacks) {
   const hpBefore = player.hp;
+  const manaBefore = player.mana;
   for (const stat in STAT_FIELDS) {
-    const diff = totalStat(next, stat) - totalStat(player.items, stat);
+    const before = totalStat(player.items, stat, player.itemStacks);
+    const after = totalStat(next, stat, stacks);
+    const diff = after - before;
     if (Math.abs(diff) < 1e-9) continue;
     const field = STAT_FIELDS[stat];
-    player[field] = Math.round(((player[field] ?? 0) + diff) * 1e9) / 1e9; // 더하고 빼며 생기는 소수 오차 정리
+    const now = player[field] ?? 0;
+    const value = MULTIPLY_STATS.includes(stat) ? 1 - ((1 - now) * (1 - after)) / (1 - before) : now + diff;
+    player[field] = Math.round(value * 1e9) / 1e9; // 더하고 빼며 생기는 소수 오차 정리
     if (stat === 'maxHp') {
       // 늘면 지금 체력도 같이 늘고, 줄면 넘치는 만큼만 깎인다 (죽어 있으면 그대로 0)
       player.maxHp = Math.max(1, player.maxHp);
       if (!player.dead && player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + Math.max(0, diff));
     }
+    if (stat === 'maxMana' && !player.dead) player.mana = Math.min(player.maxMana, player.mana + Math.max(0, diff));
   }
   player.items = next;
-  return player.hp - hpBefore;
+  player.itemStacks = stacks;
+  return { hpDiff: player.hp - hpBefore, manaDiff: player.mana - manaBefore };
 }
 
 /** 거래 하나: 칸과 골드를 바꾸고 되돌리기 기록을 남긴다 */
 function trade(player, next, goldDiff) {
   const before = player.items;
-  const hpDiff = applyItems(player, next);
+  const { hpDiff, manaDiff } = applyItems(player, next);
   player.gold += goldDiff;
-  player.shopUndo = [...player.shopUndo, { items: before, goldDiff, hpDiff }];
+  player.shopUndo = [...player.shopUndo, { items: before, goldDiff, hpDiff, manaDiff }];
 }
 
 /** 구매. 샀으면 true */
@@ -202,17 +263,28 @@ export function sellItem(player, slot, id, map) {
   return true;
 }
 
-/** 마지막 구매·판매 되돌리기 (골드·아이템·그때 바뀐 체력까지) */
+/** 마지막 구매·판매 되돌리기 (골드·아이템·그때 바뀐 체력·마나까지) */
 export function undoShop(player, map) {
   if (!canUndoShop(player, map)) return false;
   const last = player.shopUndo[player.shopUndo.length - 1];
-  const hp = player.hp;
+  const { hp, mana } = player;
   applyItems(player, last.items);
   player.gold -= last.goldDiff;
-  // 체력은 거래할 때 바뀐 만큼만 되돌린다 (사고 되돌리기를 반복해 체력을 채우지 못하게)
+  // 체력·마나는 거래할 때 바뀐 만큼만 되돌린다 (사고 되돌리기를 반복해 체력을 채우지 못하게)
   if (!player.dead && hp > 0) player.hp = Math.min(player.maxHp, Math.max(1, hp - last.hpDiff));
+  if (!player.dead) player.mana = Math.min(player.maxMana, Math.max(0, mana - last.manaDiff));
   player.shopUndo = player.shopUndo.slice(0, -1);
   return true;
+}
+
+/** 상대 챔피언을 처치했을 때: 갖고 있는 처치 중첩 아이템의 중첩 +1 (death.js) */
+export function addTakedownStacks(player) {
+  const stacks = { ...player.itemStacks };
+  for (const id of new Set(player.items)) {
+    const max = getItem(id)?.takedown?.maxStacks;
+    if (max) stacks[id] = Math.min(max, (stacks[id] ?? 0) + 1);
+  }
+  applyItems(player, player.items, stacks);
 }
 
 export const SHOP_INPUTS = ['buy', 'sell', 'undo'];

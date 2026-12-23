@@ -42,6 +42,11 @@ export function getSummonerData(spellId) {
   return SUMMONER_SPELLS[spellId] ?? null;
 }
 
+/** 소환사 주문 가속을 반영한 쿨타임 (초): 쿨타임 × 100 / (100 + 소환사 주문 가속) */
+export function summonerCooldown(player, data) {
+  return (data.cooldown * 100) / (100 + Math.max(player.summonerHaste ?? 0, 0));
+}
+
 /** 매 틱 쿨타임 감소 */
 export function tickSummonerCooldowns(player, dt) {
   for (const slot in player.summoners) {
@@ -59,7 +64,7 @@ export function orderSummoner(player, players, slot, x, y, map, ctx) {
   if (isDisabled(player) || (isImmobile(player) && data.effects.some((e) => e.type === 'blink'))) return;
 
   if (st.spell === 'flash') flash(player, players, data, x, y, map, ctx);
-  if (!player.noCooldown) st.cooldown = data.cooldown;
+  if (!player.noCooldown) st.cooldown = summonerCooldown(player, data);
 }
 
 function flash(player, players, data, x, y, map, ctx) {
