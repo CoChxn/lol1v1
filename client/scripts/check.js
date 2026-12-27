@@ -4,6 +4,7 @@ import { minimapLayout, worldToMinimap, minimapToWorld, MINIMAP_SIZE, MINIMAP_MA
 import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1/shared';
 import { scoreboardRows } from '../src/render/scoreboard.js';
 import { targetInfo } from '../src/render/targetPanel.js';
+import { createCombatLog } from '../src/render/debug/combatLog.js';
 import { itemStatLines, missingText } from '../src/render/itemIcon.js';
 import { createMinion, ITEMS } from '@lol1v1/shared';
 
@@ -174,6 +175,19 @@ try {
   console.log(`✓ 아이템 설명 (${Object.keys(ITEMS).length}개, 고유 효과·사용 효과 모두 설명 있음)`);
 } catch (e) {
   fail(`아이템 설명: ${e.message}`);
+}
+
+// [개발자 모드] 전투 기록의 피해 이름
+try {
+  const log = createCombatLog();
+  const st = { time: 0, players: { a: { name: 'A' }, b: { name: 'B' } } };
+  const hit = { type: 'damage', sourceId: 'a', targetId: 'b', raw: 1, amount: 1, damageType: 'magic' };
+  for (const extra of [{}, { skill: 'Q' }, { skill: 'W', mark: true }, { item: true }, { item: true, dot: true }]) log.add({ ...hit, ...extra }, st);
+  const labels = log.entries().map((e) => e.label).reverse().join();
+  if (labels !== '평타,Q,W 표식,아이템,아이템') throw new Error(labels);
+  console.log('✓ 전투 기록 이름 (평타, 스킬, 표식, 아이템)');
+} catch (e) {
+  fail(`전투 기록 이름: ${e.message}`);
 }
 
 if (failed) {

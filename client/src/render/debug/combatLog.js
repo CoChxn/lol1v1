@@ -19,7 +19,7 @@ export function createCombatLog() {
         target: target?.name ?? '?',
         raw: event.raw,
         damageType: event.damageType,
-        label: event.turret ? '포탑' : event.minion ? '미니언' : event.mark ? `${event.skill} 표식` : event.skill ?? '평타',
+        label: event.turret ? '포탑' : event.minion ? '미니언' : event.mark ? `${event.skill} 표식` : event.item ? '아이템' : event.skill ?? '평타',
         resist: event.damageType === 'magic' ? `MR ${target?.magicResist ?? 0}` : event.damageType === 'physical' ? `armor ${target?.armor ?? 0}${event.turret ? ' 관통 30%' : ''}` : '고정',
         blocked: !!target?.invulnerable,
         armor: target?.armor ?? 0,
