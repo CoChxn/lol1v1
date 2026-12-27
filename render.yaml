@@ -1,0 +1,14 @@
+# Render 배포 설정 (7-1). 사용 방법: docs/DEPLOY.md
+# 브랜치는 적지 않는다: Render에서 고른 브랜치에 푸시하면 자동으로 다시 배포된다.
+services:
+  - type: web
+    name: lol1v1
+    runtime: node
+    plan: free
+    region: singapore # 한국에서 가장 가까운 지역. 만든 뒤에는 바꿀 수 없다
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.5

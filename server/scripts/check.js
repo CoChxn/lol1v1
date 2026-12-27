@@ -4,6 +4,7 @@ import { createRoomGame, sanitizeInput, START_COUNTDOWN } from '../src/game.js';
 import { createLagLine } from '../src/lag.js';
 import { tickGames, endedGamesOlderThan, ENDED_ROOM_TTL_MS } from '../src/loop.js';
 import { LIMITS, createRateLimiter, createAbuseTracker, createConnectionCounter, clientIp } from '../src/limits.js';
+import { originAllowed } from '../src/web.js';
 
 let failed = false;
 const fail = (m) => {
@@ -667,6 +668,24 @@ try {
   console.log(`✓ 서버 입력 보호 (초당 ${LIMITS.messageRate}개·몰리면 ${LIMITS.messageBurst}, ${LIMITS.abuseSeconds}초 계속 넘으면 끊기, 같은 IP ${LIMITS.maxPerIp}·전체 ${LIMITS.maxPlayers}, 이동은 틱당 마지막 것만·다른 입력 ${LIMITS.inputsPerTick}개, 먼 좌표·긴 ID 버림)`);
 } catch (err) {
   fail(`서버 입력 보호: ${err.message}`);
+}
+
+// 배포 (7-1): 같은 사이트에서 온 소켓 접속만 받는다
+try {
+  const host = 'game.onrender.com';
+  const cases = [
+    [{ host }, undefined, true],
+    [{ host, origin: `https://${host}` }, undefined, true],
+    [{ host: 'localhost:3000', origin: 'http://localhost:3000' }, undefined, true],
+    [{ host: 'inner:10000', origin: `https://${host}` }, `https://${host}`, true],
+    [{ host, origin: 'https://evil.com' }, `https://${host}`, false],
+    [{ host, origin: `https://${host}.evil.com` }, `https://${host}`, false],
+    [{ host, origin: 'null' }, `https://${host}`, false],
+  ];
+  for (const [headers, url, want] of cases) if (originAllowed(headers, url) !== want) throw new Error(`${headers.origin} → ${!want}`);
+  console.log('✓ 다른 사이트에서의 접속 막기');
+} catch (err) {
+  fail(`다른 사이트에서의 접속 막기: ${err.message}`);
 }
 
 if (failed) {

@@ -15,6 +15,7 @@ import { createRoomGame } from './game.js';
 import { createLagLine } from './lag.js';
 import { tickGames, endedGamesOlderThan } from './loop.js';
 import { LIMITS, createRateLimiter, createAbuseTracker, createConnectionCounter, clientIp } from './limits.js';
+import { originAllowed, serveClient } from './web.js';
 
 const PORT = process.env.PORT || 3000;
 const DEV = process.argv.includes('--dev');
@@ -23,7 +24,12 @@ const app = express();
 const httpServer = createServer(app);
 // 메시지 압축: 1KB 이상 메시지는 압축해서 보낸다 (상태 약 7KB → 약 1.5KB, 4-5에서 측정)
 // 입력 보호: 메시지 하나의 최대 크기 (넘으면 socket.io가 그 연결을 끊는다)
-const io = new Server(httpServer, { perMessageDeflate: { threshold: 1024 }, maxHttpBufferSize: LIMITS.maxMessageBytes });
+// 배포용(7-1): 게임 주소가 아닌 다른 사이트에서 오는 접속은 받지 않는다
+const io = new Server(httpServer, {
+  perMessageDeflate: { threshold: 1024 },
+  maxHttpBufferSize: LIMITS.maxMessageBytes,
+  allowRequest: (req, done) => done(null, DEV || originAllowed(req.headers, process.env.RENDER_EXTERNAL_URL)),
+});
 // 입력 보호: IP별·전체 동시 접속 수
 const connections = createConnectionCounter({ maxPerIp: LIMITS.maxPerIp, maxTotal: LIMITS.maxPlayers });
 // 로비 메시지 (방 만들기·목록·닉네임·대전 참가 등): 더 엄격한 속도 제한
@@ -255,6 +261,9 @@ app.get('/health', (req, res) => {
 });
 // 확인용: 현재 대기열과 방 (개발용 서버에서만)
 if (DEV) app.get('/lobby', (req, res) => res.json({ ...lobby.snapshot(), games: [...games.keys()] }));
+
+// 배포용(7-1): 빌드된 게임 화면도 이 서버가 보낸다
+if (!DEV && !serveClient(app)) console.error('[server] 빌드된 화면이 없습니다. 먼저 npm run build를 실행하세요');
 
 // 처리하지 못한 오류: 서버를 끄지 않고 로그만 남긴다 (게임 오류는 방마다 따로 처리한다)
 process.on('uncaughtException', (err) => console.error('[error] 처리하지 못한 오류:', err));

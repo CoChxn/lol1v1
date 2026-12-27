@@ -86,4 +86,5 @@ lol-1v1/
 - `npm install` : 전체 의존성 설치 (루트에서)
 - `npm run dev` : 클라이언트(Vite)와 서버를 동시에 실행
 - `npm run check` : 챔피언 데이터 검사 + 짧은 게임 시뮬레이션 + 서버(로비·방 게임) 검사 + 클라이언트(보간) 검사 (커밋 전 필수)
+- `npm run build` → `npm start` : 배포용으로 실행 (http://localhost:3000, 서버가 빌드된 화면까지 보냄). 배포 방법은 `docs/DEPLOY.md`
 - 로컬 테스트: 브라우저 창 두 개로 접속해서 1대1 확인
