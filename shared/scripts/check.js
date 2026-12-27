@@ -28,6 +28,7 @@ import { applyItemOnHit, onAbilityCast, tickItemEffects, itemAttackSpeed, clearI
 import { computeMoveSpeed } from '../movement.js';
 import { totalHpRegen, totalManaRegen } from '../regen.js';
 import { MATCH } from '../match.js';
+import { checkItems } from './checkItems.js';
 import { VISION, visibleSet, fogView } from '../vision.js';
 
 // 기존 검사는 시작 지점 근처에서 하므로 진영 회복을 끈다 (귀환 검사에서 다시 켠다)
@@ -3113,7 +3114,7 @@ try {
   const ok = (v, msg) => {
     if (!v) throw new Error(msg);
   };
-  const created = createPlayer({ id: 'a', name: 'A', team: 'blue', x: 0, y: 0 });
+  const created = { ...createPlayer({ id: 'a', name: 'A', team: 'blue', x: 0, y: 0 }), level: 18 }; // 영약은 9레벨부터
   for (const key in ITEMS) {
     const item = ITEMS[key];
     const id = Number(key);
@@ -3125,10 +3126,16 @@ try {
     ok(sellPrice(id) > 0 && sellPrice(id) < item.cost, `${item.name}: 판매 금액이 잘못됐습니다`);
     // 능력치 이름이 맞는지: 사면 플레이어 값이 능력치 개수만큼 바뀐다
     const p = { ...created, gold: 99999, dead: true };
+    if (item.hidden) {
+      ok(!buyItem(p, id, TEST_MAP), `${item.name}: 변신으로만 얻는 아이템을 샀습니다`);
+      continue;
+    }
     ok(buyItem(p, id, TEST_MAP), `${item.name}: 살 수 없습니다`);
     const changed = Object.keys(p).filter((k) => typeof p[k] === 'number' && k !== 'gold' && p[k] !== created[k]);
-    ok(changed.length === Object.keys(item.stats).length, `${item.name}: 적용되지 않은 능력치가 있습니다 (바뀐 값: ${changed})`);
-    ok(sellItem(p, 0, id, TEST_MAP) && Object.keys(item.stats).length > 0, `${item.name}: 팔 수 없습니다`);
+    // 고유 효과로 더 오르는 능력치가 있을 수 있다 (예: 스테락의 도전)
+    const count = Object.keys(item.stats).length;
+    ok(item.effects ? changed.length >= count : changed.length === count, `${item.name}: 적용되지 않은 능력치가 있습니다 (바뀐 값: ${changed})`);
+    ok(sellItem(p, 0, id, TEST_MAP) && (count > 0 || item.use), `${item.name}: 팔 수 없습니다`);
     for (const k of changed) ok(Math.abs(p[k] - created[k]) < 1e-6, `${item.name}: 판 뒤 ${k}이(가) 원래대로 돌아오지 않았습니다`);
   }
   console.log(`✓ 아이템 데이터 (${Object.keys(ITEMS).length}개, 재료·가격·능력치 적용과 제거)`);
@@ -3515,6 +3522,9 @@ try {
 } finally {
   RECALL.fountainRadius = -1;
 }
+
+// 아이템 고유 효과 (checkItems.js)
+checkItems(fail);
 
 if (failed) {
   console.log('\n검사 실패: 위 항목을 고친 뒤 다시 실행하세요.');

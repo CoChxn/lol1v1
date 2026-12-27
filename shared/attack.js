@@ -18,7 +18,8 @@ import { isDisabled } from './cc.js';
 import { getChampion } from './champions/index.js';
 import { setMoveTarget, clampToMap } from './movement.js';
 import { rollCrit, dealAttackDamage } from './damage.js';
-import { itemAttackSpeed } from './itemEffects.js';
+import { itemAttackSpeed, onAttackLaunch } from './itemEffects.js';
+import { getBuff } from './buffs.js';
 import { triggerMarks } from './marks.js';
 import { passiveBonus } from './passive.js';
 import { TICK_DT } from './constants.js';
@@ -32,6 +33,9 @@ export const MAX_ATTACK_SPEED = 3.003;
 
 // 선딜레이 중 대상이 "사거리 + 이 값"보다 멀어지면 평타가 취소된다
 export const WINDUP_CANCEL_LEEWAY = 100;
+
+/** 평타 사거리 (아이템으로 늘어난 것 포함) */
+export const attackRange = (player) => getChampion(player.championId).attack.range + (player.bonusRange ?? 0);
 
 /** 두 캐릭터 가장자리 사이 거리 (게임플레이 반경 기준). 평타 조건: edgeDistance ≤ 사거리 */
 export function edgeDistance(a, b) {
@@ -61,7 +65,7 @@ export function computeAttackSpeed(player) {
   for (const e of player.effects) {
     if (e.kind === 'attackSpeed') bonus += e.value;
   }
-  const as = ratio * bonus + base;
+  const as = (ratio * bonus + base) * (1 - (getBuff(player, 'chilled')?.value ?? 0)); // 얼어붙은 심장: 총 공격속도 감소
   return Math.min(Math.max(as, MIN_ATTACK_SPEED), MAX_ATTACK_SPEED);
 }
 
@@ -99,7 +103,7 @@ export function cancelAttack(player) {
 
 /** 내 평타 사거리 안에서 내 위치 기준 가장 가까운 적 (없으면 null) */
 export function findNearestEnemyInRange(player, players) {
-  const range = getChampion(player.championId).attack.range;
+  const range = attackRange(player);
   let best = null;
   let bestDist = Infinity;
   for (const id in players) {
@@ -234,7 +238,7 @@ export function updateAttack(player, players, map, dt, ctx) {
   // 1. 선딜레이 중이 아니면: 추적하거나 새 평타 시작
   if (player.attackWindup === null && player.attackTargetId) {
     const target = players[player.attackTargetId];
-    if (edgeDistance(player, target) > atk.range) {
+    if (edgeDistance(player, target) > attackRange(player)) {
       // chase: 사거리까지 걸어간다
       setMoveTarget(player, target.x, target.y, map);
     } else {
@@ -258,7 +262,7 @@ export function updateAttack(player, players, map, dt, ctx) {
     if (!canAttack(player, target)) {
       // 대상 사망·타겟 불가: 평타 끊김
       cancelWindup(player, true);
-    } else if (!player.attackWindupKeepRange && edgeDistance(player, target) > atk.range + WINDUP_CANCEL_LEEWAY) {
+    } else if (!player.attackWindupKeepRange && edgeDistance(player, target) > attackRange(player) + WINDUP_CANCEL_LEEWAY) {
       // 대상이 너무 멀어짐: 평타 끊김 (명령이 남아 있으면 다음 틱부터 다시 추적)
       cancelWindup(player, true);
     } else {
@@ -272,6 +276,7 @@ export function updateAttack(player, players, map, dt, ctx) {
         player.commandLockTicks = 1;
         // 피해량(공격력 100%)과 치명타 여부는 발사 순간 정한다. 방어력은 맞는 순간의 값으로 계산한다.
         const hit = target.unitType === 'turret' ? structureHit(player) : { raw: player.attackDamage, crit: rollCrit(player, ctx.rng), critDamage: player.critDamage };
+        onAttackLaunch(player, target, hit, ctx); // 아이템: 치명타 보장, 추가 탄환 등 (itemEffects.js)
         if (atk.type === 'melee') {
           dealAttackDamage(player, target, hit, ctx); // 근접: 즉시 적중
           triggerMarks(player, target, { by: 'attack' }, ctx);
@@ -309,7 +314,7 @@ export function structureHit(player) {
 function getAttackState(player, players, atk) {
   if (player.attackWindup !== null) return 'windup';
   const target = player.attackTargetId && players[player.attackTargetId];
-  if (target && edgeDistance(player, target) > atk.range) return 'chase';
+  if (target && edgeDistance(player, target) > attackRange(player)) return 'chase';
   if (player.attackTimer > EPSILON) return 'cooldown';
   return 'idle';
 }
@@ -340,7 +345,7 @@ export function updateProjectile(proj, players, dt, ctx) {
   // 원-원 충돌
   if (Math.hypot(target.x - proj.x, target.y - proj.y) < proj.radius + target.gameplayRadius) {
     dealAttackDamage(players[proj.ownerId], target, proj.hit, ctx);
-    triggerMarks(players[proj.ownerId], target, { by: 'attack' }, ctx);
+    if (!proj.hit.bolt) triggerMarks(players[proj.ownerId], target, { by: 'attack' }, ctx); // 루난의 탄환은 표식을 터뜨리지 않는다
     return false;
   }
   return true;

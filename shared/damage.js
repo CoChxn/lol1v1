@@ -6,6 +6,8 @@
 //   같은 상태 + 같은 입력이면 서버·테스트에서 항상 같은 결과가 나온다 (update가 순수 함수로 유지됨).
 import { applyDamage, damageResult, applyLifeSteal, applySkillVamp } from './combat.js';
 import { applyItemOnHit } from './itemEffects.js';
+import { outgoingMult, resistOf, incomingAmount, beforeHurt, afterDamage } from './itemDamage.js';
+import { reflectThorns } from './itemPassive.js';
 
 /**
  * 방어력에 따른 피해 배율
@@ -39,8 +41,8 @@ export function penetrate(resist, percent = 0, flat = 0) {
 export function mitigate(raw, damageType, target, attacker) {
   // 받는 피해 감소 (예: 포탑 강화 방어 80%)
   const reduce = 1 - (target.damageReduction ?? 0);
-  if (damageType === 'physical') return raw * armorMultiplier(penetrate(target.armor, attacker?.armorPen, attacker?.lethality)) * reduce;
-  if (damageType === 'magic') return raw * armorMultiplier(penetrate(target.magicResist, attacker?.magicPen, attacker?.magicPenFlat)) * reduce;
+  if (damageType === 'physical') return raw * armorMultiplier(penetrate(resistOf(target, 'armor'), attacker?.armorPen, attacker?.lethality)) * reduce;
+  if (damageType === 'magic') return raw * armorMultiplier(penetrate(resistOf(target, 'magicResist'), attacker?.magicPen, attacker?.magicPenFlat)) * reduce;
   return raw * reduce;
 }
 
@@ -91,28 +93,56 @@ export function rollCrit(player, rng) {
 }
 
 /**
+ * 저항까지 계산된 피해를 넣는다: 생명선·죽음의 무도 → 보호막 → 체력 (포탑·미니언 공격도 여기를 지난다)
+ * @returns {{ amount: number, shielded: number }}
+ */
+export function hurt(target, amount, damageType, noDelay = false) {
+  return applyDamage(target, beforeHurt(target, amount, damageType, noDelay), damageType);
+}
+
+/**
+ * 챔피언이 주는 피해 하나 (평타·스킬·아이템 공통)
+ * @param {string} source  'attack' | 'skill' | 'item' (itemDamage.js)
+ * @param {object} opts  { crit, extra: 이벤트에 덧붙일 값, skill, final: 배율·저항 없이 그대로 }
+ */
+function dealDamage(attacker, target, raw, damageType, source, ctx, { crit = false, extra = {}, skill, final = false } = {}) {
+  const amount = final
+    ? raw
+    : incomingAmount(target, mitigate(raw * outgoingMult(attacker, target, damageType, source), damageType, target, attacker), { source, crit });
+  const dealt = hurt(target, amount, damageType, final);
+  // raw: 저항 적용 전 피해, amount: 실제로 들어간 피해 (무적이면 0)
+  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit, ...extra });
+  return dealt;
+}
+
+/**
  * 평타 적중 처리
  * @param {object|undefined} attacker  공격자 (투사체가 날아가는 동안 사라졌으면 undefined)
  * @param {object} target
- * @param {{ raw: number, crit: boolean, critDamage: number }} hit  발사 시점에 정해진 값
+ * @param {{ raw: number, crit: boolean, critDamage: number }} hit  발사 시점에 정해진 값 (bolt: 루난의 탄환, trueRatio: 추가 고정 피해 비율, healOnHit: 갈라진 하늘)
  * @param {{ events: object[] }} ctx
  */
 export function dealAttackDamage(attacker, target, hit, ctx) {
   const raw = hit.crit ? hit.raw * hit.critDamage : hit.raw;
   const damageType = hit.damageType ?? 'physical'; // 포탑을 때리면 마법 피해일 수 있다 (attack.js structureHit)
-  const dealt = applyDamage(target, mitigate(raw, damageType, target, attacker) * (1 - (target.attackReduction ?? 0)));
-  // raw: 방어력 적용 전 피해, amount: 실제로 들어간 피해 (무적이면 0)
-  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit: hit.crit });
+  const dealt = dealDamage(attacker, target, raw, damageType, 'attack', ctx, { crit: hit.crit });
   applyLifeSteal(attacker, target, dealt.amount, ctx);
-  applyItemOnHit(attacker, target, ctx); // 아이템 적중 시 효과 (itemEffects.js)
+  afterDamage(attacker, target, damageType, dealt, 'attack', ctx);
+  if (hit.trueRatio) dealItemDamage(attacker, target, raw * hit.trueRatio, 'true', ctx, { onHit: true });
+  applyItemOnHit(attacker, target, ctx, hit); // 아이템 적중 시 효과 (itemEffects.js)
+  reflectThorns(target, attacker, ctx); // 덤불 조끼·가시 갑옷 (itemPassive.js)
 }
 
-/** 아이템 적중 시 추가 피해 (치명타 없음, 흡혈 적용). 이벤트에 item: true */
-export function dealItemDamage(attacker, target, raw, damageType, ctx) {
+/**
+ * 아이템 추가 피해·지속 피해 (치명타 없음). 이벤트에 item: true
+ * @param {object} [opts]  onHit: 적중 시 피해라 흡혈 적용 (아니면 모든 피해 흡혈만) / dot: 지속 피해 / area: 광역 / final: 저항 없이 그대로
+ */
+export function dealItemDamage(attacker, target, raw, damageType, ctx, { onHit = false, dot = false, area = false, final = false } = {}) {
   if (!(raw > 0) || target.hp <= 0) return;
-  const dealt = applyDamage(target, mitigate(raw, damageType, target, attacker));
-  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker.id, raw, ...damageResult(dealt), crit: false, item: true });
-  applyLifeSteal(attacker, target, dealt.amount, ctx);
+  const dealt = dealDamage(attacker, target, raw, damageType, 'item', ctx, { extra: dot ? { item: true, dot: true } : { item: true }, final });
+  if (onHit) applyLifeSteal(attacker, target, dealt.amount, ctx);
+  else applySkillVamp(attacker, target, dealt.amount, area, ctx);
+  afterDamage(attacker, target, damageType, dealt, 'item', ctx);
 }
 
 /**
@@ -126,7 +156,7 @@ export function dealItemDamage(attacker, target, raw, damageType, ctx) {
  * @param {object} [extra]  이벤트에 덧붙일 정보 (예: { mark: true })
  */
 export function dealSkillDamage(attacker, target, raw, damageType, skill, ctx, extra = {}, area = false) {
-  const dealt = applyDamage(target, mitigate(raw, damageType, target, attacker));
-  ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit: false, skill, ...extra });
+  const dealt = dealDamage(attacker, target, raw, damageType, 'skill', ctx, { extra: { skill, ...extra }, skill });
   applySkillVamp(attacker, target, dealt.amount, area, ctx);
+  afterDamage(attacker, target, damageType, dealt, 'skill', ctx, skill);
 }

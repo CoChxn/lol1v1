@@ -26,8 +26,9 @@
 //
 // turret은 update에서 복사한 객체라 직접 바꿔도 된다.
 import { laneToWorld } from './map.js';
-import { applyDamage, damageResult } from './combat.js';
-import { armorMultiplier } from './damage.js';
+import { damageResult } from './combat.js';
+import { armorMultiplier, hurt } from './damage.js';
+import { resistOf, incomingAmount } from './itemDamage.js';
 import { MINIONS } from './minions.js';
 
 // 포탑 데이터 (숫자 조정은 여기서)
@@ -362,7 +363,7 @@ export function updateTurretShot(proj, units, dt, ctx) {
 
   const turret = units[proj.ownerId];
   const raw = turretHitRaw(turret, target, proj.raw);
-  const dealt = applyDamage(target, raw * armorMultiplier(penetratedArmor(target.armor)));
+  const dealt = hurt(target, incomingAmount(target, raw * armorMultiplier(penetratedArmor(resistOf(target, 'armor'))), { source: 'attack', from: 'turret' }), 'physical');
   ctx.events.push({ type: 'damage', damageType: 'physical', targetId: target.id, sourceId: proj.ownerId, raw, ...damageResult(dealt), crit: false, turret: true });
   return false;
 }

@@ -38,9 +38,13 @@ export function createDamageNumbers() {
         items.push({ x: pos.x + 34, y: pos.y + 12, text: `+${Math.round(event.amount)}`, crit: false, color: '#5fe07a', start: performance.now() });
         return;
       }
+      if (event.type === 'spellBlocked') {
+        items.push({ x: pos.x, y: pos.y, text: '막음', crit: false, color: '#cbb0ff', start: performance.now() });
+        return;
+      }
       if (event.item) {
         // 아이템 적중 시 피해: 평타·스킬 피해와 같은 순간이라, 작게 양옆으로 (물리 왼쪽, 마법 오른쪽)
-        items.push({ x: pos.x, y: pos.y, dx: event.damageType === 'magic' ? 50 : -50, dy: 14, text: String(Math.round(event.amount)), crit: false, color: DAMAGE_COLORS[event.damageType] ?? '#ffffff', size: 17, start: performance.now() });
+        items.push({ x: pos.x, y: pos.y, dx: event.dot ? 0 : { magic: 50, true: 0 }[event.damageType] ?? -50, dy: event.dot ? 40 : event.damageType === 'true' ? -20 : 14, text: String(Math.round(event.amount)), crit: false, color: DAMAGE_COLORS[event.damageType] ?? '#ffffff', size: event.dot ? 14 : 17, start: performance.now() });
         return;
       }
       items.push({

@@ -1,5 +1,6 @@
 // Canvas 2D 렌더러. 게임 상태를 읽어서 그리기만 하고, 상태를 바꾸지 않는다.
 import { drawZones } from './zones.js';
+import { createItemFx } from './itemFx.js';
 import { createCamera } from './camera.js';
 import { drawArena, WALL_THICKNESS } from './arena.js';
 import { drawPlayers, drawPlayerBars, lerpPlayerPos } from './players.js';
@@ -35,6 +36,7 @@ export function createRenderer(canvas) {
   const damageNumbers = createDamageNumbers();
   const flashEffects = createFlashEffects();
   const plateEffects = createPlateEffects();
+  const itemFx = createItemFx();
   const recallArrivals = createRecallArrivals();
   const combatLog = createCombatLog();
   const banner = createBanner();
@@ -114,6 +116,7 @@ export function createRenderer(canvas) {
     drawPlayers(ctx, prevState, state, alpha, myId, upright);
     if (ui.devMode) drawDebugOverlays(ctx, prevState, state, alpha, upright);
     drawProjectiles(ctx, prevState, state, alpha);
+    itemFx.draw(ctx);
     plateEffects.draw(ctx);
     flashEffects.draw(ctx);
     recallArrivals.draw(ctx);
@@ -160,7 +163,7 @@ export function createRenderer(canvas) {
     return minimapToWorld(minimapLayout(canvas.width, canvas.height), minimapMap, sx, sy, clamp);
   }
 
-  return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, plateEffects, recallArrivals, banner };
+  return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, plateEffects, itemFx, recallArrivals, banner };
 }
 
 /** 시작 카운트다운 (5-1): 가운데 큰 숫자와 "파랑 닉네임 vs 빨강 닉네임" */

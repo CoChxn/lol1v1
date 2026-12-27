@@ -8,6 +8,9 @@
 // 모든 피해 흡혈(omnivamp, 0~1): 평타·스킬·표식으로 실제로 준 피해의 비율만큼 회복한다. 포탑은 해당 없음.
 //   광역 스킬(관통 투사체)로 미니언을 맞히면 OMNIVAMP_AREA_MINION만큼만
 
+import { getBuff } from './buffs.js';
+import { ownedOne, byLevel } from './itemUtil.js';
+
 const EPSILON = 1e-6;
 
 export const OMNIVAMP_AREA_MINION = 0.33;
@@ -16,20 +19,21 @@ export const OMNIVAMP_AREA_MINION = 0.33;
  * 피해를 준다: 보호막 → 체력 순서. 체력은 0 아래로 내려가지 않는다. 무적(invulnerable)이면 깎이지 않는다.
  * @returns {{ amount: number, shielded: number }} amount: 실제로 들어간 피해 (보호막이 막은 것 포함), shielded: 그중 보호막이 막은 양
  */
-export function applyDamage(player, amount) {
-  if (player.invulnerable || player.hp <= 0) return { amount: 0, shielded: 0 };
-  const shielded = player.shields?.length ? absorb(player, amount) : 0;
+export function applyDamage(player, amount, type) {
+  if (player.invulnerable || player.stasis || player.hp <= 0) return { amount: 0, shielded: 0 };
+  const shielded = player.shields?.length ? absorb(player, amount, type) : 0;
   const before = player.hp;
   player.hp = Math.max(0, player.hp - (amount - shielded));
   return { amount: shielded + before - player.hp, shielded };
 }
 
 /** 보호막으로 막은 양 (먼저 끝나는 보호막부터) */
-function absorb(player, amount) {
+function absorb(player, amount, type) {
   let left = amount;
   player.shields = [...player.shields]
     .sort((a, b) => a.remaining - b.remaining)
     .map((s) => {
+      if (s.type && s.type !== type) return s; // 마법 피해만 막는 보호막
       const used = Math.min(s.amount, left);
       left -= used;
       return { ...s, amount: s.amount - used };
@@ -48,16 +52,39 @@ export function fullyShielded(ev) {
   return ev.shielded > 0 && ev.amount - ev.shielded <= EPSILON;
 }
 
-/** 보호막을 준다. duration은 초 */
-export function addShield(player, amount, duration) {
+/** 받는 회복·보호막 배율: 정령의 형상 +25% */
+const vitality = (player) => 1 + (ownedOne(player, 'vitality') ?? 0);
+
+/** 받는 회복 배율: 정령의 형상, 고통스러운 상처 (자연 회복에도 적용, regen.js) */
+export const healPower = (player) => vitality(player) * (1 - (getBuff(player, 'wounds')?.value ?? 0));
+
+/**
+ * 보호막을 준다. duration은 초
+ * @param {object} [opts]  type: 'magic'이면 마법 피해만 막는다 / decay: 시간에 따라 줄어든다 / key: 같은 이름은 하나만 (새것으로 바꾼다)
+ */
+export function addShield(player, amount, duration, { type, decay, key } = {}) {
   if (!player.shields || player.hp <= 0 || !(amount > 0) || !(duration > 0)) return;
-  player.shields = [...player.shields, { amount, remaining: duration, total: duration }];
+  const size = amount * vitality(player) * (type === 'magic' ? 1 : 1 - (getBuff(player, 'shieldReaver')?.value ?? 0));
+  const shield = { amount: size, remaining: duration, total: duration };
+  if (type) shield.type = type;
+  if (decay) shield.decay = size / duration;
+  if (key) shield.key = key;
+  player.shields = [...player.shields.filter((s) => !key || s.key !== key), shield];
+}
+
+/** 지금 있는 보호막을 비율만큼 깎는다 (독사의 송곳니. 마법 피해만 막는 보호막은 제외) */
+export function reduceShields(player, ratio) {
+  if (player.shields?.length) player.shields = player.shields.map((s) => (s.type === 'magic' ? s : { ...s, amount: s.amount * (1 - ratio) }));
+}
+
+export function dropShield(player, key) {
+  if (player.shields?.some((s) => s.key === key)) player.shields = player.shields.filter((s) => s.key !== key);
 }
 
 /** 보호막 시간 감소 (매 틱) */
 export function tickShields(player, dt) {
   if (!player.shields?.length) return;
-  player.shields = player.shields.map((s) => ({ ...s, remaining: s.remaining - dt })).filter((s) => s.remaining > EPSILON);
+  player.shields = player.shields.map((s) => ({ ...s, remaining: s.remaining - dt, amount: s.amount - (s.decay ?? 0) * dt })).filter((s) => s.remaining > EPSILON && s.amount > EPSILON);
 }
 
 /** 남은 보호막 합계 */
@@ -73,7 +100,7 @@ export function totalShield(player) {
 export function heal(player, amount, ctx) {
   if (player.hp <= 0 || !(amount > 0)) return 0;
   const before = player.hp;
-  player.hp = Math.min(player.maxHp, player.hp + amount);
+  player.hp = Math.min(player.maxHp, player.hp + amount * healPower(player));
   const healed = player.hp - before;
   if (healed > 0) ctx?.events.push({ type: 'heal', targetId: player.id, amount: healed });
   return healed;
@@ -82,7 +109,16 @@ export function heal(player, amount, ctx) {
 /** 평타 흡혈 (모든 피해 흡혈 포함): dealt = 실제로 준 피해 */
 export function applyLifeSteal(attacker, target, dealt, ctx) {
   if (!attacker || target.unitType === 'turret') return;
-  heal(attacker, dealt * ((attacker.lifeSteal ?? 0) + (attacker.omnivamp ?? 0)), ctx);
+  const amount = dealt * ((attacker.lifeSteal ?? 0) + (attacker.omnivamp ?? 0));
+  const healed = heal(attacker, amount, ctx);
+  // 피바라기: 넘친 회복을 보호막으로
+  const ichor = ownedOne(attacker, 'ichorShield');
+  const over = ichor ? amount * healPower(attacker) - healed : 0;
+  if (over > EPSILON && attacker.hp >= attacker.maxHp) {
+    const now = attacker.shields?.find((s) => s.key === 'ichor')?.amount ?? 0;
+    const max = byLevel(attacker, ichor.max);
+    if (now < max) addShield(attacker, Math.min(max, now + over) / vitality(attacker), ichor.duration, { key: 'ichor' });
+  }
 }
 
 /** 스킬 피해의 모든 피해 흡혈. area: 여러 대상을 맞히는 스킬인지 */

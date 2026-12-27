@@ -96,6 +96,27 @@ function drawBody(ctx, prevState, state, alpha, myId, id, upright) {
   ctx.arc(x, y, body, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+
+  // 경직(존야의 모래시계, 수호 천사): 금빛으로 굳는다
+  if (p.stasis) {
+    ctx.fillStyle = 'rgba(255, 205, 70, 0.75)';
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#fff0b0';
+    ctx.beginPath();
+    ctx.arc(x, y, body + 12, -Math.PI / 2, -Math.PI / 2 + (p.stasis.remaining / p.stasis.total) * Math.PI * 2);
+    ctx.stroke();
+  }
+  // 주문 보호막(밴시의 장막 등): 얇은 막
+  if (p.spellShield) {
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(190, 160, 255, 0.85)';
+    ctx.fillStyle = 'rgba(190, 160, 255, 0.18)';
+    ctx.beginPath();
+    ctx.arc(x, y, body + 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 }
 
 /** 캐릭터에 붙은 표식: 체력바 위쪽에 빛나는 구슬 + 남은 시간 */

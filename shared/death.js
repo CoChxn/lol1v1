@@ -11,6 +11,7 @@ import { ECONOMY, rewardChampionKill } from './economy.js';
 import { cancelAttack } from './attack.js';
 import { addTakedownStacks } from './items.js';
 import { clearItemState } from './itemEffects.js';
+import { clearItemBuffs, onItemDeath, onTakedown, tryRevive } from './itemPassive.js';
 
 // 사망·부활 데이터 (숫자 조정은 여기서)
 export const DEATH = {
@@ -68,6 +69,7 @@ export function killChampion(player) {
   player.attackTimerTotal = 0;
   player.effects = [];
   clearItemState(player);
+  clearItemBuffs(player);
   player.cc = [];
   player.shields = [];
   player.homeguard = null;
@@ -97,17 +99,21 @@ export function respawnPoint(player, map) {
 }
 
 /** 매 틱 (피해가 모두 끝난 뒤): 새로 죽은 챔피언 처리 */
-export function updateDeaths(players, events, time) {
+export function updateDeaths(players, events, time, ctx = { events }) {
   recordChampionHits(players, events, time);
   for (const id in players) {
     const p = players[id];
     if (p.dead || p.hp > 0) continue;
+    if (tryRevive(p, ctx)) continue; // 수호 천사
     const killer = findKiller(p, players, events, time);
+    const recent = p.lastChampionHit && time - p.lastChampionHit.time <= 3 + EPSILON ? p.lastChampionHit.id : null;
+    onItemDeath(p, players, ctx);
     killChampion(p);
     events.push({ type: 'championKill', victimId: p.id, killerId: killer?.id ?? null, respawnTime: p.respawnTimer, x: p.x, y: p.y });
     if (killer) {
       rewardChampionKill(p, killer, { events });
       addTakedownStacks(killer);
+      onTakedown(killer, p, recent === killer.id, ctx);
     }
   }
 }

@@ -5,6 +5,8 @@ import { updateCC } from './cc.js';
 import { tickShields } from './combat.js';
 import { tickShopUndo } from './items.js';
 import { tickItemEffects, updateZones } from './itemEffects.js';
+import { tickItemPassives, updateItemFlags, trackMovement, trackUnseen, recordItemCombat } from './itemPassive.js';
+import { tickBurns } from './itemDamage.js';
 import { updateSeenItems } from './vision.js';
 import { dummyInputs } from './dummyAI.js';
 import { tickSkillCooldowns, updateCasting, updateSkillshot, updateHomingSkill } from './skills.js';
@@ -87,7 +89,7 @@ export function update(state, inputs, dt) {
   inputs = inputs.filter((i) => i.type !== 'surrender');
 
   const minions = {};
-  for (const id in minionsIn) minions[id] = { ...minionsIn[id], marks: minionsIn[id].marks.map((mk) => ({ ...mk })) };
+  for (const id in minionsIn) minions[id] = { ...minionsIn[id], resistBonus: 0, marks: minionsIn[id].marks.map((mk) => ({ ...mk })) };
   const turrets = {};
   for (const id in state.turrets ?? {}) turrets[id] = { ...state.turrets[id] };
   // 대상 후보 (같은 객체를 가리킨다)
@@ -101,12 +103,14 @@ export function update(state, inputs, dt) {
   // 허수아비 행동(개발자 모드)이 만든 입력도 일반 입력과 똑같이 처리한다
   const allInputs = [...inputs, ...dummyInputs(players, state.map)];
   // 난수·이벤트 (난수 시드는 다음 상태로 이어진다)
-  const ctx = { rng: { seed: state.rngSeed }, events: [], zones: [] };
+  const ctx = { rng: { seed: state.rngSeed }, events: [], zones: [], shots: [], units, time };
 
   // 0. 지속 효과·스킬 쿨타임·표식·패시브 시간 감소
   for (const id in players) {
     tickEffects(players[id], dt);
     tickItemEffects(players[id], dt); // 아이템 중첩·주문 검 (itemEffects.js)
+    tickItemPassives(players[id], state.map, dt, ctx); // 아이템 상시 효과 (itemPassive.js)
+    updateItemFlags(players[id]);
     tickShields(players[id], dt); // 보호막 (combat.js)
     tickSkillCooldowns(players[id], dt);
     tickSummonerCooldowns(players[id], dt);
@@ -118,6 +122,8 @@ export function update(state, inputs, dt) {
     tickFountain(players[id], state.map, dt); // 진영 회복 (recall.js)
     tickRespawn(players[id], state.map, dt, ctx.events); // 죽어 있으면 부활 대기 (death.js)
   }
+  const startPos = {}; // 이번 틱에 움직인 거리 (아이템)
+  for (const id in players) startPos[id] = { x: players[id].x, y: players[id].y };
   for (const id in turrets) {
     tickTurret(turrets[id], time + dt, dt);
     tickMarks(turrets[id], dt); // 포탑에 붙은 표식 (레인저 W 등)
@@ -147,7 +153,7 @@ export function update(state, inputs, dt) {
   }
 
   // 영역: 안에 있는 적 둔화 (itemEffects.js)
-  const zones = updateZones(state.zones ?? [], players, minions, dt);
+  const zones = updateZones(state.zones ?? [], players, minions, dt, ctx);
 
   // 최종 이동속도·총 공격속도 계산 (이번 틱 이동·평타에 사용)
   for (const id in players) {
@@ -169,6 +175,7 @@ export function update(state, inputs, dt) {
     const shot = updateAttack(players[id], units, state.map, dt, ctx);
     if (shot) projectiles.push({ id: nextId++, ...shot });
   }
+  for (const shot of ctx.shots) projectiles.push({ id: nextId++, ...shot }); // 루난의 허리케인
 
   // 2-2. 미니언: 대상 선택, 추적, 공격
   for (const id in minions) {
@@ -193,6 +200,8 @@ export function update(state, inputs, dt) {
   // 3-1. 군중 제어: 밀려남, 남은 시간 (cc.js)
   for (const id in bodies) updateCC(bodies[id], bodies, state.map, dt);
 
+  for (const id in players) trackMovement(players[id], Math.hypot(players[id].x - startPos[id].x, players[id].y - startPos[id].y));
+
   // 4. 투사체 이동·적중
   projectiles = projectiles.filter((proj) => {
     if (proj.kind === 'skillshot') return updateSkillshot(proj, units, dt, ctx); // 포탑은 targets에 'turret'이 있을 때만 (skills.js)
@@ -203,7 +212,9 @@ export function update(state, inputs, dt) {
   });
 
   // 4-0. 체력이 0이 된 챔피언은 사망 (처치 인정·보상, death.js)
-  updateDeaths(players, ctx.events, time + dt);
+  tickBurns(units, players, dt, ctx); // 아이템 지속 피해 (itemDamage.js)
+  recordItemCombat(players, ctx); // 아이템용 전투 상태 (itemPassive.js)
+  updateDeaths(players, ctx.events, time + dt, ctx);
 
   // 민병대: 이번 틱에 피해를 주거나 받았으면 사라진다 (homeguard.js)
   for (const id in players) endHomeguardInCombat(players[id], ctx.events);
@@ -245,6 +256,7 @@ export function update(state, inputs, dt) {
   // 7. 상점 되돌리기 기록 정리, 상대가 본 아이템 갱신
   for (const id in players) tickShopUndo(players[id], state.map, ctx.events);
   updateSeenItems({ players, minions, turrets });
+  trackUnseen({ ...state, players, minions, turrets }, dt); // 그림자 검
 
   return {
     ...state,

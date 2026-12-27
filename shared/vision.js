@@ -112,7 +112,7 @@ export function fogView(state, team) {
     if (!visible.has(id)) continue;
     if (p.team === team) players[id] = p;
     else {
-      const { gold: _hidden, itemState: _state, ...rest } = p; // 상대 골드·아이템 상태는 보내지 않는다
+      const { gold: _hidden, itemState: _state, itemCharges: _charges, timers: _timers, energy: _energy, momentum: _momentum, unseen: _unseen, ...rest } = p; // 상대 골드·아이템 상태는 보내지 않는다
       players[id] = rest;
     }
   }

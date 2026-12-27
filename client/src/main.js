@@ -3,7 +3,7 @@
 // - 연습 모드: 혼자 허수아비와 (게임 로직을 브라우저에서 실행, 개발자 모드 사용 가능)
 // - 온라인 대전: 서버 대기열 → 매치룸 배정 (4-1) → 서버가 게임을 돌리고 상태를 보낸다 (4-2).
 //   온라인 게임 중에는 브라우저에서 update를 돌리지 않고, 입력만 서버로 보내고 받은 상태를 그린다.
-import { TICK_DT, createGameState, createPlayer, addPlayer, update, getSkillData, matchReasonText, isRecallWindup, SHOP_INPUTS, fogView, rosterOf } from '@lol1v1/shared';
+import { TICK_DT, createGameState, createPlayer, addPlayer, update, getItem, getSkillData, matchReasonText, isRecallWindup, SHOP_INPUTS, fogView, rosterOf } from '@lol1v1/shared';
 import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
@@ -328,6 +328,11 @@ const inputControl = setupInput(canvas, {
   // Tab 점수판 (5-4): 연습·온라인 게임 화면에서만 (결과 화면·메뉴·확인 창이 떠 있으면 안 됨)
   canScoreboard: () => inGameScreen() && !settingsPanel.isOpen(),
   isMenuOpen: () => settingsPanel.isOpen(),
+  // 아이템 사용 (1~6): 그 칸에 쓸 수 있는 아이템이 있으면 번호
+  usableItem(slot) {
+    const id = hudState().players[myId]?.items?.[slot];
+    return getItem(id)?.use ? id : null;
+  },
   // 대상 정보창
   pickUnit,
   onSelect: (id) => (selectedId = id),
@@ -422,6 +427,8 @@ function handleEvents(events) {
     if (ev.type === 'damage' && target) {
       renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
     }
+    if (ev.type === 'itemFx') renderer.itemFx.add(ev);
+    if (ev.type === 'spellBlocked' && target) renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
     if (ev.type === 'manaRestore' && target && ev.amount > 0) {
       renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 40 });
     }

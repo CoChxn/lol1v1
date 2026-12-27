@@ -151,6 +151,7 @@ export function applyDebugInput(players, player, input, map, bodies = players, c
 
 /** 스킬·소환사 주문 쿨타임 모두 0 */
 function resetAllCooldowns(player) {
+  player.timers = {}; // 아이템 (buffs.js)
   for (const k in player.skills) player.skills[k].cooldown = 0;
   for (const k in player.summoners ?? {}) player.summoners[k].cooldown = 0;
 }

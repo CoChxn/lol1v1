@@ -2,7 +2,7 @@
 // 스킬 포인트가 있으면 올릴 수 있는 스킬 칸 위에 "+" 버튼 (누르거나 Alt+키로 찍는다, 3-5).
 // 찍지 않은(0레벨) 스킬은 어둡게 그린다.
 import { drawItemSlots } from './itemIcon.js';
-import { SKILL_KEYS, getSkillData, levelValue, skillCooldown, castBlockReason, getPassiveData, getSummonerData, summonerCooldown, levelProgress, skillLevelBlockReason, skillMaxLevel, isImmobile } from '@lol1v1/shared';
+import { SKILL_KEYS, getSkillData, levelValue, skillCooldown, skillManaCost, castBlockReason, getPassiveData, getSummonerData, summonerCooldown, levelProgress, skillLevelBlockReason, skillMaxLevel, isImmobile } from '@lol1v1/shared';
 
 const SIZE = 64;
 const GAP = 10;
@@ -51,7 +51,7 @@ export function drawSkillBar(ctx, width, height, player) {
   for (const key of keys) {
     const data = getSkillData(player, key);
     const st = player.skills[key];
-    const cost = levelValue(data.manaCost, st.level);
+    const cost = skillManaCost(player, data, st.level);
     const reason = castBlockReason(player, key);
     const learned = st.level >= 1;
 

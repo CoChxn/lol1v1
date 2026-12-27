@@ -50,7 +50,7 @@ const CSS = `
 .shop .foot .hint { font-size: 11px; color: #99a; line-height: 1.5; margin-left: auto; text-align: right; }
 `;
 
-const REASONS = { range: '진영에서만 살 수 있어요', gold: '골드가 부족해요', slots: '아이템 칸이 가득 찼어요', boots: '장화는 하나만 살 수 있어요', unique: '이미 갖고 있어요', group: '겹치는 효과가 있어요', noItem: '' };
+const REASONS = { range: '진영에서만 살 수 있어요', gold: '골드가 부족해요', slots: '아이템 칸이 가득 찼어요', boots: '장화는 하나만 살 수 있어요', unique: '이미 갖고 있어요', group: '겹치는 효과가 있어요', noItem: '살 수 없어요', level: '9레벨부터 살 수 있어요', melee: '원거리 챔피언만 살 수 있어요', full: '더 가질 수 없어요' };
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -155,7 +155,7 @@ export function createShop({ onInput }) {
   const list = el('div', 'list');
   for (const [tier, label] of ITEM_TIERS) {
     const grid = el('div', 'grid');
-    const ids = Object.keys(ITEMS).map(Number).filter((id) => ITEMS[id].tier === tier).sort((a, b) => ITEMS[a].cost - ITEMS[b].cost);
+    const ids = Object.keys(ITEMS).map(Number).filter((id) => ITEMS[id].tier === tier && !ITEMS[id].hidden).sort((a, b) => ITEMS[a].cost - ITEMS[b].cost);
     const section = { title: el('h3', '', label), grid, tiles: ids.map(makeTile) };
     for (const t of section.tiles) {
       tiles.push(t);
@@ -248,7 +248,7 @@ export function createShop({ onInput }) {
     if (item.from) lines.push(`조합 비용 ${combineCost(selected)}`);
     lines.push(`판매 ${sellPrice(selected)}`);
     setText(priceText, lines.join(' · '));
-    setText(stackText, item.takedown || item.effects?.reap ? `지금 ${me.itemStacks?.[selected] ?? 0}번` : '');
+    setText(stackText, item.takedown || item.effects?.reap || item.stacking ? `지금 ${Math.round(Math.min(item.stacking?.max ?? Infinity, me.itemStacks?.[item.stacking?.key ?? selected] ?? 0))}번` : '');
     const reason = buyBlockReason(me, selected, map);
     buyBtn.disabled = !!reason;
     setText(buyBtn, reason ? REASONS[reason] : '구매');
@@ -263,7 +263,7 @@ export function createShop({ onInput }) {
           s.node.appendChild(icon);
         }
       }
-      const title = id ? `${getItem(id).name} (판매 ${sellPrice(id)})` : '';
+      const title = id ? `${getItem(id).name}${getItem(id).stackable ? ` ${me.itemCharges?.[id] ?? 1}개` : ''} (판매 ${sellPrice(id)})` : '';
       if (s.node.title !== title) s.node.title = title;
     });
     undoBtn.disabled = !canUndoShop(me, map);

@@ -49,9 +49,11 @@ export function setMoveTarget(player, x, y, map) {
   player.target = clampToMap(x, y, player.pathingRadius, map);
 }
 
+const isGhosted = (u) => !!u.ghosted || !!u.itemGhosted; // itemGhosted: 유령 무희, 요우무의 유령검
+
 /** 두 캐릭터가 서로 몸으로 막는지 (유체화면 통과, 밀려나는 중인 유닛도 통과) */
 function blocks(a, b) {
-  return a.id !== b.id && !a.ghosted && !b.ghosted && b.hp > 0 && !hasCC(a, 'knockback') && !hasCC(b, 'knockback');
+  return a.id !== b.id && !isGhosted(a) && !isGhosted(b) && b.hp > 0 && !hasCC(a, 'knockback') && !hasCC(b, 'knockback');
 }
 
 // 막힘 처리: 가는 길이 다른 유닛·지형 원에 막히면 그 둘레(접선 방향)를 따라 돌아간다.

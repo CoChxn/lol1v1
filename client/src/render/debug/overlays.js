@@ -1,5 +1,5 @@
 // [개발자 모드] 월드 위에 그리는 확인용 표시: 반경 3종, 사거리, 이동 목표, 공격 타이머, 평타 상태, 스킬 시전 진행.
-import { getChampion, WINDUP_CANCEL_LEEWAY } from '@lol1v1/shared';
+import { attackRange, getChampion, WINDUP_CANCEL_LEEWAY } from '@lol1v1/shared';
 import { lerpPlayerPos, drawCasting } from '../players.js';
 import { drawAttackTimer } from '../overhead.js';
 
@@ -20,8 +20,8 @@ export function drawDebugOverlays(ctx, prevState, state, alpha, upright = (wx, w
     const atk = getChampion(p.championId).attack;
 
     // 사거리 (가장자리 기준이므로 원 반지름 = 사거리 + 내 게임플레이 반경) / 선딜레이 취소 거리
-    circle(ctx, x, y, atk.range + p.gameplayRadius, 'rgba(255, 255, 255, 0.25)', [], 1.5);
-    circle(ctx, x, y, atk.range + WINDUP_CANCEL_LEEWAY + p.gameplayRadius, 'rgba(255, 255, 255, 0.12)', [4, 8], 1);
+    circle(ctx, x, y, attackRange(p) + p.gameplayRadius, 'rgba(255, 255, 255, 0.25)', [], 1.5);
+    circle(ctx, x, y, attackRange(p) + WINDUP_CANCEL_LEEWAY + p.gameplayRadius, 'rgba(255, 255, 255, 0.12)', [4, 8], 1);
 
     // 반경 3종
     circle(ctx, x, y, p.gameplayRadius, 'rgba(255, 255, 255, 0.9)', [], 2); // 판정

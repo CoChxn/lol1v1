@@ -4,7 +4,8 @@ import { minimapLayout, worldToMinimap, minimapToWorld, MINIMAP_SIZE, MINIMAP_MA
 import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1/shared';
 import { scoreboardRows } from '../src/render/scoreboard.js';
 import { targetInfo } from '../src/render/targetPanel.js';
-import { createMinion } from '@lol1v1/shared';
+import { itemStatLines, missingText } from '../src/render/itemIcon.js';
+import { createMinion, ITEMS } from '@lol1v1/shared';
 
 let failed = false;
 const fail = (m) => {
@@ -160,6 +161,19 @@ try {
   console.log('✓ 대상 정보창 값 (챔피언·미니언·포탑 같은 항목, 0과 없는 값 구별, 아군/적, 스킬 가속·CS·킬/데스, 미니언 업그레이드·공격력, 죽음·부활, 사라진 대상 닫힘)');
 } catch (e) {
   fail(`대상 정보창: ${e.message}`);
+}
+
+// 아이템 설명: 모든 고유 효과·사용 효과에 설명이 있고, 빈 값이 글자에 섞이지 않는다
+try {
+  for (const id in ITEMS) {
+    const missing = missingText(ITEMS[id]);
+    if (missing.length) throw new Error(`${ITEMS[id].name}: 설명 없음 ${missing}`);
+    const text = itemStatLines(Number(id)).join(' / ');
+    if (/undefined|NaN|\[object|null|false/.test(text)) throw new Error(`${ITEMS[id].name}: ${text}`);
+  }
+  console.log(`✓ 아이템 설명 (${Object.keys(ITEMS).length}개, 고유 효과·사용 효과 모두 설명 있음)`);
+} catch (e) {
+  fail(`아이템 설명: ${e.message}`);
 }
 
 if (failed) {

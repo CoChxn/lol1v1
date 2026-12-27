@@ -57,6 +57,11 @@ export function sanitizeInput(playerId, raw, { allowDebug = false, map = null } 
     if (!Number.isInteger(raw.itemId) || !getItem(raw.itemId)) return null;
     return { playerId, type: t, slot: raw.slot, itemId: raw.itemId };
   }
+  if (t === 'useItem') {
+    if (!Number.isInteger(raw.slot) || raw.slot < 0 || raw.slot >= SHOP.slots) return null;
+    if (!Number.isInteger(raw.itemId) || !getItem(raw.itemId) || !okPos(raw.x, raw.y)) return null;
+    return { playerId, type: t, slot: raw.slot, itemId: raw.itemId, x: raw.x, y: raw.y };
+  }
   if (t === 'undo') return { playerId, type: t };
   if (t === 'cast') {
     if (!SKILL_KEYS.includes(raw.skill) || !okPos(raw.x, raw.y)) return null;
@@ -98,7 +103,8 @@ const MINION_FIELDS = ['id', 'minionType', 'team', 'x', 'y', 'hp', 'maxHp', 'gho
 
 // 챔피언에서 서버만 쓰는 값: 보내지 않는다 (화면 코드에서 필요해지면 여기서 뺀다)
 const SERVER_ONLY_FIELDS = ['avoidSide', 'avoidTicks', 'patrolAnchor', 'lastChampionHit', 'attackWindupKeepRange', 'attackMoveWalking', 'seenItems', 'shopUndo',
-  'itemMoveSpeed', 'itemMoveSpeedPercent', 'hpRegenBase', 'manaRegenBase', 'attackReduction', 'lethality', 'armorPen', 'magicPenFlat', 'magicPen', 'omnivamp', 'slowResist', 'tenacity', 'lifeSteal', 'moveProgress', 'growthAttackSpeed', 'attackWindupTargetId', 'revealed'];
+  'itemMoveSpeed', 'itemMoveSpeedPercent', 'hpRegenBase', 'manaRegenBase', 'attackReduction', 'lethality', 'armorPen', 'magicPenFlat', 'magicPen', 'omnivamp', 'slowResist', 'tenacity', 'lifeSteal', 'moveProgress', 'growthAttackSpeed', 'attackWindupTargetId', 'revealed',
+  'buffs', 'timers', 'burns', 'derived', 'energy', 'momentum', 'anguishTime', 'timelessTime', 'unseen', 'sizeBonus', 'itemGhosted'];
 
 /** 전송용 상태: 화면에 필요한 값만 */
 export function snapshot(state) {
@@ -113,6 +119,13 @@ export function snapshot(state) {
     // 아이템 고유 효과: 내 스킬 바에 표시할 값만 (상대 것은 vision.js가 itemState를 빼서 없다)
     const badges = p.itemState && itemBadges(p);
     delete players[id].itemState;
+    if (!Object.keys(p.itemCharges ?? {}).length) delete players[id].itemCharges;
+    if (p.buffs.empowered) players[id].buffs = { empowered: p.buffs.empowered }; // 스킬 마나 표시용 (실체화 장비)
+    for (const f of ['bonusRange', 'spellShield', 'stasis']) if (!p[f]) delete players[id][f]; // 있을 때만
+    for (const k in players[id].skills) {
+      const { total, ...skill } = players[id].skills[k];
+      players[id].skills = { ...players[id].skills, [k]: skill };
+    }
     if (badges) players[id].itemBadges = badges;
     players[id] = roundDeep(players[id]);
     if (p.shopUndo.length) players[id].canUndo = true; // 상점 되돌리기 버튼
@@ -131,11 +144,11 @@ export function snapshot(state) {
     time: state.time,
     tick: state.tick,
     players,
-    turrets: Object.fromEntries(Object.entries(state.turrets).map(([id, { plateHits, ...t }]) => [id, roundDeep(t)])), // plateHits는 서버만 쓴다
+    turrets: Object.fromEntries(Object.entries(state.turrets).map(([id, { plateHits, burns, ...t }]) => [id, roundDeep(t)])), // plateHits·burns는 서버만 쓴다
     minions,
-    projectiles: state.projectiles.map(({ hit, onHit, hitIds, raw, manaCost, speed, attackDamage, minionBonusDamage, ...p }) => roundDeep(roundPos(p))), // 피해 계산용 값은 서버만 쓴다
+    projectiles: state.projectiles.map(({ hit, onHit, hitIds, raw, manaCost, speed, attackDamage, minionBonusDamage, landed, ...p }) => roundDeep(roundPos(p))), // 피해 계산용 값은 서버만 쓴다
     waves: { enabled: state.waves.enabled, nextWaveTime: state.waves.nextWaveTime, waveCount: state.waves.waveCount },
-    ...(state.zones?.length ? { zones: state.zones.map(({ slow, ...z }) => roundPos(z)) } : {}), // 땅에 깔린 영역 (있을 때만)
+    ...(state.zones?.length ? { zones: state.zones.map(({ slow, perSecond, magicResist, next, ...z }) => roundPos(z)) } : {}), // 땅에 깔린 영역 (있을 때만)
     events: state.events,
     match: state.match, // 승리 조건과 결과 (5-2)
     ...(state.roster ? { roster: state.roster } : {}), // 모든 챔피언의 공개 값 (전장의 안개, shared/vision.js)

@@ -364,6 +364,25 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 
 포탑에는 주문 검, 고정·계수 피해, 구인수 중첩만 적용된다.
 
+평타 강화 (4-3b). 거리는 게임 단위:
+
+| 종류 | 항목 |
+|---|---|
+| `firstHit` 챔피언을 처음 맞히면 | `damage`, `cooldown`, `perAttack` 평타마다 줄어드는 대기시간 |
+| `bolts` 추가 탄환 | `count`, `adRatio` 공격력 계수 |
+| `energized` 충전 | `magic` 피해, `minion` 미니언 피해, `chain` 번개 대상 수, `radius` 튕기는 거리, `extraCharge` 평타당 추가 충전, `range`·`maxRange` 사거리 증가, `haste`·`hasteTime`, `currentHp`·`cap`(챔피언 외 최대), `lethality`·`lethalityTime`, `bySkill` |
+| `practice`, `flurry` 윤 탈 | 평타마다 중첩 / `attackSpeed`, `duration`, `cooldown`, `perAttack`, `perCrit` |
+| `transcend` | 평타마다 줄어드는 기본 스킬 쿨타임 비율 |
+| `ultHaste`, `basicHaste` | 궁극기·기본 스킬에만 붙는 스킬 가속 |
+| `barrage` 악마사냥꾼 | `attacks` 횟수, `attackSpeed`, `critRatio`, `trueRatio`, `duration`, `cooldown` |
+| `skipper`, `boardingParty` 선체파괴자 | `hits`, `window`, 챔피언·포탑별 `baseAd`·`maxHp` 계수 / `radius`, `resist` |
+| `colossal` 강철심장 | `radius`, `charge` 충전 시간, `base`, `maxHp`, `growth` 체력으로 바뀌는 비율, `cooldown`, `sizePer1000`, `maxSize` |
+| `momentum` 망자의 갑옷 | `moveSpeed` 최대, `distance` 다 쌓이는 거리, `base`, `baseAd` |
+| `lightshield` 갈라진 하늘 | `cooldown` 대상마다, `critRatio`, `baseAd`, `missingHp`, `shieldTime` |
+| `magnify`, `arcaneAim` C44 | `max`, `atRange` / `range`, `duration` |
+
+`stacking`: 쌓이는 능력치. `max` 최대 중첩, `per` 중첩 하나의 능력치, `key` 중첩을 함께 쓰는 이름. `rangedOnly`: 원거리 챔피언만 살 수 있다.
+
 관통력 계산: 저항 × (1 − 비율 관통) − 고정 관통. 0 아래로는 내려가지 않는다.
 `armorPen`, `magicPen`, `slowResist`, `tenacity`는 여러 개면 곱으로 쌓인다 (13%와 40% → 47.8%).
 

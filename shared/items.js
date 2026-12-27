@@ -1,6 +1,7 @@
 // 아이템과 상점.
 //
-// - 번호(키)·가격·능력치·조합식은 롤 16.24.1 데이터 그대로. 평타·스킬에 반응하는 고유 효과는 itemEffects.js (가시 반사, 라바돈의 주문력 % 증가 등은 아직 없다)
+// - 번호(키)·가격·능력치·조합식은 롤 16.24.1 데이터 그대로. 평타·스킬에 반응하는 고유 효과는 itemEffects.js 
+//   피해에 끼어드는 것은 itemDamage.js, 상시 효과·다른 능력치에서 계산되는 능력치는 itemPassive.js, 사용 효과는 itemActive.js
 // - player.items: 6칸 [번호, …], 빈 칸은 0. 배열은 바꿀 때마다 새로 만든다
 // - 능력치는 사고팔 때 차이만큼 player 값에 더하고 뺀다 (applyItems). 레벨 성장·개발자 모드 값과 섞여도 유지된다
 // - 사고팔 수 있는 때: 우리 진영 회복 범위(RECALL.fountainRadius) 안, 또는 죽어 있을 때 (canShop)
@@ -9,10 +10,13 @@
 // - 관통력(%)·둔화 저항·강인함은 여러 개면 곱으로 쌓인다 (MULTIPLY_STATS): 13%와 40% → 1 − 0.87 × 0.6 = 47.8%
 // - 같이 가질 수 없는 아이템: 같은 groups(주문 검, 관통력)는 하나만, 완성(legendary) 아이템은 종류마다 하나만, 장화는 하나만
 // - 처치 중첩(takedown): 상대 챔피언을 처치할 때마다 능력치가 오른다 (player.itemStacks { 번호: 중첩 }). 팔면 사라지지만 다시 사면 이어진다
+// - 중첩(stacking): 평타·시간·처치로 쌓이는 능력치. 같은 key를 쓰는 아이템끼리 중첩이 이어진다 (암흑의 인장 → 메자이, 여신의 눈물 → 상위)
+// - 남은 횟수(player.itemCharges { 번호: 횟수 }): 물약처럼 여러 개를 한 칸에 두는 것(stackable), 상점에서 채워지는 것(use.refill)
 // - 상대가 점수판에서 보는 아이템은 마지막으로 보였을 때의 것 (player.seenItems, vision.js)
 //
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 import { inFountain } from './recall.js';
+import { getChampion } from './champions/index.js';
 
 // 아이템 데이터 (숫자 조정은 여기서)
 //   cost: 총 가격 (조합 비용 = cost − 재료 cost의 합), from: 재료, tier: 상점에서 묶는 종류
@@ -22,8 +26,11 @@ import { inFountain } from './recall.js';
 //          maxMana / manaRegenBase 기본 마나 회복 증가 비율 / omnivamp 모든 피해 흡혈
 //          lethality 물리 관통력(고정) / armorPen 방어구 관통력(비율) / magicPenFlat, magicPen 마법 관통력(고정, 비율)
 //          summonerHaste 소환사 주문 가속 / attackReduction 받는 평타 피해 감소 비율 (포탑 제외)
-//   groups: 같이 가질 수 없는 묶음 ('spellblade' 주문 검 / 'fatality' 방어구 관통 / 'blight' 마법 관통)
+//   groups: 같이 가질 수 없는 묶음 (예: 'spellblade' 주문 검 / 'fatality' 방어구 관통 / 'blight' 마법 관통)
 //   effects: 고유 효과 (종류 설명은 itemEffects.js). 시간은 초, { melee, ranged }는 근접·원거리 값, [처음, 끝]은 레벨에 따라 오르는 값
+//   stacking: { key?, max, per: { 능력치: 중첩 하나당 값 } } 중첩
+//   use: 사용 효과 (itemActive.js), stackable: 한 칸에 둘 수 있는 개수, minLevel: 살 수 있는 레벨
+//   rangedOnly: 원거리 챔피언만, hidden: 살 수 없다 (다른 아이템이 변해서 된다)
 //   takedown: { stat, perStack, maxStacks } 처치 중첩
 //   sellRatio: 판매 비율 (없으면 SHOP.sellRatio), boots: 장화 (하나만 가질 수 있다)
 export const ITEMS = {
@@ -78,6 +85,7 @@ export const ITEMS = {
   1043: { name: '곡궁', tier: 'epic', cost: 700, from: [1042], stats: { attackSpeed: 0.15 }, effects: { onHit: { damageType: 'physical', base: 15 } } },
   3057: { name: '광휘의 검', tier: 'epic', cost: 900, from: [2022], stats: { abilityHaste: 10 }, groups: ['spellblade'], effects: { spellblade: { damageType: 'physical', baseAd: 1, cooldown: 1.5, duration: 10 } } },
   3044: { name: '탐식의 망치', tier: 'epic', cost: 1100, from: [1028, 1036], stats: { attackDamage: 15, maxHp: 200 }, effects: { hitSpeed: { moveSpeed: 20, duration: 2 } } },
+  3144: { name: '정찰병의 새총', tier: 'epic', cost: 600, from: [1042, 1042], stats: { attackSpeed: 0.2 }, effects: { firstHit: { damage: 40, cooldown: 40, perAttack: 1 } } },
   // 장화
   3006: { name: '광전사의 군화', tier: 'boots', cost: 1100, from: [1001, 1042, 1042], boots: true, stats: { attackSpeed: 0.3, moveSpeed: 45 } },
   3047: { name: '판금 장화', tier: 'boots', cost: 1200, from: [1001, 1029], boots: true, stats: { armor: 25, moveSpeed: 45, attackReduction: 0.1 } },
@@ -114,6 +122,19 @@ export const ITEMS = {
     effects: { onHit: { damageType: 'magic', base: 30 }, rage: { attackSpeed: 0.08, maxStacks: 4, duration: 4, everyHit: 3 } } },
   3302: { name: '경계', tier: 'legendary', cost: 3000, from: [3051, 1043], stats: { attackDamage: 30, attackSpeed: 0.35 }, groups: ['fatality', 'blight'],
     effects: { onHit: { damageType: 'magic', base: 30 }, lightDark: { resist: [6, 8], pen: 0.1, maxStacks: 3, duration: 5 } } },
+  3085: { name: '루난의 허리케인', tier: 'legendary', cost: 2650, from: [3086, 3144], stats: { attackSpeed: 0.4, critChance: 0.25, moveSpeedPercent: 0.05 }, rangedOnly: true, effects: { bolts: { count: 2, adRatio: 0.65 } } },
+  3087: { name: '스태틱의 단검', tier: 'legendary', cost: 3000, from: [3144, 3113, 1037], stats: { attackDamage: 45, abilityPower: 45, attackSpeed: 0.3, moveSpeedPercent: 0.04 }, effects: { energized: { magic: 60, minion: 90, chain: [4, 8], radius: 500, extraCharge: 9 } } },
+  3094: { name: '고속 연사포', tier: 'legendary', cost: 2650, from: [3086, 3144], stats: { attackSpeed: 0.35, critChance: 0.25, moveSpeedPercent: 0.04 }, effects: { energized: { magic: 40, range: 0.35, maxRange: 150 } } },
+  3095: { name: '폭풍갈퀴', tier: 'legendary', cost: 3200, from: [1038, 1018, 3144], stats: { attackDamage: 50, attackSpeed: 0.25, critChance: 0.25 }, effects: { energized: { magic: 100, haste: 0.45, hasteTime: 1.5 } } },
+  6699: { name: '벼락폭풍검', tier: 'legendary', cost: 3000, from: [2020, 1036, 1036], stats: { attackDamage: 55, lethality: 10, abilityHaste: 10 }, effects: { energized: { currentHp: { melee: 0.09, ranged: 0.07 }, cap: 200, lethality: { melee: 15, ranged: 12 }, lethalityTime: 4, bySkill: true } } },
+  3032: { name: '윤 탈 야생화살', tier: 'legendary', cost: 3000, from: [1038, 3144, 1036], stats: { attackDamage: 50, attackSpeed: 0.45 }, stacking: { max: 250, per: { critChance: 0.001 } }, effects: { practice: { melee: 4, ranged: 2 }, flurry: { attackSpeed: 0.3, duration: 6, cooldown: 30, perAttack: 1, perCrit: 2 } } },
+  6675: { name: '나보리 명멸검', tier: 'legendary', cost: 2650, from: [1042, 3086, 1042], stats: { attackSpeed: 0.4, critChance: 0.25, moveSpeedPercent: 0.04 }, effects: { transcend: 0.15 } },
+  2512: { name: '악마사냥꾼의 화살', tier: 'legendary', cost: 2650, from: [3086, 3144], stats: { attackSpeed: 0.45, critChance: 0.25, moveSpeedPercent: 0.04 }, effects: { ultHaste: 30, barrage: { attacks: 3, attackSpeed: 0.5, critRatio: 0.8, trueRatio: 0.15, duration: 8, cooldown: 45 } } },
+  3181: { name: '선체파괴자', tier: 'legendary', cost: 3000, from: [2021, 3066, 1037], stats: { attackDamage: 40, maxHp: 500, moveSpeedPercent: 0.04 }, effects: { skipper: { hits: 5, window: 10, champion: { melee: { baseAd: 1.2, maxHp: 0.05 }, ranged: { baseAd: 0.84, maxHp: 0.035 } }, structure: { melee: { baseAd: 3, maxHp: 0.1 }, ranged: { baseAd: 2.1, maxHp: 0.07 } } }, boardingParty: { radius: 1200, resist: { melee: [70, 130], ranged: [35, 65] } } } },
+  3084: { name: '강철심장', tier: 'legendary', cost: 3000, from: [1011, 3801, 1011], stats: { maxHp: 900, hpRegenBase: 1 }, stacking: { max: Infinity, per: { maxHp: 1 } }, effects: { colossal: { radius: 700, charge: 3, base: 70, maxHp: 0.06, growth: 0.1, cooldown: 30, sizePer1000: 0.03, maxSize: 0.3 } } },
+  3742: { name: '망자의 갑옷', tier: 'legendary', cost: 2900, from: [3066, 1028, 1031], stats: { maxHp: 350, armor: 55, moveSpeedPercent: 0.04 }, effects: { momentum: { moveSpeed: 20, distance: 1000, base: 40, baseAd: 1 } } },
+  6610: { name: '갈라진 하늘', tier: 'legendary', cost: 3100, from: [2021, 3133], stats: { attackDamage: 40, maxHp: 400, abilityHaste: 10 }, effects: { lightshield: { cooldown: 10, critRatio: 0.8, baseAd: { melee: 1, ranged: 0.45 }, missingHp: 0.04, shieldTime: 3 } } },
+  2523: { name: '마법광학 장치 C44', tier: 'legendary', cost: 2800, from: [1037, 6670, 1036], stats: { attackDamage: 55, critChance: 0.25 }, effects: { magnify: { max: 0.1, atRange: 500 }, arcaneAim: { range: 100, duration: 8 } } },
 };
 
 export const SHOP = {
@@ -123,6 +144,7 @@ export const SHOP = {
 
 // 상점에서 보여 주는 순서와 이름
 export const ITEM_TIERS = [
+  ['consumable', '소모품'],
   ['starter', '시작'],
   ['basic', '기본'],
   ['boots', '장화'],
@@ -159,7 +181,8 @@ const STAT_FIELDS = {
 };
 
 // 여러 개면 곱으로 쌓이는 비율 능력치: 1 − (1 − a)(1 − b)
-const MULTIPLY_STATS = ['armorPen', 'magicPen', 'slowResist', 'tenacity'];
+export const MULTIPLY = ['armorPen', 'magicPen', 'slowResist', 'tenacity'];
+const MULTIPLY_STATS = MULTIPLY;
 
 const EPSILON = 1e-6;
 
@@ -180,7 +203,7 @@ export function sellPrice(id) {
 
 /** 이 아이템을 재료로 쓰는 아이템 번호들 */
 export function buildsInto(id) {
-  return Object.keys(ITEMS).map(Number).filter((k) => ITEMS[k].from?.includes(Number(id)));
+  return Object.keys(ITEMS).map(Number).filter((k) => ITEMS[k].from?.includes(Number(id)) || ITEMS[k].effects?.manaflow?.into === Number(id));
 }
 
 /**
@@ -207,12 +230,18 @@ export function canShop(player, map) {
   return !!player.dead || inFountain(player, map);
 }
 
-/** 살 수 없는 이유 ('noItem' | 'range' | 'boots' | 'group' | 'unique' | 'slots' | 'gold'), 살 수 있으면 null */
+/** 살 수 없는 이유 ('noItem' | 'range' | 'level' | 'melee' | 'full' | 'boots' | 'group' | 'unique' | 'slots' | 'gold'), 살 수 있으면 null */
 export function buyBlockReason(player, id, map) {
   const item = getItem(id);
-  if (!item) return 'noItem';
+  if (!item || item.hidden) return 'noItem';
   if (!canShop(player, map)) return 'range';
+  if (item.minLevel > (player.level ?? 1)) return 'level';
+  if (item.rangedOnly && getChampion(player.championId).attack.type === 'melee') return 'melee';
   const plan = purchasePlan(player.items, id);
+  if (item.stackable && player.items.includes(Number(id))) {
+    if ((player.itemCharges?.[id] ?? 1) >= item.stackable) return 'full';
+    return (player.gold ?? 0) + EPSILON < plan.cost ? 'gold' : null;
+  }
   if (item.boots && plan.items.some((i) => getItem(i)?.boots)) return 'boots';
   if (item.tier === 'legendary' && plan.items.includes(Number(id))) return 'unique';
   if (item.groups && plan.items.some((i) => getItem(i)?.groups?.some((g) => item.groups.includes(g)))) return 'group';
@@ -226,12 +255,14 @@ export function canUndoShop(player, map) {
   return (!!player.canUndo || player.shopUndo?.length > 0) && canShop(player, map);
 }
 
-/** 아이템 하나가 주는 능력치 (처치 중첩 포함) */
+/** 아이템 하나가 주는 능력치 (중첩 포함) */
 function itemStat(id, stat, stacks) {
   const item = getItem(id);
   if (!item) return 0;
   const stacked = item.takedown?.stat === stat ? (stacks?.[id] ?? 0) * item.takedown.perStack : 0;
-  return (item.stats[stat] ?? 0) + stacked;
+  const s = item.stacking;
+  const grown = s?.per[stat] ? Math.min(s.max, stacks?.[s.key ?? id] ?? 0) * s.per[stat] : 0;
+  return (item.stats[stat] ?? 0) + stacked + grown;
 }
 
 /** 아이템 전체가 주는 능력치 합 (비율 관통 등은 곱으로) */
@@ -241,9 +272,8 @@ function totalStat(items, stat, stacks) {
 }
 
 /** 능력치 하나의 보너스를 before에서 after로 바꾼다 (비율 관통 등은 곱으로) */
-export function changeStat(player, stat, before, after) {
+export function changeStat(player, stat, before, after, field = STAT_FIELDS[stat]) {
   if (Math.abs(after - before) < 1e-9) return;
-  const field = STAT_FIELDS[stat];
   const now = player[field] ?? 0;
   const value = MULTIPLY_STATS.includes(stat) ? 1 - ((1 - now) * (1 - after)) / (1 - before) : now + after - before;
   player[field] = Math.round(value * 1e9) / 1e9; // 더하고 빼며 생기는 소수 오차 정리
@@ -272,19 +302,28 @@ function applyItems(player, next, stacks = player.itemStacks) {
 }
 
 /** 거래 하나: 칸과 골드를 바꾸고 되돌리기 기록을 남긴다 */
-function trade(player, next, goldDiff) {
+function trade(player, next, goldDiff, charges = player.itemCharges) {
   const before = player.items;
+  const chargesBefore = player.itemCharges;
+  player.itemCharges = charges;
   const { hpDiff, manaDiff } = applyItems(player, next);
   player.gold += goldDiff;
-  player.shopUndo = [...player.shopUndo, { items: before, goldDiff, hpDiff, manaDiff }];
+  player.shopUndo = [...player.shopUndo, { items: before, goldDiff, hpDiff, manaDiff, charges: chargesBefore }];
 }
 
 /** 구매. 샀으면 true */
 export function buyItem(player, id, map) {
   if (buyBlockReason(player, id, map)) return false;
   const plan = purchasePlan(player.items, id);
+  const { stackable, use } = getItem(id);
+  if (stackable && player.items.includes(Number(id))) {
+    trade(player, player.items, -plan.cost, { ...player.itemCharges, [id]: (player.itemCharges[id] ?? 1) + 1 }); // 같은 칸에 하나 더
+    return true;
+  }
   plan.items[plan.items.indexOf(0)] = Number(id);
-  trade(player, plan.items, -plan.cost);
+  const charges = stackable ? 1 : use?.refill;
+  if (use?.once) player.timers = { ...player.timers, [`use${id}`]: 0 }; // 새로 산 것은 다시 쓸 수 있다
+  trade(player, plan.items, -plan.cost, charges ? { ...player.itemCharges, [id]: charges } : player.itemCharges);
   return true;
 }
 
@@ -293,8 +332,9 @@ export function sellItem(player, slot, id, map) {
   const have = player.items[slot];
   if (!have || have !== Number(id) || !canShop(player, map)) return false;
   const next = [...player.items];
-  next[slot] = 0;
-  trade(player, next, sellPrice(have));
+  const left = getItem(have).stackable ? (player.itemCharges[have] ?? 1) - 1 : 0; // 물약은 하나씩 판다
+  if (!left) next[slot] = 0;
+  trade(player, next, sellPrice(have), left ? { ...player.itemCharges, [have]: left } : player.itemCharges);
   return true;
 }
 
@@ -303,6 +343,7 @@ export function undoShop(player, map) {
   if (!canUndoShop(player, map)) return false;
   const last = player.shopUndo[player.shopUndo.length - 1];
   const { hp, mana } = player;
+  player.itemCharges = last.charges;
   applyItems(player, last.items);
   player.gold -= last.goldDiff;
   // 체력·마나는 거래할 때 바뀐 만큼만 되돌린다 (사고 되돌리기를 반복해 체력을 채우지 못하게)
@@ -320,6 +361,29 @@ export function addTakedownStacks(player) {
     if (max) stacks[id] = Math.min(max, (stacks[id] ?? 0) + 1);
   }
   applyItems(player, player.items, stacks);
+}
+
+/** 중첩을 amount만큼 바꾼다 (0 ~ max). key: 같이 쓰는 이름 또는 아이템 번호. 그 아이템이 없으면 아무 일도 없다 */
+export function addItemStacks(player, key, amount) {
+  const id = player.items.find((i) => i && getItem(i)?.stacking && (getItem(i).stacking.key ?? i) === key);
+  if (!id) return;
+  const now = Math.min(getItem(id).stacking.max, player.itemStacks[key] ?? 0);
+  const next = Math.min(getItem(id).stacking.max, Math.max(0, now + amount));
+  if (next !== player.itemStacks[key]) applyItems(player, player.items, { ...player.itemStacks, [key]: next });
+}
+
+/** 아이템이 다른 아이템으로 변한다 (여신의 눈물 계열) */
+export function transformItem(player, id, into) {
+  applyItems(player, player.items.map((i) => (i === id ? into : i)));
+  player.shopUndo = [];
+}
+
+/** 소모품 하나를 쓴다: 남은 횟수를 줄이고, 다 쓰면 칸을 비운다 (충전형은 칸이 남는다) */
+export function consumeItem(player, slot) {
+  const id = player.items[slot];
+  const left = Math.max(0, (player.itemCharges[id] ?? 1) - 1);
+  player.itemCharges = { ...player.itemCharges, [id]: left };
+  if (!left && !getItem(id).use.refill) applyItems(player, player.items.map((i, k) => (k === slot ? 0 : i)));
 }
 
 export const SHOP_INPUTS = ['buy', 'sell', 'undo'];

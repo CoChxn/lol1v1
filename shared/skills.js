@@ -23,7 +23,11 @@ import { SKILL_KEYS, SKILL_MAX_LEVEL, skillMaxLevel } from './champions/validate
 import { spendMana, heal, addShield } from './combat.js';
 import { cancelWindup } from './attack.js';
 import { dealSkillDamage, damageRaw } from './damage.js';
-import { applyItemOnHit, onAbilityCast } from './itemEffects.js';
+import { applyItemOnHit, onAbilityCast, onSkillLanded } from './itemEffects.js';
+import { blockSpell, onManaSpent, skillHaste } from './itemPassive.js';
+import { onImmobilize } from './itemDamage.js';
+import { getBuff } from './buffs.js';
+import { ownedOne } from './itemUtil.js';
 import { clampToMap, resolveOverlap } from './movement.js';
 import { applyMark, triggerMarks } from './marks.js';
 import { onSkillHit } from './passive.js';
@@ -43,8 +47,16 @@ export function getSkillData(player, key) {
  * 예: 스킬 가속 100이면 쿨타임 절반. 소환사 주문에는 적용하지 않는다
  */
 export function skillCooldown(player, data, level) {
-  const haste = Math.max(player.abilityHaste ?? 0, 0);
+  // 아이템: 궁극기·기본 스킬에만 붙는 가속, 이동 불가 효과가 있는 스킬의 가속 (제국의 명령)
+  const ult = getChampion(player.championId).skills?.R === data;
+  const control = data.effects?.some((e) => e.onHit?.some((h) => CC_KINDS.includes(h.type))) ? (ownedOne(player, 'command')?.haste ?? 0) : 0;
+  const haste = Math.max(player.abilityHaste ?? 0, 0) + skillHaste(player, ult) + control;
   return (levelValue(data.cooldown, level) * 100) / (100 + haste);
+}
+
+/** 지금 이 스킬에 드는 마나 (실체화 장비를 쓰는 동안 두 배) */
+export function skillManaCost(player, data, level) {
+  return levelValue(data.manaCost, level) * (1 + (getBuff(player, 'empowered')?.manaCost ?? 0));
 }
 
 /** 레벨별 배열에서 현재 레벨 값 */
@@ -79,7 +91,7 @@ export function castBlockReason(player, key) {
   if (player.casting) return 'casting';
   if (isDisabled(player) || (isImmobile(player) && isMobilitySkill(player, key))) return 'cc'; // 군중 제어 (cc.js)
   if (st.cooldown > EPSILON) return 'cooldown';
-  if (!player.infiniteMana && player.mana < levelValue(data.manaCost, st.level)) return 'mana';
+  if (!player.infiniteMana && player.mana < skillManaCost(player, data, st.level)) return 'mana';
   return null;
 }
 
@@ -116,8 +128,10 @@ export function orderCast(player, key, x, y) {
   if (!aim) return;
 
   const st = player.skills[key];
-  spendMana(player, levelValue(data.manaCost, st.level));
-  if (!player.noCooldown) st.cooldown = skillCooldown(player, data, st.level); // 스킬 가속 적용
+  const cost = skillManaCost(player, data, st.level);
+  spendMana(player, cost);
+  if (!player.infiniteMana) onManaSpent(player, cost);
+  if (!player.noCooldown) st.cooldown = st.total = skillCooldown(player, data, st.level); // 스킬 가속 적용
   // 평타 선딜레이 중이었다면 취소된다 (스킬 시전도 다른 명령)
   cancelWindup(player);
   // 2. 발동: normal → 시전 시간 뒤 효과 발동
@@ -127,9 +141,10 @@ export function orderCast(player, key, x, y) {
 
 /** 매 틱 스킬 쿨타임 감소 */
 export function tickSkillCooldowns(player, dt) {
+  const rate = 1 + (getBuff(player, 'empowered')?.cooldownRate ?? 0); // 실체화 장비: 기본 스킬만
   for (const key in player.skills) {
     const st = player.skills[key];
-    if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt);
+    if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt * (key === 'R' ? 1 : rate));
   }
 }
 
@@ -162,6 +177,9 @@ function snapshotOnHit(player, onHit, level) {
 
 /** 적중 시 효과 적용 */
 function applyOnHit(proj, owner, target, ctx) {
+  if (blockSpell(target, ctx)) return; // 주문 보호막 (밴시의 장막 등)
+  if (owner && !proj.landed) onSkillLanded(owner, target); // 시전 한 번에 한 번 (여신의 눈물)
+  proj.landed = true;
   for (const e of proj.onHit) {
     if (e.type === 'damage') {
       const raw = target.unitType !== 'champion' && e.rawNonChampion !== undefined ? e.rawNonChampion : e.raw;
@@ -170,7 +188,9 @@ function applyOnHit(proj, owner, target, ctx) {
     else if (e.type === 'reduceCooldowns' && owner) reduceAllCooldowns(owner, e.amount);
     else if (e.type === 'applyMark') applyMark(proj.ownerId, target, proj.skill, e.duration);
     else if (e.type === 'reveal') target.revealed = Math.max(target.revealed ?? 0, e.duration);
-    else if (CC_KINDS.includes(e.type)) applyCC(target, { ...e, kind: e.type, dirX: proj.dirX ?? target.x - proj.x, dirY: proj.dirY ?? target.y - proj.y }, ctx);
+    else if (CC_KINDS.includes(e.type)) {
+      if (applyCC(target, { ...e, kind: e.type, dirX: proj.dirX ?? target.x - proj.x, dirY: proj.dirY ?? target.y - proj.y }, ctx)) onImmobilize(owner, target);
+    }
   }
   // 적중 시 효과가 발동하는 스킬 (champions의 onHitSkills): 아이템 효과를 평타처럼 적용
   if (owner && getChampion(owner.championId).onHitSkills?.includes(proj.skill)) applyItemOnHit(owner, target, ctx);
@@ -219,13 +239,13 @@ const EFFECTS = {
 
   // 시전자 회복 (기본 회복량 + 계수, 피해와 같은 계산식)
   heal(player, effect, cast, data, level, players, map, ctx) {
-    heal(player, damageRaw(player, effect, level), ctx);
+    heal(player, damageRaw(player, effect, level) * (1 + (getBuff(player, 'empowered')?.value ?? 0)), ctx);
     return null;
   },
 
   // 시전자 보호막 (기본량 + 계수, duration초)
   shield(player, effect, cast, data, level) {
-    addShield(player, damageRaw(player, effect, level), effect.duration);
+    addShield(player, damageRaw(player, effect, level) * (1 + (getBuff(player, 'empowered')?.value ?? 0)), effect.duration);
     return null;
   },
 
@@ -289,7 +309,7 @@ export function updateCasting(player, dt, players, map, ctx) {
   player.casting = null;
   const data = getSkillData(player, c.skill);
   const level = player.skills[c.skill].level;
-  onAbilityCast(player); // 주문 검 준비 (이 스킬이 적중 시 스킬이면 이 스킬로도 발동한다)
+  onAbilityCast(player, c.skill); // 주문 검 준비 (이 스킬이 적중 시 스킬이면 이 스킬로도 발동한다)
   const spawned = [];
   for (const effect of data.effects) {
     const out = EFFECTS[effect.type]?.(player, effect, c, data, level, players, map, ctx);

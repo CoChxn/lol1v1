@@ -34,14 +34,14 @@ export function hasCC(unit, kind) {
   return !!unit.cc?.some((c) => c.kind === kind);
 }
 
-/** 아무 행동도 할 수 없는지 (기절·밀어내기) */
+/** 아무 행동도 할 수 없는지 (기절·밀어내기, 경직: itemPassive.js) */
 export function isDisabled(unit) {
-  return hasCC(unit, 'stun') || hasCC(unit, 'knockback');
+  return !!unit.stasis || hasCC(unit, 'stun') || hasCC(unit, 'knockback');
 }
 
 /** 스스로 움직일 수 없는지 (기절·속박·밀어내기). 순간이동 스킬과 점멸도 막힌다 */
 export function isImmobile(unit) {
-  return !!unit.cc?.length;
+  return !!unit.stasis || !!unit.cc?.length;
 }
 
 /** 강인함을 적용한 시간 */
@@ -56,7 +56,7 @@ export function ccDuration(duration, tenacity = 0) {
  * @returns {boolean} 걸렸는지
  */
 export function applyCC(target, cc, ctx) {
-  if (!target.cc || target.dead || target.hp <= 0 || !CC_KINDS.includes(cc.kind)) return false;
+  if (!target.cc || target.dead || target.stasis || target.hp <= 0 || !CC_KINDS.includes(cc.kind)) return false;
   let next;
   if (cc.kind === 'knockback') {
     const len = Math.hypot(cc.dirX, cc.dirY);

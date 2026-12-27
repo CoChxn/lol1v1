@@ -5,6 +5,7 @@
 
 import { getChampion } from './champions/index.js';
 import { statAtLevel } from './leveling.js';
+import { healPower } from './combat.js';
 
 export const REGEN_PERIOD = 5; // 회복량 기준 시간 (초)
 
@@ -26,7 +27,7 @@ export function tickRegen(player, dt) {
   if (player.dead || player.hp <= 0) return;
   const hpRegen = totalHpRegen(player);
   if (hpRegen > 0 && player.hp < player.maxHp) {
-    player.hp = Math.min(player.maxHp, player.hp + (hpRegen / REGEN_PERIOD) * dt);
+    player.hp = Math.min(player.maxHp, player.hp + (hpRegen / REGEN_PERIOD) * dt * healPower(player));
   }
   const manaRegen = totalManaRegen(player);
   if (manaRegen > 0 && player.mana < player.maxMana) {

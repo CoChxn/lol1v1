@@ -9,6 +9,7 @@
 // player는 update에서 복사한 객체라 직접 바꿔도 된다.
 
 import { onMinionKill } from './itemEffects.js';
+import { onLevelUp, onUnitKill } from './itemPassive.js';
 import { setChampionLevel } from './leveling.js';
 
 // 경제 데이터 (숫자 조정은 여기서)
@@ -57,6 +58,7 @@ export function addXp(player, amount) {
   player.xp += amount;
   // 레벨이 오르면 능력치 성장·스킬 포인트 (leveling.js)
   setChampionLevel(player, levelFromXp(player.xp));
+  if (player.level > before) onLevelUp(player); // 아이템 (itemPassive.js)
   return player.level - before;
 }
 
@@ -80,6 +82,7 @@ export function rewardMinionKill(minion, killerId, players, ctx) {
     killer.gold += minion.gold;
     killer.cs += 1;
     ctx.events.push({ type: 'gold', targetId: killer.id, amount: minion.gold, x: minion.x, y: minion.y });
+    onUnitKill(killer, minion, ctx); // 공허한 광휘 (itemPassive.js)
     onMinionKill(killer, minion, ctx); // 수확의 낫 (itemEffects.js)
   }
   const xp = minion.xp ?? 0;

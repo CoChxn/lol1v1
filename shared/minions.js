@@ -42,8 +42,9 @@ import { laneToWorld } from './map.js';
 import { SPAWN_INSET } from './constants.js';
 import { setMoveTarget } from './movement.js';
 import { canAttack, edgeDistance } from './attack.js';
-import { applyDamage, damageResult } from './combat.js';
-import { mitigate } from './damage.js';
+import { damageResult } from './combat.js';
+import { mitigate, hurt } from './damage.js';
+import { incomingAmount } from './itemDamage.js';
 
 const EPSILON = 1e-6;
 
@@ -520,7 +521,7 @@ function updateTurretHaste(owner, target) {
 /** 미니언 공격 적중 (물리 피해) */
 export function dealMinionDamage(attacker, sourceId, target, ctx) {
   const raw = minionHitRaw(attacker, target);
-  const dealt = applyDamage(target, mitigate(raw, 'physical', target) * (1 - (target.attackReduction ?? 0)));
+  const dealt = hurt(target, incomingAmount(target, mitigate(raw, 'physical', target), { source: 'attack', from: 'minion' }), 'physical');
   ctx.events.push({ type: 'damage', damageType: 'physical', targetId: target.id, sourceId, raw, ...damageResult(dealt), crit: false, minion: true });
 }
 

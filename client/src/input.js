@@ -9,6 +9,7 @@
 //     quick          키를 누르는 순간 커서 방향으로 시전 (범위 표시 없음)
 //     quickIndicator 누르는 동안 범위 표시 → 키를 떼면(또는 좌클릭하면) 시전
 //   조준 취소: 우클릭, A, S (Esc는 설정 창, ui/settingsPanel.js)
+// - 1~6: 그 칸의 아이템 사용 (물약, 존야의 모래시계 등). 누르는 순간 커서 위치로
 // - F: 점멸 (소환사 주문). 누르는 순간 커서 위치로 (입력 방식 설정과 상관없이)
 // - B: 귀환(recall). 스킬 조준·어택땅 모드 취소
 // - P 또는 골드·아이템 칸 좌클릭: 상점 열기/닫기 (onToggleShop, ui/shop.js)
@@ -37,6 +38,7 @@
  * @param {() => boolean} [opts.canScoreboard]  지금 Tab 점수판을 열 수 있는지 (게임 화면일 때)
  * @param {(sx: number, sy: number) => string|null} [opts.pickLevelButton]  그 화면 위치의 스킬 올리기 버튼 (스킬 키)
  * @param {(sx: number, sy: number) => boolean} [opts.pickShopArea]  그 화면 위치가 골드·아이템 칸인지
+ * @param {(slot: number) => number|null} [opts.usableItem]  그 칸의 쓸 수 있는 아이템 번호
  * @param {() => void} [opts.onToggleShop]  상점 열기/닫기
  * @returns {{ isAttackMoveMode: () => boolean, getAim: () => ({ skill: string, x: number, y: number } | null) }}
  */
@@ -52,6 +54,7 @@ export function setupInput(
     canAim = () => true,
     pickLevelButton = () => null,
     pickShopArea = () => false,
+    usableItem = () => null,
     onToggleShop = () => {},
     pickMinimap = () => null,
     onMinimapPan = () => {},
@@ -210,7 +213,7 @@ export function setupInput(
     cancelAim();
   });
 
-  // [개발자 모드] 숫자 테스트 키
+  // [개발자 모드] 숫자 테스트 키: Shift+숫자 (그냥 숫자는 아이템 사용)
   const DEBUG_KEYS = { 1: 'damage', 2: 'spendMana', 3: 'restoreAll', 4: 'slow', 5: 'haste', 6: 'attackSpeed', 7: 'crit', 9: 'toggleNoCooldown' };
 
   window.addEventListener('keydown', (e) => {
@@ -234,6 +237,7 @@ export function setupInput(
     }
     if (e.key === 'Alt') e.preventDefault(); // 브라우저 메뉴 막대로 포커스가 가지 않게
     const key = e.key.toLowerCase();
+    const digit = Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code ?? '')?.[1] ?? 0);
     if (key === 'f') {
       // 점멸: 즉시 커서 위치로. 스킬 조준 중이어도 조준은 그대로 둔다
       if (lastMouse) {
@@ -255,17 +259,21 @@ export function setupInput(
       attackMoveMode = false;
       cancelAim();
       onInput({ type: 'stop' });
-    } else if (!isDevMode()) {
+    } else if (digit >= 1 && digit <= 6 && !e.shiftKey) {
+      // 아이템 사용: 스킬 조준·어택땅 모드는 그대로 둔다
+      const itemId = usableItem(digit - 1);
+      if (itemId && lastMouse) onInput({ type: 'useItem', slot: digit - 1, itemId, ...screenToWorld(lastMouse.x, lastMouse.y) });
+    } else if (!isDevMode() || !digit || !e.shiftKey) {
       // 아래 테스트 키는 개발자 모드에서만
-    } else if (e.key === '8') {
+    } else if (digit === 8) {
       // [테스트용] 허수아비 방어력 변경
       const answer = window.prompt('허수아비 방어력 입력 (음수 가능)', String(getDummyArmor()));
       const value = Number(answer);
       if (answer !== null && answer.trim() !== '' && Number.isFinite(value)) {
         onInput({ type: 'debug', action: 'setArmor', targetId: 'dummy', value });
       }
-    } else if (DEBUG_KEYS[e.key]) {
-      onInput({ type: 'debug', action: DEBUG_KEYS[e.key] });
+    } else if (DEBUG_KEYS[digit]) {
+      onInput({ type: 'debug', action: DEBUG_KEYS[digit] });
     }
     updateCursor();
   });

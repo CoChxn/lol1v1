@@ -29,6 +29,7 @@ import { applyDebugInput } from './debug.js';
 import { orderSummoner } from './summoners.js';
 import { levelUpSkill } from './leveling.js';
 import { SHOP_INPUTS, handleShopInput } from './items.js';
+import { useItem } from './itemActive.js';
 import { startRecall, cancelRecall, isRecallWindup } from './recall.js';
 
 const EPSILON = 1e-6;
@@ -93,6 +94,7 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
   if (player.dead && cmd.type !== 'debug') return;
   // 귀환 준비 동작 중: 개발자 입력만 받고 나머지(이동·평타·스킬·점멸·정지·귀환)는 버린다
   if (isRecallWindup(player) && cmd.type !== 'debug') return;
+  if (player.stasis && (cmd.type === 'recall' || cmd.type === 'summoner')) return; // 경직 중 (itemPassive.js)
   if (cmd.type === 'recall') {
     startRecall(player, ctx);
     return;
@@ -102,6 +104,10 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
     const before = player.summoners?.[cmd.slot]?.cooldown;
     orderSummoner(player, bodies, cmd.slot, cmd.x, cmd.y, map, ctx);
     if (player.summoners?.[cmd.slot]?.cooldown !== before) cancelRecall(player, ctx); // 실제로 썼으면 귀환 끊김
+    return;
+  }
+  if (cmd.type === 'useItem') {
+    useItem(player, cmd, map, ctx, bodies); // 아이템 사용: 저장하지 않고 바로 (itemActive.js)
     return;
   }
   if (cmd.type === 'debug') {

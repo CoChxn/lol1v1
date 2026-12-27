@@ -34,7 +34,7 @@ export function drawOverhead(ctx, p, x, y, isMe) {
   ctx.fillStyle = isMe ? HP_COLORS.me : HP_COLORS[p.team];
   ctx.fillRect(left, hpTop, BAR_WIDTH * hpRatio, HP_HEIGHT);
   if (shield > 0) {
-    ctx.fillStyle = '#f2f5fa';
+    ctx.fillStyle = p.shields.every((s) => s.type === 'magic') ? '#b98cff' : '#f2f5fa'; // 마법 피해만 막는 보호막은 보라
     ctx.fillRect(left + BAR_WIDTH * hpRatio, hpTop, (BAR_WIDTH * shield) / full, HP_HEIGHT);
   }
 
