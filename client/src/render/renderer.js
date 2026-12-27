@@ -147,7 +147,7 @@ export function createRenderer(canvas) {
     // 미니맵 (오른쪽 아래)
     minimapMap = state.map;
     drawMinimap(ctx, minimapLayout(view.width, view.height), state, myId, camera, fogSources);
-    // 오른쪽 위 경기 정보 (UI-2: 킬 스코어·내 K/D·CS·시간·핑)와 그 아래 처치 알림. 온라인이면 가장 최근 상태
+    // 오른쪽 위 경기 정보 (UI-2: 킬 스코어·CS·시간·핑)와 그 아래 처치 알림. 온라인이면 가장 최근 상태
     const feedAt = drawMatchHud(ctx, view.width, ui.matchState ?? state, myId, { ping: ui.ping, devMode: ui.devMode, canDevMode: ui.canDevMode });
     killFeed.draw(ctx, feedAt.right, feedAt.y);
     banner.draw(ctx, view.width);

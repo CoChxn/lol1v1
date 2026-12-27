@@ -218,8 +218,8 @@ try {
   const b = { id: 'b', team: 'red', name: '친구', kills: 1, deaths: 3, cs: 38 };
   const s = { time: 767.9, players: { a }, roster: { a, b }, match: { rule: 'classic' }, turrets: { t: { team: 'red' } } };
   const i = matchHudInfo(s, 'a');
-  if (i.blue.kills !== 3 || i.red.kills !== 1 || i.red.cs !== 38 || i.me.deaths !== 1 || i.time !== '12:47' || i.csTarget !== 100) throw new Error(`값이 다릅니다 ${JSON.stringify(i)}`);
-  if (matchHudInfo({ ...s, match: { rule: 'free' } }, 'b').csTarget !== null || matchHudInfo(s, 'b').me.kills !== 1) throw new Error('자유 대전이나 빨강 팀의 값이 다릅니다');
+  if (i.blue.kills !== 3 || i.red.kills !== 1 || i.red.cs !== 38 || i.me.cs !== 42 || i.time !== '12:47' || i.csTarget !== 100) throw new Error(`값이 다릅니다 ${JSON.stringify(i)}`);
+  if (matchHudInfo({ ...s, match: { rule: 'free' } }, 'b').csTarget !== null || matchHudInfo(s, 'b').me.cs !== 38) throw new Error('자유 대전이나 빨강 팀의 값이 다릅니다');
   const kill = feedEntry({ type: 'championKill', killerId: 'a', victimId: 'b' }, s);
   if (kill.left.name !== '나' || kill.right.name !== '친구' || kill.right.team !== 'red') throw new Error('안 보이는 상대의 처치 알림이 다릅니다');
   if (feedEntry({ type: 'championKill', killerId: null, victimId: 'a' }, s).left !== null) throw new Error('처형 알림에 처치자가 있습니다');

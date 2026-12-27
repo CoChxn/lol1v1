@@ -1,10 +1,10 @@
-// 오른쪽 위 경기 정보 (UI-2, 롤 배치): 팀 킬 스코어 | 내 킬/데스 | 내 CS | 게임 시간. 그 아래 작은 글씨로 경기 방식·핑.
+// 오른쪽 위 경기 정보 (UI-2, 롤 배치): 팀 킬 스코어 | 내 CS | 게임 시간. 그 아래 작은 글씨로 경기 방식·핑.
 // 롤 1대1이면 양쪽 CS 진행(먼저 100개)을 한 줄 더 보여 준다. 판정은 shared/match.js
 import { MATCH, matchRuleText } from '@lol1v1/shared';
 import { drawGlyph } from './icons.js';
 import { UI, uiFont, drawPanel, outlinedText } from './theme.js';
 
-export const MATCH_HUD_W = 322;
+export const MATCH_HUD_W = 240;
 const ROW = 38; // 첫 줄 높이
 const CS_ROW = 24; // 롤 1대1의 CS 줄 높이
 const DEV_PANEL = 285; // 개발자 모드의 오른쪽 스탯 패널 자리
@@ -27,7 +27,7 @@ export function matchHudInfo(state, myId) {
     rule,
     blue: team('blue'),
     red: team('red'),
-    me: { kills: me?.kills ?? 0, deaths: me?.deaths ?? 0, cs: me?.cs ?? 0 },
+    me: { cs: me?.cs ?? 0 },
     time: formatTime(state.time ?? 0),
     csTarget: rule === 'classic' ? MATCH.csTarget : null,
   };
@@ -58,16 +58,14 @@ export function drawMatchHud(ctx, width, state, myId, { ping, devMode = false, c
   ctx.textAlign = 'center';
   ctx.fillStyle = UI.textDim;
   ctx.fillText(':', x + 51, mid);
-  // 내 킬/데스, 내 CS, 시간
+  // 내 CS, 시간
   ctx.fillStyle = UI.gold;
-  for (const dx of [98, 180, 246]) ctx.fillRect(x + dx, 9, 1, ROW - 18);
-  drawGlyph(ctx, 'sword', x + 109, mid - 7, 14, UI.goldBright);
-  drawGlyph(ctx, 'minion', x + 191, mid - 7, 14, UI.goldBright);
+  for (const dx of [98, 164]) ctx.fillRect(x + dx, 9, 1, ROW - 18);
+  drawGlyph(ctx, 'minion', x + 109, mid - 7, 14, UI.goldBright);
   ctx.font = uiFont(14, 700);
   ctx.fillStyle = UI.text;
   ctx.textAlign = 'left';
-  ctx.fillText(`${info.me.kills} / ${info.me.deaths}`, x + 129, mid + 1);
-  ctx.fillText(String(info.me.cs), x + 211, mid + 1);
+  ctx.fillText(String(info.me.cs), x + 129, mid + 1);
   ctx.textAlign = 'right';
   ctx.fillText(info.time, width - 14, mid + 1);
 
@@ -98,7 +96,7 @@ export function drawMatchHud(ctx, width, state, myId, { ping, devMode = false, c
 /** 롤 1대1: 가운데에서 양쪽으로 차오르는 CS 막대 */
 function drawCsRace(ctx, x, y, info) {
   const center = x + MATCH_HUD_W / 2;
-  const barW = 92;
+  const barW = 60;
   ctx.font = uiFont(12, 700);
   for (const [side, dir] of [['blue', -1], ['red', 1]]) {
     const cs = info[side].cs;
