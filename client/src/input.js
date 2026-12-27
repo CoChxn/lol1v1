@@ -38,6 +38,7 @@
  * @param {() => boolean} [opts.canScoreboard]  지금 Tab 점수판을 열 수 있는지 (게임 화면일 때)
  * @param {(sx: number, sy: number) => string|null} [opts.pickLevelButton]  그 화면 위치의 스킬 올리기 버튼 (스킬 키)
  * @param {(sx: number, sy: number) => boolean} [opts.pickShopArea]  그 화면 위치가 골드·아이템 칸인지
+ * @param {(sx: number, sy: number) => boolean} [opts.pickHud]  그 화면 위치가 하단 HUD 위인지 (클릭이 땅으로 가지 않는다)
  * @param {(slot: number) => number|null} [opts.usableItem]  그 칸의 쓸 수 있는 아이템 번호
  * @param {() => void} [opts.onToggleShop]  상점 열기/닫기
  * @returns {{ isAttackMoveMode: () => boolean, getAim: () => ({ skill: string, x: number, y: number } | null) }}
@@ -54,6 +55,7 @@ export function setupInput(
     canAim = () => true,
     pickLevelButton = () => null,
     pickShopArea = () => false,
+    pickHud = () => false,
     usableItem = () => null,
     onToggleShop = () => {},
     pickMinimap = () => null,
@@ -119,6 +121,10 @@ export function setupInput(
       canvas.style.cursor = 'pointer';
       return;
     }
+    if (pickHud(lastMouse.x, lastMouse.y)) {
+      canvas.style.cursor = pickLevelButton(lastMouse.x, lastMouse.y) || pickShopArea(lastMouse.x, lastMouse.y) ? 'pointer' : 'default';
+      return;
+    }
     const { x, y } = screenToWorld(lastMouse.x, lastMouse.y);
     // 적 위에 마우스를 올리면 커서 변경
     canvas.style.cursor = pickEnemy(x, y) ? 'crosshair' : 'default';
@@ -149,7 +155,11 @@ export function setupInput(
   }
 
   canvas.addEventListener('mousedown', (e) => {
-    if (e.button === 2) {
+    const onHud = pickHud(e.clientX, e.clientY);
+    if (e.button === 2 && onHud) {
+      cancelAim(); // HUD 위 우클릭: 이동하지 않고 조준만 취소
+      attackMoveMode = false;
+    } else if (e.button === 2) {
       attackMoveMode = false;
       cancelAim(); // 우클릭(이동·공격 명령): 스킬 조준 취소
       rightHeld = true;
@@ -164,6 +174,8 @@ export function setupInput(
       onInput({ type: 'levelSkill', skill: pickLevelButton(e.clientX, e.clientY) });
     } else if (e.button === 0 && pickShopArea(e.clientX, e.clientY)) {
       onToggleShop();
+    } else if (onHud) {
+      // HUD의 나머지 부분: 아무 일도 없음 (뒤의 땅을 클릭하지 않는다)
     } else if (e.button === 0 && isDevMode() && (e.ctrlKey || e.shiftKey)) {
       // [개발자 모드] Ctrl+좌클릭: 허수아비 순간이동 / Shift+좌클릭: 내 캐릭터 순간이동
       const { x, y } = screenToWorld(e.clientX, e.clientY);

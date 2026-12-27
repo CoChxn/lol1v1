@@ -4,6 +4,8 @@ import { minimapLayout, worldToMinimap, minimapToWorld, MINIMAP_SIZE, MINIMAP_MA
 import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1/shared';
 import { scoreboardRows } from '../src/render/scoreboard.js';
 import { targetInfo } from '../src/render/targetPanel.js';
+import { hudLayout, activeEffects, HUD_W } from '../src/render/hud.js';
+import { itemIcon, skillIcon, hasGlyph } from '../src/render/icons.js';
 import { createCombatLog } from '../src/render/debug/combatLog.js';
 import { itemStatLines, missingText } from '../src/render/itemIcon.js';
 import { createMinion, ITEMS } from '@lol1v1/shared';
@@ -188,6 +190,24 @@ try {
   console.log('✓ 전투 기록 이름 (평타, 스킬, 표식, 아이템)');
 } catch (e) {
   fail(`전투 기록 이름: ${e.message}`);
+}
+
+// 하단 HUD (UI-1): 창 크기별 위치, 걸린 효과, 아이콘
+try {
+  for (const [w, h] of [[2560, 1440], [1920, 1080], [1440, 900], [1280, 720], [1024, 700]]) {
+    const l = hudLayout(w, h);
+    if (l.x < 0 || l.x + HUD_W * l.scale > minimapLayout(w, h).x) throw new Error(`${w}×${h}: HUD가 화면 밖이거나 미니맵과 겹칩니다`);
+  }
+  const wide = hudLayout(1920, 1080);
+  if (wide.scale !== 1 || Math.abs(wide.x + HUD_W / 2 - 960) > 1) throw new Error('넓은 창에서 HUD가 가운데가 아닙니다');
+  const list = activeEffects({ cc: [{ kind: 'stun', remaining: 1 }], effects: [{ kind: 'flat', remaining: 1 }, { kind: 'percent', remaining: 3 }, { kind: 'slow', remaining: 2 }] });
+  if (JSON.stringify(list) !== JSON.stringify([{ kind: 'stun', remaining: 1 }, { kind: 'haste', remaining: 3 }, { kind: 'slow', remaining: 2 }])) throw new Error(`효과 목록이 다릅니다 ${JSON.stringify(list)}`);
+  if (activeEffects({ dead: true, effects: [{ kind: 'slow', remaining: 1 }] }).length) throw new Error('죽었는데 효과가 보입니다');
+  for (const id in ITEMS) if (!hasGlyph(itemIcon(Number(id))[0])) throw new Error(`${ITEMS[id].name}: 그림이 없습니다`);
+  for (const key of ['P', 'Q', 'W', 'E', 'R']) if (!hasGlyph(skillIcon('ranger', key)[0]) || skillIcon('ranger', key)[0] === skillIcon('', key)[0]) throw new Error(`레인저 ${key}: 그림이 없습니다`);
+  console.log('✓ 하단 HUD (창 크기 5가지에서 미니맵과 안 겹침, 걸린 효과 묶기, 아이템·스킬 그림)');
+} catch (e) {
+  fail(`하단 HUD: ${e.message}`);
 }
 
 if (failed) {

@@ -1,6 +1,6 @@
 // 아이템을 화면에 나타내는 방법: 아이콘(임시: 색 + 두 글자), 능력치 글자, 아이템 칸 그리기.
-// 상점 창(ui/shop.js), 스킬 바, 대상 정보창, 점수판이 같이 쓴다.
-import { getItem, itemBadge, SHOP } from '@lol1v1/shared';
+// 상점 창(ui/shop.js), 대상 정보창, 점수판이 같이 쓴다. (내 하단 HUD는 그림 아이콘: icons.js)
+import { getItem, SHOP } from '@lol1v1/shared';
 
 // 아이콘 색: 아이템 능력치 중 이 순서로 처음 있는 것
 const COLORS = [
@@ -237,44 +237,11 @@ export function itemMatches(id, query, stats) {
   return norm(item.name).includes(norm(query)) && (!stats || stats.some((s) => item.stats[s]));
 }
 
-function drawBadge(ctx, x, y, size, { ready, cooldown, count, used }, countOnTop = false) {
-  if (used) {
-    // 한 번 쓰고 끝난 아이템 (추적자의 팔목 보호대)
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
-    return;
-  }
-  if (cooldown) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(cooldown < 1 ? cooldown.toFixed(1) : String(Math.ceil(cooldown)), x + size / 2, y + size / 2 + 1);
-    return;
-  }
-  if (ready) {
-    ctx.strokeStyle = '#fff27a';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
-  }
-  if (count > 0) {
-    const font = ctx.font;
-    ctx.font = `bold ${Math.round(size * 0.36)}px sans-serif`;
-    const w = ctx.measureText(String(count)).width + 4;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-    const top = countOnTop ? y + 1 : y + size - size * 0.4 - 1;
-    ctx.fillRect(x + size - w - 1, top, w, size * 0.4);
-    ctx.fillStyle = '#ffd84a';
-    ctx.fillText(String(count), x + size - w / 2 - 1, top + size * 0.2 + 1);
-    ctx.font = font;
-  }
-}
-
 /**
  * 아이템 칸 그리기 (화면 고정 좌표). items가 없으면(미니언·포탑) 더 어두운 빈 칸
  * @param {{ size: number, gap: number, cols: number }} layout
- * @param {object} [player]  있으면 중첩·재사용 대기시간·발동 준비를 칸에 표시한다 (내 스킬 바)
  */
-export function drawItemSlots(ctx, x, y, items, { size, gap, cols }, player = null) {
+export function drawItemSlots(ctx, x, y, items, { size, gap, cols }) {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -290,20 +257,7 @@ export function drawItemSlots(ctx, x, y, items, { size, gap, cols }, player = nu
     ctx.strokeRect(sx + 0.5, sy + 0.5, size - 1, size - 1);
     if (id) {
       ctx.fillStyle = '#fff';
-      const usable = !!(player && getItem(id)?.use); // 위쪽에 키·개수를 쓰므로 이름은 조금 아래에
-      ctx.fillText(itemShort(id), sx + size / 2, sy + size / 2 + (usable ? size * 0.2 : 1));
-      const badge = player && itemBadge(player, id);
-      if (badge) drawBadge(ctx, sx, sy, size, badge, usable);
-      // 쓸 수 있는 아이템: 왼쪽 위에 누를 키
-      if (usable) {
-        const font = ctx.font;
-        ctx.font = `bold ${Math.round(size * 0.32)}px sans-serif`;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-        ctx.fillRect(sx + 1, sy + 1, size * 0.32, size * 0.36);
-        ctx.fillStyle = '#9fe0ff';
-        ctx.fillText(String(i + 1), sx + 1 + size * 0.16, sy + 1 + size * 0.2);
-        ctx.font = font;
-      }
+      ctx.fillText(itemShort(id), sx + size / 2, sy + size / 2 + 1);
     }
   }
   ctx.restore();

@@ -20,8 +20,10 @@ export function createCamera(margin = 0, angle = VIEW_ANGLE) {
     angle,
     viewWidth: 0, // 화면 크기 (픽셀)
     viewHeight: 0,
+    pixelRatio: 1, // 고해상도 화면에서 캔버스가 촘촘한 정도 (그릴 때만 쓴다. 좌표는 언제나 창 크기 기준)
 
-    setViewport(width, height) {
+    setViewport(width, height, pixelRatio = 1) {
+      cam.pixelRatio = pixelRatio;
       cam.viewWidth = width;
       cam.viewHeight = height;
     },
@@ -46,13 +48,14 @@ export function createCamera(margin = 0, angle = VIEW_ANGLE) {
     /** 그리기 전에 호출: 이후 ctx 좌표는 월드 좌표가 된다 (확대·회전 포함) */
     apply(ctx) {
       const z = cam.zoom;
+      const k = cam.pixelRatio;
       ctx.setTransform(
-        z * cos,
-        z * sin,
-        -z * sin,
-        z * cos,
-        Math.round(cam.viewWidth / 2 - z * (cos * cam.x - sin * cam.y)),
-        Math.round(cam.viewHeight / 2 - z * (sin * cam.x + cos * cam.y)),
+        k * z * cos,
+        k * z * sin,
+        k * -z * sin,
+        k * z * cos,
+        Math.round(k * (cam.viewWidth / 2 - z * (cos * cam.x - sin * cam.y))),
+        Math.round(k * (cam.viewHeight / 2 - z * (sin * cam.x + cos * cam.y))),
       );
     },
 

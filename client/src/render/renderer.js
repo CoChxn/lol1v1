@@ -11,7 +11,7 @@ import { drawMinions, drawMinionBars, drawMinionDebug } from './minions.js';
 import { drawRangeRing } from './rangeRing.js';
 import { createDamageNumbers } from './damageNumbers.js';
 import { drawSkillIndicator } from './skillIndicator.js';
-import { drawSkillBar } from './skillBar.js';
+import { drawHud } from './hud.js';
 import { createFlashEffects } from './flashEffect.js';
 import { createPlateEffects } from './plateEffect.js';
 import { drawRecallEffects, drawRecallBars, createRecallArrivals } from './recall.js';
@@ -28,6 +28,8 @@ import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
 import { drawInfoPanel, drawModeBadge, drawTimeBanner } from './debug/infoPanel.js';
 import { createCombatLog } from './debug/combatLog.js';
 import { drawCameraDebug } from './debug/cameraDebug.js';
+
+const MAX_PIXEL_RATIO = 2; // 이보다 촘촘하게는 그리지 않는다 (성능)
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -47,10 +49,17 @@ export function createRenderer(canvas) {
   let fps = 0;
   let fpsTimer = performance.now();
 
+  // 화면 크기: 좌표는 모두 창 크기(CSS 픽셀) 기준이고, 고해상도 화면(레티나 등)에서는 캔버스만 ratio배 촘촘하게 그린다
+  const view = { width: 0, height: 0, ratio: 1 };
   function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    camera.setViewport(canvas.width, canvas.height);
+    view.width = window.innerWidth;
+    view.height = window.innerHeight;
+    view.ratio = Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_PIXEL_RATIO);
+    canvas.width = Math.round(view.width * view.ratio);
+    canvas.height = Math.round(view.height * view.ratio);
+    canvas.style.width = `${view.width}px`;
+    canvas.style.height = `${view.height}px`;
+    camera.setViewport(view.width, view.height, view.ratio);
   }
   window.addEventListener('resize', resize);
   resize();
@@ -64,7 +73,7 @@ export function createRenderer(canvas) {
  *   net: 온라인 보간 정보 (개발자 모드 표시용)
  *   ping: 온라인 핑(ms, 아직 없으면 null). undefined면 표시하지 않음 (연습 모드)
  *   notice: 화면 위쪽에 계속 띄울 안내 (재접속 관련, 없으면 null)
- *   hud: 스킬바에 쓸 내 챔피언 (온라인: 가장 최근에 받은 상태. 없으면 그리는 상태의 나)
+ *   hud: 하단 HUD에 쓸 내 챔피언 (온라인: 가장 최근에 받은 상태. 없으면 그리는 상태의 나)
    */
   function render(prevState, state, alpha, myId, ui = {}) {
     frames++;
@@ -76,9 +85,9 @@ export function createRenderer(canvas) {
     }
 
     // 배경(맵 바깥)
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
     ctx.fillStyle = '#111';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, view.width, view.height);
 
     // 카메라: 내 캐릭터 위치(보간된 값)를 따라간다
     const me = state.players[myId];
@@ -90,7 +99,8 @@ export function createRenderer(canvas) {
     const upright = (wx, wy, fn) => {
       const sp = camera.worldToScreen(wx, wy);
       ctx.save();
-      ctx.setTransform(camera.zoom, 0, 0, camera.zoom, sp.x, sp.y);
+      const k = view.ratio;
+      ctx.setTransform(camera.zoom * k, 0, 0, camera.zoom * k, sp.x * k, sp.y * k);
       fn(0, 0);
       ctx.restore();
     };
@@ -100,7 +110,7 @@ export function createRenderer(canvas) {
     drawArena(ctx, state.map);
     // 전장의 안개: 우리 팀 시야 밖 땅을 어둡게 (유닛보다 먼저 그려서 유닛은 밝게). 시야 전체 보기면 없음
     const fogSources = me && !ui.fogOff ? visionSources(state, me.team) : null;
-    if (fogSources) drawWorldFog(ctx, camera, canvas.width, canvas.height, fogSources);
+    if (fogSources) drawWorldFog(ctx, camera, view.width, view.height, fogSources);
     // 사거리 원: 어택땅 모드일 때 (LoL처럼)
     if (me && ui.attackMoveMode) drawRangeRing(ctx, me, focus.x, focus.y, true);
     if (me && ui.aim) drawSkillIndicator(ctx, me, focus.x, focus.y, ui.aim);
@@ -128,39 +138,39 @@ export function createRenderer(canvas) {
     drawRecallBars(ctx, prevState, state, alpha, upright);
 
     // 화면 고정 UI
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // 스킬바·골드·레벨: 온라인이면 가장 최근에 받은 내 상태(ui.hud) — 쿨타임·마나가 보간 지연 없이 보인다
+    ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
+    // 하단 HUD: 온라인이면 가장 최근에 받은 내 상태(ui.hud) — 쿨타임·마나가 보간 지연 없이 보인다
     const hudMe = ui.hud ?? me;
-    if (hudMe) drawSkillBar(ctx, canvas.width, canvas.height, hudMe);
+    if (hudMe) drawHud(ctx, view.width, view.height, hudMe);
     // 위쪽 경기 정보: 시간·킬 스코어·승리 조건 진행 (5-2). 온라인이면 가장 최근 상태
-    drawMatchHud(ctx, canvas.width, ui.matchState ?? state);
+    drawMatchHud(ctx, view.width, ui.matchState ?? state);
     // 미니맵 (오른쪽 아래)
     minimapMap = state.map;
-    drawMinimap(ctx, minimapLayout(canvas.width, canvas.height), state, myId, camera, fogSources);
-    banner.draw(ctx, canvas.width);
-    if (ui.notice) drawNotice(ctx, canvas.width, ui.notice);
-    if (ui.countdown) drawStartCountdown(ctx, canvas.width, canvas.height, ui.countdown);
-    if (me?.dead) drawRespawnCountdown(ctx, canvas.width, canvas.height, me);
+    drawMinimap(ctx, minimapLayout(view.width, view.height), state, myId, camera, fogSources);
+    banner.draw(ctx, view.width);
+    if (ui.notice) drawNotice(ctx, view.width, ui.notice);
+    if (ui.countdown) drawStartCountdown(ctx, view.width, view.height, ui.countdown);
+    if (me?.dead) drawRespawnCountdown(ctx, view.width, view.height, me);
     // Tab 점수판 (5-4): 누르고 있는 동안, 다른 화면 고정 UI 위에
-    if (ui.scoreboard) drawScoreboard(ctx, canvas.width, canvas.height, ui.matchState ?? state, myId);
+    if (ui.scoreboard) drawScoreboard(ctx, view.width, view.height, ui.matchState ?? state, myId);
     // 대상 정보창 (왼쪽 위. 개발자 모드면 정보 패널 아래)
     let panelY = 10;
     if (ui.devMode) panelY = drawInfoPanel(ctx, state, myId, { fps, combatLog, net: ui.net }) + 8;
     if (ui.targetId) drawTargetPanel(ctx, 10, panelY, targetInfo(ui.matchState ?? state, ui.targetId, myId));
     if (ui.devMode) {
-      drawOverlayLegend(ctx, canvas.width, canvas.height);
+      drawOverlayLegend(ctx, view.width, view.height);
       if (ui.cameraControl) drawCameraDebug(ctx, camera, ui.cameraControl.status());
-      if (ui.time) drawTimeBanner(ctx, canvas.width, state, ui.time);
+      if (ui.time) drawTimeBanner(ctx, view.width, state, ui.time);
     }
-    drawModeBadge(ctx, canvas.width, ui.devMode);
+    drawModeBadge(ctx, view.width, ui.devMode);
     // 개발자 모드면 오른쪽 스탯 패널(폭 270)에 가리지 않게 그 왼쪽에
-    if (ui.ping !== undefined) drawPing(ctx, ui.devMode ? canvas.width - 285 : canvas.width, ui.ping);
+    if (ui.ping !== undefined) drawPing(ctx, ui.devMode ? view.width - 285 : view.width, ui.ping);
   }
 
   /** 화면 좌표가 미니맵 위면 그 월드 좌표, 아니면 null (clamp: 미니맵 밖이어도 가장 가까운 지점) */
   function pickMinimap(sx, sy, clamp = false) {
     if (!minimapMap) return null;
-    return minimapToWorld(minimapLayout(canvas.width, canvas.height), minimapMap, sx, sy, clamp);
+    return minimapToWorld(minimapLayout(view.width, view.height), minimapMap, sx, sy, clamp);
   }
 
   return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, plateEffects, itemFx, recallArrivals, banner };

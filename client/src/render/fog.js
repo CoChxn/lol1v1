@@ -57,7 +57,7 @@ export function drawWorldFog(ctx, camera, width, height, sources) {
     return { x: p.x, y: p.y, r: s.r * camera.zoom };
   });
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(camera.pixelRatio, 0, 0, camera.pixelRatio, 0, 0);
   drawFogLayer(ctx, 'world', { x: 0, y: 0, w: width, h: height }, circles);
   ctx.restore();
 }

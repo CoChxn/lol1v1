@@ -8,7 +8,7 @@ import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
 import { createShop } from './ui/shop.js';
-import { pickLevelButton, pickShopArea } from './render/skillBar.js';
+import { pickLevelButton, pickShopArea, pickHud } from './render/hud.js';
 import { findUnit } from './render/targetPanel.js';
 import { createDevMode } from './dev/devMode.js';
 import { createStatPanel } from './dev/statPanel.js';
@@ -321,6 +321,7 @@ const inputControl = setupInput(canvas, {
   getCastMode,
   pickLevelButton,
   pickShopArea,
+  pickHud,
   onToggleShop: () => inGameScreen() && shop.toggle(),
   pickMinimap: (sx, sy, clamp) => renderer.pickMinimap(sx, sy, clamp),
   onMinimapPan: (x, y) => cameraControl.minimapPan(x, y),
