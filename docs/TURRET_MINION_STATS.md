@@ -383,6 +383,22 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 
 `stacking`: 쌓이는 능력치. `max` 최대 중첩, `per` 중첩 하나의 능력치, `key` 중첩을 함께 쓰는 이름. `rangedOnly`: 원거리 챔피언만 살 수 있다.
 
+스킬 피해와 디버프 (4-4). 아이템 피해는 다른 아이템의 추가 피해를 일으키지 않는다. 치유 감소 비율은 `itemDamage.js`의 `WOUNDS`:
+
+| 종류 | 항목 |
+|---|---|
+| `wounds` | 치유 감소를 거는 피해 종류 |
+| `burn` 화상 | 초당 `base`, `apRatio`, `maxHp`(대상), `duration`, `apPerChampion` |
+| `madness`, `voidInfusion` | `perSecond` 매초 피해 증가, `maxStacks`, `omnivamp` / 추가 체력 → 주문력 비율 |
+| `carve`·`fervor`, `vileDecay` | `perStack` 저항 감소, `maxStacks`, `duration` / `moveSpeed`, `duration` |
+| `magicAmp`, `cinderbloom`, `giantSlayer` | `radius`, `value` / `below` 체력 비율, `value` / `max`, `atBonusHp` |
+| `hatefog` 악의 | `duration`, 초당 `base`, `apRatio`, `magicResist`, `minRadius`, `radiusPerDamage`, `maxRadius` |
+| `echo` 루덴 | `base`, `apRatio`, `count`, `extraRatio`, `radius`, `cooldown` |
+| `stormsurge` | `ratio`, `window`, `delay`, `base`, `apRatio`, `radius`, `cooldown` |
+| `execute`, `focusedWill`, `skillSlow` | `below`, `gold` / `perStack`, `maxStacks`, `duration` / `slow`, `duration`, `below` |
+| `hypershot`, `shapedCharge`, `sabotage` | `range`, `duration` / `base`, `lethality` 계수, `cooldown` / `base`, `lethality`, `duration`, `keep` |
+| `shieldReaver`, `spelldance`, `apMult`, `enlighten`, `thorns` | `value`, `duration` / `moveSpeed`, `duration` / 비율 / `maxMana`, `duration` / `base`, `bonusArmor` |
+
 관통력 계산: 저항 × (1 − 비율 관통) − 고정 관통. 0 아래로는 내려가지 않는다.
 `armorPen`, `magicPen`, `slowResist`, `tenacity`는 여러 개면 곱으로 쌓인다 (13%와 40% → 47.8%).
 
