@@ -428,6 +428,20 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 
 함께 쓰는 고유 효과: `cleave` 쪼개기(`ad` 또는 `maxHp`, `radius`, `behind`, `lifeSteal`), `haunt` 전투 밖 이동속도.
 
+마나·성장·처치 (4-7). `hidden`: 상점에 없고 변신으로만 얻는다:
+
+| 종류 | 항목 |
+|---|---|
+| `glory` 영광 | `kill` 처치당 중첩, `loss` 죽을 때 잃는 중첩, `speedAt`, `moveSpeed` |
+| `manaflow` 마나순환 | `mana` 적중당 마나, `charges`, `recharge`, `onAttack` 평타 포함, `into` 360이 되면 변할 아이템 |
+| `awe`, `skillShock`, `everlasting` | `stat`, `bonusMana`·`mana` 비율 / `mana` / `base`, `mana`, `duration`, `cooldown` |
+| `eternity`, `timeless` | `damageToMana`, `manaToHeal`, `maxHeal` / `interval` |
+| `flux`, `eminence`, `cryptbloom` | `base`, `perLethality` / `base`, `perKill`, `duration` / `base`, `apRatio`, `radius`, `cooldown` |
+| `nightstalker`, `tyranny` | `unseen`, `keep`, `base`, `lethality` / `bonusHp`, `missingHp`, `fullBelow` |
+| `famine`, `feast` | `base`, `bonusAd` / `omnivamp`, `duration` |
+| `overdrive`, `command` | `attackSpeed`, `moveSpeed`, `duration`, `cooldown` / `haste`, `value`, `duration` |
+| `drain` 도란의 반지 | `perSecond`, `combat` 전투 중 초당, `duration`, `healRatio` |
+
 관통력 계산: 저항 × (1 − 비율 관통) − 고정 관통. 0 아래로는 내려가지 않는다.
 `armorPen`, `magicPen`, `slowResist`, `tenacity`는 여러 개면 곱으로 쌓인다 (13%와 40% → 47.8%).
 

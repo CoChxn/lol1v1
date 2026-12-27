@@ -785,6 +785,141 @@ function usableItems() {
 }
 GROUPS.push(['아이템 사용', usableItems]);
 
+// ---------- 4-7: 마나·성장·처치 ----------
+function growthItems() {
+  // 암흑의 인장 / 메자이: 처치 +4, 죽으면 -5 / -10, 같은 중첩을 쓴다
+  let p = geared([1082]);
+  const ap = p.abilityPower;
+  onTakedown(p, target(), false, ctxOf(p));
+  eq(p.abilityPower, ap + 16, '암흑의 인장 처치');
+  for (let i = 0; i < 4; i++) onTakedown(p, target(), false, ctxOf(p));
+  eq(p.itemStacks.glory, 10, '암흑의 인장 최대');
+  onItemDeath(p, {}, ctxOf(p));
+  eq(p.abilityPower, ap + 20, '암흑의 인장 죽음');
+  p = { ...p, dead: true, gold: 9999 };
+  buyItem(p, 3041, map);
+  ok(p.items.includes(3041) && !p.items.includes(1082), '메자이 조합');
+  eq(p.abilityPower, ITEMS[3041].stats.abilityPower + 25, '메자이: 중첩이 이어짐');
+  for (let i = 0; i < 6; i++) onTakedown(p, target(), false, ctxOf(p));
+  deriveStats(p);
+  eq(p.itemStacks.glory, 25, '메자이 최대');
+  eq(p.itemMoveSpeedPercent, 0.1, '메자이 이동속도');
+
+  // 여신의 눈물: 스킬 적중 +3 (챔피언 6), 충전 4번 / 8초
+  p = geared([3070]);
+  const mana = p.maxMana;
+  for (let i = 0; i < 6; i++) onSkillLanded(p, target());
+  eq(p.maxMana, mana + 24, '여신의 눈물: 충전 4번');
+  wait(8.05, ctxOf(p), p);
+  onSkillLanded(p, minion('m', 100));
+  eq(p.maxMana, mana + 27, '여신의 눈물: 다시 충전, 미니언');
+  swing(p, target());
+  eq(p.maxMana, mana + 27, '여신의 눈물: 평타 제외');
+  // 상위 아이템으로 이어지고 360이면 변한다
+  for (const [id, into] of [[3003, 3040], [3004, 3042], [3119, 3121]]) {
+    p = geared([id]);
+    addItemStacks(p, 'manaflow', 355);
+    p.timers = {};
+    onSkillLanded(p, target());
+    ok(p.items[0] === into && p.itemStacks.manaflow === 360, `${ITEMS[id].name} 변신`);
+    ok(buyBlockReason({ ...p, dead: true, gold: 9999 }, into, map) === 'noItem', '변신 아이템은 살 수 없어야 합니다');
+    deriveStats(p);
+    const fresh = geared([into]);
+    eq(p.maxMana, fresh.maxMana + 0, `${ITEMS[into].name} 마나`, 360.1);
+  }
+  // 경외: 대천사 추가 마나 1%·포옹 2%, 무라마나 최대 마나 2%, 종말의 겨울 추가 마나 15% 체력
+  p = geared([3040]);
+  eq(p.abilityPower, ITEMS[3040].stats.abilityPower + (p.maxMana - 375) * 0.02, '대천사의 포옹');
+  p = geared([3042]);
+  eq(p.attackDamage - hero().attackDamage, ITEMS[3042].stats.attackDamage + p.maxMana * 0.02, '무라마나 공격력');
+  eq(swing(p, target()), 100 + p.maxMana * 0.012, '무라마나 적중 시');
+  eq(spell(p, target()), 100 + p.maxMana * 0.03, '무라마나 스킬');
+  p = geared([3121]);
+  eq(p.maxHp, 600 + ITEMS[3121].stats.maxHp + (p.maxMana - 375) * 0.15, '종말의 겨울 체력');
+  const held = target();
+  onImmobilize(p, held);
+  eq(totalShield(p), 100 + p.mana * 0.045, '종말의 겨울 보호막');
+  // 대천사의 포옹 생명선: 최대 마나 18%
+  p = geared([3040], { hp: 200 });
+  swing(target(), p, ctxOf(p), { raw: 50 });
+  ok(totalShield(p) > 0 && p.hp === 200, '대천사의 포옹 보호막');
+
+  // 억겁의 카탈리스트: 받은 피해 10% 마나, 쓴 마나 25% 체력 (최대 20)
+  p = hero([3803], { mana: 100, hp: 300 });
+  let c = ctxOf(p);
+  c.events = [{ type: 'damage', amount: 50, raw: 100, damageType: 'magic', targetId: 'a', sourceId: 'b' }];
+  recordItemCombat({ a: p, b: target() }, c);
+  eq(p.mana, 110, '억겁의 카탈리스트 마나');
+  onManaSpent(p, 40);
+  eq(p.hp, 310, '억겁의 카탈리스트 체력');
+  onManaSpent(p, 400);
+  eq(p.hp, 330, '억겁의 카탈리스트 최대');
+  // 영겁의 지팡이: 60초마다, 10번이면 레벨 업
+  p = geared([6657]);
+  const hp0 = p.maxHp;
+  p.timelessTime = 59.99;
+  wait(0.1, ctxOf(p), p);
+  eq(p.maxHp, hp0 + 10, '영겁의 지팡이');
+  addItemStacks(p, 6657, 8);
+  p.timelessTime = 59.99;
+  wait(0.1, ctxOf(p), p);
+  eq(p.level, 2, '영겁의 지팡이 레벨 업');
+  wait(1, ctxOf(p), p);
+  eq(p.level, 2, '영겁의 지팡이: 한 번만');
+
+  // 처치: 원형낫, 오만, 무덤꽃, 갈망, 지배자
+  p = hero([6696], { lethality: 20 });
+  p.skills.R = { ...p.skills.R, cooldown: 80, total: 100 };
+  onTakedown(p, target(), true, ctxOf(p));
+  eq(p.skills.R.cooldown, 65, '원칙의 원형낫');
+  p = hero([6697]);
+  const ad = p.attackDamage;
+  onTakedown(p, target(), true, ctxOf(p));
+  onTakedown(p, target(), true, ctxOf(p));
+  deriveStats(p);
+  eq(p.attackDamage - ad, 18, '오만');
+  p = hero([3137], { hp: 100, abilityPower: 100 });
+  onTakedown(p, target(), true, ctxOf(p));
+  eq(p.hp, 220, '무덤꽃');
+  p = geared([2517]);
+  eq(p.abilityHaste, (ITEMS[2517].stats.abilityHaste ?? 0) + 5 + (p.attackDamage - p.baseAttackDamage) * 0.1, '끝없는 갈망');
+  onTakedown(p, target(), true, ctxOf(p));
+  deriveStats(p);
+  eq(p.omnivamp, 0.15 + (ITEMS[2517].stats.omnivamp ?? 0), '끝없는 갈망 흡혈');
+  p = geared([2501]);
+  const full = p.attackDamage;
+  eq(full, hero().attackDamage + ITEMS[2501].stats.attackDamage + ITEMS[2501].stats.maxHp * 0.025, '지배자의 피갑옷');
+  p.hp = p.maxHp * 0.3;
+  deriveStats(p);
+  eq(p.attackDamage, full * 1.1, '지배자의 피갑옷 최대');
+
+  // 그림자 검: 안 보인 지 1초 → 다음 챔피언 평타 고정 피해
+  p = hero([3179], { lethality: 20 });
+  setBuff(p, 'nightstalker', { remaining: 3 });
+  eq(swing(p, target()), 100 + 50 + 30, '그림자 검');
+  eq(swing(p, target()), 100, '그림자 검: 한 번만');
+  // 실험적 마공학판, 제국의 명령
+  p = hero([3073]);
+  onAbilityCast(p, 'R');
+  ok(p.effects.some((e) => e.kind === 'attackSpeed' && e.value === 0.35) && p.effects.some((e) => e.kind === 'percent' && e.value === 0.14), '실험적 마공학판');
+  p = hero([4005]);
+  const v = target();
+  onImmobilize(p, v);
+  eq(swing(hero([1036]), v), 107, '제국의 명령');
+  // 도란의 반지: 초당 마나 1, 챔피언에게 피해를 주면 2, 가득이면 45%만큼 체력
+  p = hero([1056], { mana: 100, manaRegen: 0 });
+  wait(1, ctxOf(p), p);
+  eq(p.mana, 101, '도란의 반지', 0.05);
+  setBuff(p, 'drain', { remaining: 5 });
+  wait(1, ctxOf(p), p);
+  eq(p.mana, 103, '도란의 반지 전투', 0.05);
+  p = hero([1056], { hp: 100 });
+  wait(1, ctxOf(p), p);
+  eq(p.hp, 100.45, '도란의 반지 마나 가득', 0.02);
+  return '영광 중첩, 마나순환과 변신 3종, 카탈리스트, 영겁의 지팡이, 원형낫, 오만, 무덤꽃, 갈망, 피갑옷, 그림자 검, 마공학판, 제국의 명령, 도란의 반지';
+}
+GROUPS.push(['아이템 마나·성장·처치', growthItems]);
+
 /** 모든 아이템: 화면 설명은 client 검사에서. 여기서는 묶음별로 돌린다. 실패 메시지 목록을 돌려준다 */
 export function checkItems(fail) {
   for (const [name, fn] of GROUPS) {

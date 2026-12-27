@@ -42,11 +42,13 @@ export const ITEMS = {
   2140: { name: '분노의 영약', tier: 'consumable', cost: 500, sellRatio: 0.4, stats: {}, minLevel: 9, use: { kind: 'elixir', duration: 180, consume: true, buff: { attackDamage: 30, physicalVamp: 0.12 } } },
   // 시작
   1055: { name: '도란의 검', tier: 'starter', cost: 450, sellRatio: 0.4, stats: { attackDamage: 10, maxHp: 80, omnivamp: 0.025 } },
-  1056: { name: '도란의 반지', tier: 'starter', cost: 400, sellRatio: 0.4, stats: { abilityPower: 18, maxHp: 90 } },
+  1056: { name: '도란의 반지', tier: 'starter', cost: 400, sellRatio: 0.4, stats: { abilityPower: 18, maxHp: 90 }, effects: { helpingHand: 5, drain: { perSecond: 1, combat: 2, duration: 5, healRatio: 0.45 } } },
   1054: { name: '도란의 방패', tier: 'starter', cost: 450, sellRatio: 0.4, stats: { maxHp: 110 }, effects: { helpingHand: 5, enduringFocus: { per5: 4, afterHit: { melee: 45, ranged: 30 }, duration: 8, fullBelow: 0.25 } } },
   1086: { name: '도란의 활', tier: 'starter', cost: 400, sellRatio: 0.4, stats: { attackDamage: 7, attackSpeed: 0.15, omnivamp: 0.015 } },
   1083: { name: '수확의 낫', tier: 'starter', cost: 450, sellRatio: 0.4, stats: { attackDamage: 7 }, effects: { reap: { heal: 3, gold: 1, maxKills: 100, bonusGold: 350 } } },
   1120: { name: '도란의 투구', tier: 'starter', cost: 450, sellRatio: 0.4, stats: { maxHp: 150, armor: 8, magicResist: 8 }, effects: { helpingHand: 5 } },
+  1082: { name: '암흑의 인장', tier: 'starter', cost: 350, sellRatio: 0.4, stats: { abilityPower: 15, maxHp: 50 }, groups: ['glory'], stacking: { key: 'glory', max: 10, per: { abilityPower: 4 } }, effects: { glory: { kill: 4, loss: 5 } } },
+  3070: { name: '여신의 눈물', tier: 'starter', cost: 400, stats: { maxMana: 240 }, groups: ['manaflow'], stacking: { key: 'manaflow', max: 360, per: { maxMana: 1 } }, effects: { helpingHand: 5, manaflow: { mana: 3, charges: 4, recharge: 8 } } },
   // 기본
   1036: { name: '롱소드', tier: 'basic', cost: 350, stats: { attackDamage: 10 } },
   1037: { name: '곡괭이', tier: 'basic', cost: 875, stats: { attackDamage: 25 } },
@@ -106,6 +108,7 @@ export const ITEMS = {
   2420: { name: '추적자의 팔목 보호대', tier: 'epic', cost: 1600, sellRatio: 0.4, from: [1052, 1029, 1052], stats: { abilityPower: 40, armor: 25 }, groups: ['stasis'], use: { kind: 'stasis', duration: 2.5, once: true } },
   3140: { name: '수은 장식띠', tier: 'epic', cost: 1300, from: [1033], stats: { magicResist: 30 }, groups: ['quicksilver'], use: { kind: 'cleanse', cooldown: 90 } },
   3077: { name: '티아맷', tier: 'epic', cost: 1200, from: [1036, 1036], stats: { attackDamage: 25 }, groups: ['hydra'], use: { kind: 'crescent', ad: 0.75, radius: 450, cooldown: 10 }, effects: { cleave: { ad: { melee: 0.4, ranged: 0.2 }, radius: 350 } } },
+  3803: { name: '억겁의 카탈리스트', tier: 'epic', cost: 1300, from: [1028, 1028, 1027], stats: { maxHp: 300, maxMana: 375 }, groups: ['eternity'], effects: { eternity: { damageToMana: 0.1, manaToHeal: 0.25, maxHeal: 20 } } },
   // 장화
   3006: { name: '광전사의 군화', tier: 'boots', cost: 1100, from: [1001, 1042, 1042], boots: true, stats: { attackSpeed: 0.3, moveSpeed: 45 } },
   3047: { name: '판금 장화', tier: 'boots', cost: 1200, from: [1001, 1029], boots: true, stats: { armor: 25, moveSpeed: 45, attackReduction: 0.1 } },
@@ -205,6 +208,22 @@ export const ITEMS = {
   6698: { name: '불경한 히드라', tier: 'legendary', cost: 2850, from: [3077, 2020], stats: { attackDamage: 55, lethality: 18, abilityHaste: 10 }, groups: ['hydra'], use: { kind: 'crescent', ad: 0.8, radius: 450, cooldown: 10 }, effects: { cleave: { ad: { melee: 0.4, ranged: 0.2 }, radius: 350 } } },
   6631: { name: '발걸음 분쇄기', tier: 'legendary', cost: 3300, from: [3077, 3044, 1042], stats: { attackDamage: 40, attackSpeed: 0.25, maxHp: 450 }, groups: ['hydra'], use: { kind: 'crescent', ad: { melee: 0.8, ranged: 0.4 }, radius: 450, slow: 0.35, haste: 0.35, duration: 3, cooldown: 15 }, effects: { cleave: { ad: { melee: 0.4, ranged: 0.2 }, radius: 350 } } },
   3748: { name: '거대한 히드라', tier: 'legendary', cost: 3300, from: [3077, 2021, 1011], stats: { attackDamage: 40, maxHp: 600 }, groups: ['hydra'], use: { kind: 'titanic', maxHp: { melee: 0.04, ranged: 0.02 }, behind: { melee: 0.09, ranged: 0.045 }, duration: 10, cooldown: 10 }, effects: { onHit: { damageType: 'physical', maxHp: { melee: 0.01, ranged: 0.005 } }, cleave: { maxHp: { melee: 0.03, ranged: 0.015 }, radius: 350, behind: true } } },
+  3041: { name: '메자이의 영혼약탈자', tier: 'legendary', cost: 1500, from: [1082], stats: { abilityPower: 20, maxHp: 100 }, groups: ['glory'], stacking: { key: 'glory', max: 25, per: { abilityPower: 5 } }, effects: { glory: { kill: 4, loss: 10, speedAt: 10, moveSpeed: 0.1 } } },
+  3003: { name: '대천사의 지팡이', tier: 'legendary', cost: 2900, from: [3070, 3802, 3108], stats: { abilityPower: 70, maxMana: 600, abilityHaste: 25 }, groups: ['manaflow'], stacking: { key: 'manaflow', max: 360, per: { maxMana: 1 } }, effects: { awe: { stat: 'abilityPower', bonusMana: 0.01 }, manaflow: { mana: 5, charges: 5, recharge: 8, into: 3040 } } },
+  3004: { name: '마나무네', tier: 'legendary', cost: 2900, from: [3070, 3133, 1036], stats: { attackDamage: 35, maxMana: 500, abilityHaste: 15 }, groups: ['manaflow'], stacking: { key: 'manaflow', max: 360, per: { maxMana: 1 } }, effects: { awe: { stat: 'attackDamage', mana: 0.02 }, manaflow: { mana: 3, charges: 4, recharge: 8, onAttack: true, into: 3042 } } },
+  3119: { name: '혹한의 손길', tier: 'legendary', cost: 2400, from: [3070, 1011, 3067], stats: { maxHp: 550, maxMana: 500, abilityHaste: 15 }, groups: ['manaflow'], stacking: { key: 'manaflow', max: 360, per: { maxMana: 1 } }, effects: { awe: { stat: 'maxHp', bonusMana: 0.15 }, manaflow: { mana: 3, charges: 4, recharge: 8, onAttack: true, into: 3121 } } },
+  3040: { name: '대천사의 포옹', tier: 'legendary', cost: 2900, stats: { abilityPower: 70, maxMana: 1000, abilityHaste: 25 }, groups: ['manaflow', 'lifeline'], hidden: true, effects: { awe: { stat: 'abilityPower', bonusMana: 0.02 }, lifeline: { below: 0.3, mana: 0.18, duration: 3, cooldown: 90 } } },
+  3042: { name: '무라마나', tier: 'legendary', cost: 2900, stats: { attackDamage: 35, maxMana: 1000, abilityHaste: 15 }, groups: ['manaflow'], hidden: true, effects: { awe: { stat: 'attackDamage', mana: 0.02 }, onHit: { damageType: 'physical', mana: 0.012, championsOnly: true }, skillShock: { mana: { melee: 0.04, ranged: 0.03 } } } },
+  3121: { name: '종말의 겨울', tier: 'legendary', cost: 2400, stats: { maxHp: 550, maxMana: 1000, abilityHaste: 15 }, groups: ['manaflow'], hidden: true, effects: { awe: { stat: 'maxHp', bonusMana: 0.15 }, everlasting: { base: 100, mana: 0.045, duration: 3, cooldown: 8 } } },
+  6657: { name: '영겁의 지팡이', tier: 'legendary', cost: 2600, from: [1026, 3803], stats: { abilityPower: 45, maxHp: 350, maxMana: 500 }, groups: ['eternity'], stacking: { max: 10, per: { maxHp: 10, maxMana: 30, abilityPower: 3 } }, effects: { timeless: { interval: 60 }, eternity: { damageToMana: 0.1, manaToHeal: 0.25, maxHeal: 20 } } },
+  6696: { name: '원칙의 원형낫', tier: 'legendary', cost: 2750, from: [2020, 3133], stats: { attackDamage: 55, lethality: 18, abilityHaste: 20 }, effects: { flux: { base: 0.1, perLethality: 0.0025 } } },
+  6697: { name: '오만', tier: 'legendary', cost: 2800, from: [3134, 3133], stats: { attackDamage: 55, lethality: 18, abilityHaste: 10 }, stacking: { max: Infinity, per: {} }, effects: { eminence: { base: 12, perKill: 3, duration: 90 } } },
+  3137: { name: '무덤꽃', tier: 'legendary', cost: 3000, from: [4630, 3108, 3108], stats: { abilityPower: 75, magicPen: 0.3, abilityHaste: 20 }, groups: ['blight'], effects: { cryptbloom: { base: 100, apRatio: 0.2, radius: 1200, cooldown: 60 } } },
+  3179: { name: '그림자 검', tier: 'legendary', cost: 2800, from: [3134, 3133], stats: { attackDamage: 60, lethality: 18, abilityHaste: 15 }, effects: { nightstalker: { unseen: 1, keep: 3, base: 50, lethality: 1.5 } } },
+  2501: { name: '지배자의 피갑옷', tier: 'legendary', cost: 3300, from: [2021, 2021], stats: { attackDamage: 40, maxHp: 550 }, effects: { tyranny: { bonusHp: 0.025, missingHp: 0.1, fullBelow: 0.3 } } },
+  2517: { name: '끝없는 갈망', tier: 'legendary', cost: 3100, from: [3133, 1037, 1036], stats: { attackDamage: 65, omnivamp: 0.05, tenacity: 0.2 }, effects: { famine: { base: 5, bonusAd: { melee: 0.13, ranged: 0.1 } }, feast: { omnivamp: 0.15, duration: 8 } } },
+  3073: { name: '실험적 마공학판', tier: 'legendary', cost: 3000, from: [2021, 1042, 3044], stats: { attackDamage: 40, attackSpeed: 0.2, maxHp: 450 }, effects: { ultHaste: 30, overdrive: { attackSpeed: { melee: 0.5, ranged: 0.35 }, moveSpeed: { melee: 0.2, ranged: 0.14 }, duration: 8, cooldown: 30 } } },
+  4005: { name: '제국의 명령', tier: 'legendary', cost: 2400, from: [1052, 4642, 1052], stats: { abilityPower: 60, abilityHaste: 15, manaRegenBase: 1.5 }, effects: { command: { haste: 20, value: 0.07, duration: 4 } } },
 };
 
 export const SHOP = {
