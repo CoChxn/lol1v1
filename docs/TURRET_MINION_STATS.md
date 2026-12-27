@@ -322,7 +322,7 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 | `from` | 재료 아이템 번호 목록. 갖고 있으면 그 값만큼 싸진다 | |
 | `sellRatio` | 판매 비율 (없으면 `SHOP.sellRatio`) | 0~1 |
 | `boots` | 장화 (하나만 가질 수 있다) | |
-| `groups` | 함께 가질 수 없는 묶음: `spellblade` 주문 검, `fatality` 방어구 관통, `blight` 마법 관통. 같은 묶음은 하나만 살 수 있다 | |
+| `groups` | 함께 가질 수 없는 묶음: `spellblade` 주문 검, `fatality` 방어구 관통, `blight` 마법 관통, `lifeline` 생명선, `annul` 주문 보호막, `immolate` 불사르기, `hydra` 히드라, `stasis` 경직, `quicksilver` 수은, `glory` 영광, `manaflow` 마나순환, `eternity` 억겁. 같은 묶음은 하나만 살 수 있다 | |
 | `effects` | 고유 효과 (아래 표) | |
 | `takedown` | 상대 챔피언을 처치할 때마다 오르는 능력치: `stat` 이름, `perStack` 한 번에 오르는 값, `maxStacks` 최대 횟수 | |
 | `SHOP.slots` | 아이템 칸 수 | 개 |
@@ -398,6 +398,22 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 | `execute`, `focusedWill`, `skillSlow` | `below`, `gold` / `perStack`, `maxStacks`, `duration` / `slow`, `duration`, `below` |
 | `hypershot`, `shapedCharge`, `sabotage` | `range`, `duration` / `base`, `lethality` 계수, `cooldown` / `base`, `lethality`, `duration`, `keep` |
 | `shieldReaver`, `spelldance`, `apMult`, `enlighten`, `thorns` | `value`, `duration` / `moveSpeed`, `duration` / 비율 / `maxMana`, `duration` / `base`, `bonusArmor` |
+
+방어 (4-5):
+
+| 종류 | 항목 |
+|---|---|
+| `lifeline` 생명선 | `below` 체력 비율, `magicOnly`, `shield`·`levels`, `bonusAd`, `bonusHp`, `mana` 보호막 계수, `duration`, `decay` 서서히 줄어듦, `omnivamp`, `cooldown`, `size`·`sizeTime`, `regrow`(원형질 안전벨트) |
+| `annul` 주문 보호막 | 재사용 대기시간 |
+| `rebirth` 수호 천사 | `duration`, `baseHp` 기본 체력 비율, `cooldown` |
+| `immolate`, `desolate` | 초당 `base`, `bonusHp`, `radius`, `minion` 미니언 추가 비율 / 폭발 `base`, `bonusHp`, `radius` |
+| `rockSolid`, `critReduction` | `flat`, `maxRatio` / 비율 |
+| `ignorePain`, `defy` 죽음의 무도 | `ratio`, `duration` / `bonusAd`, `duration` |
+| `vitality`, `magebane`, `anguish`, `wintersCaress` | 비율 / `after`, `maxHp` / `interval`, `bonusHp`, `healRatio`, `radius` / `radius`, `value`, `duration` |
+| `steadfast`, `resilience`, `eclipse` | `maxStacks`, `duration`, `magicResist`, `moveSpeed` / `after`, `value` / `window`, `maxHp`, `shield`, `bonusAd`, `duration`, `cooldown` |
+| `itemHp`, `warmogHeart` | 아이템 체력 비율 / `bonusHp` 필요 추가 체력, `perSecond`, `after`, `afterOther` |
+| `baseAd`, `ghosted`, `ichorShield` | 기본 공격력 비율 / 유체화 / `max`, `duration` |
+| `helpingHand`, `enduringFocus` 도란 | 미니언 평타 추가 피해 / `per5`, `afterHit`, `duration`, `fullBelow` |
 
 관통력 계산: 저항 × (1 − 비율 관통) − 고정 관통. 0 아래로는 내려가지 않는다.
 `armorPen`, `magicPen`, `slowResist`, `tenacity`는 여러 개면 곱으로 쌓인다 (13%와 40% → 47.8%).

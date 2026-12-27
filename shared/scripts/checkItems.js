@@ -422,6 +422,193 @@ function spellItems() {
 }
 GROUPS.push(['아이템 스킬 피해와 디버프', spellItems]);
 
+// ---------- 4-5: 방어 ----------
+function defenseItems() {
+  const enemy = () => hero([], { id: 'a' });
+  // 도란의 투구·반지·방패: 미니언 평타 +5
+  eq(swing(hero([1120]), minion('m', 200)), 105, '도란의 투구');
+  eq(swing(hero([1120]), target()), 100, '도란의 투구: 챔피언');
+  // 도란의 방패: 5초마다 4, 맞은 뒤 8초 동안 잃은 체력에 따라
+  let p = target([1054], { hp: 250 });
+  let c = ctxOf(p);
+  wait(5, c, p);
+  eq(p.hp, 254, '도란의 방패 기본 회복', 0.01);
+  p = target([1054], { hp: 250 });
+  c = ctxOf(p, enemy());
+  c.events.push({ type: 'damage', amount: 1, raw: 1, damageType: 'physical', targetId: 'b', sourceId: 'a' });
+  recordItemCombat({ a: enemy(), b: p }, c);
+  c.events = [];
+  wait(8, c, p);
+  ok(p.hp > 250 + 6.4 + 27 && p.hp < 250 + 6.4 + 31, `도란의 방패 맞은 뒤 회복: ${p.hp - 250}`);
+
+  // 파수꾼의 갑옷: 평타 -15 (최대 20%), 스킬은 그대로
+  eq(swing(enemy(), target([3082])), 85, '파수꾼의 갑옷');
+  eq(lost((p = target([3082])), () => dealAttackDamage(enemy(), p, { raw: 50, crit: false }, ctxOf(p))), 40, '파수꾼의 갑옷 최대 20%');
+  eq(spell(enemy(), target([3082])), 100, '파수꾼의 갑옷: 스킬');
+
+  // 불사르기: 맞은 뒤 3초 동안 0.5초마다 (공허한 광휘: 미니언 +25%, 처치하면 폭발)
+  p = target([3068], { maxHp: 1600, hp: 1600 });
+  const foe = hero([], { x: 300, magicResist: 0 });
+  const m = minion('m', 300, 100, { team: 'blue' });
+  c = ctxOf(p, foe, m);
+  wait(1, c, p);
+  eq(foe.hp, 600, '불사르기: 싸우기 전');
+  setBuff(p, 'immolate', { remaining: 3 });
+  wait(0.95, c, p);
+  eq(600 - foe.hp, 20 + 1000 * 0.01, '태양불꽃 방패 초당');
+  eq(500 - m.hp, 30 * 1.6, '태양불꽃: 미니언 +60%');
+  p = target([6664], { maxHp: 1100 });
+  const m2 = minion('m2', 300, 100, { team: 'blue' });
+  onUnitKill(p, m, ctxOf(p, m2));
+  eq(500 - m2.hp, 30 + 500 * 0.02, '공허한 광휘 폭발');
+
+  // 생명선: 체력 30% 아래로 떨어질 피해면 먼저 보호막
+  p = target([6673], { hp: 350, level: 18 });
+  eq(swing(enemy(), p), 0, '불멸의 철갑궁');
+  eq(totalShield(p), 460, '철갑궁 보호막 (560 - 100)');
+  p.shields = [];
+  eq(swing(enemy(), p), 100, '생명선 대기 중');
+  p = target([3155], { hp: 350 });
+  eq(swing(enemy(), p), 100, '주문포식자: 물리 피해엔 발동 안 함');
+  p = target([3155], { hp: 350 });
+  eq(spell(enemy(), p), 17, '주문포식자 (1레벨 83)');
+  // 스테락: 추가 체력 60%, 4.5초 동안 줄어든다. 기본 공격력 45%
+  p = geared([3053], { hp: 200 });
+  eq(p.attackDamage, p.baseAttackDamage * 1.45, '스테락 공격력');
+  swing(target([], { attackDamage: 60 }), p, ctxOf(p), { raw: 1 });
+  const s0 = totalShield(p);
+  eq(s0, ITEMS[3053].stats.maxHp * 0.6, '스테락 보호막', 1.1);
+  for (let i = 0; i < 68; i++) tickShields(p, DT);
+  ok(totalShield(p) < s0 * 0.52 && totalShield(p) > s0 * 0.45, `스테락 보호막이 줄지 않습니다: ${totalShield(p)}`);
+  // 맬모셔스: 보호막 150 + 추가 공격력, 흡혈 10%
+  p = target([3156], { hp: 310, attackDamage: 60 });
+  spell(enemy(), p, undefined, 'magic', 'Q', 20);
+  eq(totalShield(p), 130, '맬모셔스 보호막');
+  deriveStats(p);
+  eq(p.omnivamp, 0.1, '맬모셔스 흡혈');
+  // 원형질: 최대 체력 200, 회복 200, 이동속도, 강인함
+  p = target([2525], { hp: 350 });
+  c = ctxOf(p);
+  swing(enemy(), p, c);
+  deriveStats(p);
+  eq(p.maxHp, 1200, '원형질 최대 체력');
+  eq(p.tenacity, 0.25, '원형질 강인함');
+  wait(5.1, c, p);
+  eq(p.maxHp, 1000, '원형질 끝');
+  // 생명선 계열은 하나만 살 수 있다
+  p = { ...hero([3053]), dead: true, gold: 9999 };
+  ok(buyBlockReason(p, 6673, map) === 'group', '생명선 아이템을 둘 살 수 있습니다');
+
+  // 주문 보호막: 스킬 한 번. 대기 중 챔피언에게 맞으면 처음부터
+  p = target([3102]);
+  c = ctxOf(p);
+  ok(blockSpell(p, c) && !blockSpell(p, c), '밴시의 장막');
+  ok(c.events[0].type === 'spellBlocked', '막음 표시');
+  wait(10, c, p);
+  eq(p.timers.annul, 30, '밴시 대기시간', 0.01);
+  c.events = [{ type: 'damage', amount: 5, raw: 5, damageType: 'magic', targetId: 'b', sourceId: 'a' }];
+  recordItemCombat({ a: enemy(), b: p }, c);
+  eq(p.timers.annul, 40, '밴시: 맞으면 처음부터');
+
+  // 수호 천사: 죽지 않고 4초 경직 → 기본 체력 50%, 마나 가득
+  p = target([3026], { hp: 0, mana: 5 });
+  c = ctxOf(p);
+  updateDeaths({ a: enemy(), b: p }, [], 100, c);
+  ok(!p.dead && p.stasis && p.targetable === false, '수호 천사가 발동하지 않았습니다');
+  ok(!applyCC(p, { kind: 'stun', duration: 1 }, c) && !hasCC(p, 'stun'), '경직 중 기절');
+  wait(4.1, c, p);
+  ok(!p.stasis && p.targetable, '수호 천사 경직이 끝나지 않습니다');
+  eq(p.hp, 300, '수호 천사 체력', 1);
+  eq(p.mana, p.maxMana, '수호 천사 마나');
+  p.hp = 0;
+  updateDeaths({ a: enemy(), b: p }, [], 110, c);
+  ok(p.dead, '수호 천사가 두 번 발동했습니다');
+
+  // 정령의 형상 +25%, 치유 감소와 곱
+  p = target([3065], { hp: 500 });
+  heal(p, 100);
+  eq(p.hp, 625, '정령의 형상');
+  // 케이닉: 마법 보호막은 마법만
+  p = target([2504]);
+  c = ctxOf(p);
+  wait(0.1, c, p);
+  eq(totalShield(p), 150, '케이닉 루컨');
+  eq(swing(enemy(), p), 100, '케이닉: 물리는 그대로');
+  eq(spell(enemy(), p), 0, '케이닉: 마법은 막음');
+
+  // 끝없는 절망: 4초마다 추가 체력 3%, 그 250% 회복
+  p = target([2502], { maxHp: 1600, hp: 1000 });
+  const near = hero([], { x: 100, magicResist: 0 });
+  c = ctxOf(p, near);
+  setBuff(p, 'champCombat', { elapsed: 0, remaining: 60 });
+  wait(4.05, c, p);
+  eq(600 - near.hp, 30, '끝없는 절망');
+  eq(p.hp, 1075, '끝없는 절망 회복');
+
+  // 얼어붙은 심장: 공격속도 -20%
+  p = target([3110]);
+  const slow = hero([], { x: 100 });
+  const before = computeAttackSpeed(slow);
+  tickItemPassives(p, map, DT, ctxOf(p, slow));
+  eq(computeAttackSpeed(slow), before * 0.8, '얼어붙은 심장');
+
+  // 대자연의 힘: 마법 8번 → +70, 이동속도 6%. 해신 작쇼: 5초 → 추가 저항 30%
+  p = geared([4401]);
+  const mr = p.magicResist;
+  for (let i = 0; i < 8; i++) {
+    c = ctxOf(p);
+    c.events = [{ type: 'damage', amount: 5, raw: 5, damageType: 'magic', targetId: 'a', sourceId: 'b' }];
+    recordItemCombat({ a: p, b: target() }, c);
+  }
+  deriveStats(p);
+  eq(p.magicResist, mr + 70, '대자연의 힘');
+  p = geared([6665]);
+  const armor = p.armor;
+  setBuff(p, 'champCombat', { elapsed: 5, remaining: 5 });
+  deriveStats(p);
+  eq(p.armor, armor + ITEMS[6665].stats.armor * 0.3, '해신 작쇼');
+
+  // 죽음의 무도: 원거리 10%는 3초에 걸쳐. 처치하면 사라지고 회복
+  p = target([6333], { attackDamage: 160 });
+  p.attackDamage = p.baseAttackDamage + 100;
+  c = ctxOf(p);
+  eq(swing(enemy(), p, c), 90, '죽음의 무도 바로');
+  wait(3.1, c);
+  eq(p.hp, 900, '죽음의 무도 나머지');
+  swing(enemy(), p, c);
+  onTakedown(p, enemy(), true, c);
+  ok(!p.burns, '죽음의 무도가 지워지지 않았습니다');
+  const hp0 = p.hp;
+  wait(2.05, c, p);
+  eq(p.hp - hp0, 75, '죽음의 무도 회복', 1.5);
+
+  // 월식: 2번째에 최대 체력 4% + 보호막 80 + 20%
+  let a = hero([6692]);
+  a.attackDamage = a.baseAttackDamage + 100;
+  const t = target();
+  eq(swing(a, t), 100, '월식 첫 번째');
+  eq(swing(a, t), 140, '월식');
+  eq(totalShield(a), 100, '월식 보호막');
+
+  // 워모그: 아이템 체력 12%, 추가 체력 2000이면 초당 3% 회복
+  a = geared([3083]);
+  eq(a.maxHp, 600 + ITEMS[3083].stats.maxHp * 1.12, '워모그 추가 체력');
+  a = hero([3083], { maxHp: 3000, hp: 1000 });
+  deriveStats(a);
+  a.hp = 1000;
+  wait(1, ctxOf(a), a);
+  ok(a.hp > 1085 && a.hp < 1105, `워모그의 심장: ${a.hp}`);
+  // 유령 무희, 피바라기
+  a = hero([3046]);
+  updateItemFlags(a);
+  ok(a.itemGhosted, '유령 무희 유체화');
+  a = geared([3072]);
+  swing(a, target(), undefined, { raw: 1000 });
+  eq(totalShield(a), 1000 * a.lifeSteal, '피바라기 보호막', 1);
+  return '생명선 6종, 주문 보호막, 수호 천사, 불사르기, 정령의 형상, 케이닉, 끝없는 절망, 얼어붙은 심장, 대자연의 힘, 작쇼, 죽음의 무도, 월식, 워모그, 피바라기';
+}
+GROUPS.push(['아이템 방어', defenseItems]);
+
 /** 모든 아이템: 화면 설명은 client 검사에서. 여기서는 묶음별로 돌린다. 실패 메시지 목록을 돌려준다 */
 export function checkItems(fail) {
   for (const [name, fn] of GROUPS) {
