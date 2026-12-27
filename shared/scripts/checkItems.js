@@ -609,6 +609,182 @@ function defenseItems() {
 }
 GROUPS.push(['아이템 방어', defenseItems]);
 
+// ---------- 4-6: 직접 쓰는 아이템 ----------
+function usableItems() {
+  const use = (p, ctx = ctxOf(p), over = {}) => useItem(p, { slot: 0, itemId: p.items[0], x: 300, y: 0, ...over }, map, ctx, ctx.units);
+
+  // 체력 물약: 15초에 120. 마시는 중에는 또 못 마시고, 한 칸에 5개까지
+  let p = { ...hero([]), dead: true, gold: 1000, hp: 300 };
+  for (let i = 0; i < 6; i++) buyItem(p, 2003, map);
+  ok(p.items[0] === 2003 && p.items[1] === 0 && p.itemCharges[2003] === 5 && p.gold === 750, `물약 구매: ${p.items} ${p.itemCharges[2003]} ${p.gold}`);
+  sellItem(p, 0, 2003, map);
+  ok(p.itemCharges[2003] === 4, '물약은 하나씩 팔린다');
+  undoShop(p, map);
+  ok(p.itemCharges[2003] === 5, '물약 판매 되돌리기');
+  p.dead = false;
+  let c = ctxOf(p);
+  p.recall = { phase: 'channel', remaining: 5 };
+  ok(use(p, c) && p.itemCharges[2003] === 4 && p.recall, '물약을 못 마시거나 귀환이 끊겼습니다');
+  ok(!use(p, c), '마시는 중에 또 마셨습니다');
+  p.recall = null;
+  wait(15.1, c, p);
+  eq(p.hp, 420, '체력 물약', 0.5);
+  for (let i = 0; i < 4; i++) {
+    p.buffs = {};
+    use(p, c);
+  }
+  ok(!p.items[0] && !p.itemCharges[2003], '다 마신 물약이 남아 있습니다');
+  // 충전형 물약: 2번, 다 써도 칸에 남는다
+  p = { ...hero([]), dead: true, gold: 1000 };
+  buyItem(p, 2031, map);
+  p.dead = false;
+  c = ctxOf(p);
+  use(p, c);
+  p.buffs = {};
+  use(p, c);
+  p.buffs = {};
+  ok(p.items[0] === 2031 && useBlockReason(p, 0) === 'empty', '충전형 물약');
+  // 영약: 9레벨부터, 하나만
+  p = { ...hero([]), dead: true, gold: 1000 };
+  ok(buyBlockReason(p, 2138, map) === 'level', '영약 레벨');
+  p = hero([2138, 2140], { level: 9 });
+  const hp = p.maxHp;
+  p.itemCharges = { 2138: 1, 2140: 1 };
+  c = ctxOf(p);
+  use(p, c);
+  deriveStats(p);
+  ok(p.maxHp === hp + 300 && p.tenacity === 0.25 && p.items[0] === 0, '강철의 영약');
+  useItem(p, { slot: 1, itemId: 2140, x: 0, y: 0 }, map, c, {});
+  deriveStats(p);
+  ok(p.maxHp === hp && p.attackDamage === hero().attackDamage + 30, '영약은 하나만');
+  p.hp = 300;
+  swing(p, target(), undefined);
+  eq(p.hp, 312, '분노의 영약 회복');
+  p = hero([2139]);
+  use(p);
+  eq(spell(p, target()), 125, '마법의 영약 고정 피해');
+
+  // 존야: 2.5초 경직, 120초. 팔목 보호대는 한 번만
+  p = hero([3157]);
+  c = ctxOf(p);
+  ok(use(p, c) && p.stasis && p.targetable === false, '존야의 모래시계');
+  ok(useBlockReason(p, 0) === 'cc', '경직 중에 아이템을 썼습니다');
+  wait(2.6, c, p);
+  ok(!p.stasis && p.targetable && useBlockReason(p, 0) === 'cooldown', '존야 끝');
+  eq(p.timers.use3157, 117.4, '존야 대기시간', 0.01);
+  p = hero([2420]);
+  c = ctxOf(p);
+  use(p, c);
+  wait(3, c, p);
+  ok(useBlockReason(p, 0) === 'cooldown' && itemBadge(p, 2420).used, '팔목 보호대는 한 번만');
+
+  // 수은: 기절 중에도 쓰고, 밀려나는 중에는 못 쓴다
+  for (const id of [3140, 3139]) {
+    p = hero([id]);
+    c = ctxOf(p);
+    applyCC(p, { kind: 'stun', duration: 2 }, c);
+    slowUnit(null, p, 's', 0.5, 2);
+    ok(use(p, c) && !p.cc.length && !p.effects.some((e) => e.kind === 'slow'), `${ITEMS[id].name}`);
+  }
+  p = hero([3140]);
+  c = ctxOf(p);
+  applyCC(p, { kind: 'knockback', distance: 200, speed: 1000, dirX: 1, dirY: 0 }, c);
+  ok(!use(p, c) && !p.timers.use3140, '밀려나는 중에 수은을 썼습니다');
+  p = hero([3157]);
+  applyCC(p, { kind: 'stun', duration: 2 }, c);
+  ok(!use(p), '기절 중에 존야를 썼습니다');
+
+  // 요우무 (원거리 15%, 4초, 유체화), 전투 중이 아니면 +10
+  p = hero([3142]);
+  deriveStats(p);
+  eq(p.itemMoveSpeed, 10, '요우무 전투 밖 이동속도');
+  use(p);
+  updateItemFlags(p);
+  ok(p.itemGhosted && p.effects[0].value === 0.15 && p.effects[0].remaining === 4, '요우무의 유령검');
+  // 란두인: 둔화 70%, 치명타 -30%
+  p = hero([3143]);
+  let t = target();
+  use(p, ctxOf(p, t));
+  eq(t.effects[0].value, 0.7, '란두인의 예언');
+  eq(swing(hero([]), target([3143]), undefined, { crit: true }), 140, '란두인 치명타 감소');
+  // 총검: 사거리 안 적 챔피언만, 없으면 쓰지 않는다
+  p = hero([3146]);
+  t = target([], { x: 600 });
+  c = ctxOf(p, t);
+  eq(lost(t, () => use(p, c)), 175, '마법공학 총검');
+  eq(t.effects[0].value, 0.25, '총검 둔화');
+  p = hero([3146]);
+  ok(!use(p, ctxOf(p, target([], { x: 900 }))) && !p.timers.use3146, '총검: 사거리 밖');
+  // 주문 보호막은 총검을 막는다
+  p = hero([3146]);
+  t = target([3102]);
+  eq(lost(t, () => use(p, ctxOf(p, t))), 0, '총검을 밴시로 막기');
+  // 벨트: 돌진 275 + 부채꼴
+  p = hero([3152], { x: 1000, y: 1000 });
+  t = target([], { x: 1700, y: 1000 });
+  const back = minion('m', 900, 1000);
+  c = ctxOf(p, t, back);
+  use(p, c, { x: 2000, y: 1000 });
+  eq(p.x, 1275, '로켓 벨트 돌진', 0.5);
+  ok(t.hp === 900 && back.hp === 500, '로켓 벨트 피해');
+  p = hero([3152]);
+  applyCC(p, { kind: 'root', duration: 2 }, ctxOf(p));
+  ok(!use(p), '속박 중에 돌진했습니다');
+
+  // 히드라: 쪼개기(원거리 20%), 사용 피해, 발걸음 분쇄기 둔화, 거대한 히드라
+  p = hero([3074], { attackDamage: 100, lifeSteal: 0.1, hp: 100 });
+  t = target();
+  let m = minion('m', 500);
+  swing(p, t, ctxOf(p, t, m));
+  eq(500 - m.hp, 20, '히드라 쪼개기');
+  eq(p.hp, 100 + 10 + 2, '굶주린 히드라 흡혈');
+  eq(lost(t, () => use(p, ctxOf(p, t))), 80, '굶주린 히드라 사용');
+  p = hero([6631], { attackDamage: 100 });
+  t = target();
+  use(p, ctxOf(p, t));
+  ok(1000 - t.hp === 40 && t.effects[0].value === 0.35 && p.effects[0].value === 0.35 && p.effects[0].decay > 0, '발걸음 분쇄기');
+  p = hero([3748], { attackTimer: 1 });
+  t = target();
+  m = minion('m', 500);
+  const front = minion('f', 200);
+  c = ctxOf(p, t, m, front);
+  use(p, c);
+  ok(p.attackTimer < 0.01, '거대한 히드라: 평타 초기화');
+  eq(swing(p, t, c), 100 + 600 * 0.005 + 600 * 0.02, '거대한 히드라');
+  eq(500 - m.hp, 600 * (0.015 + 0.045), '거대한 히드라 뒤');
+  eq(front.hp, 500, '거대한 히드라 앞');
+  // 근접이면 쪼개기 40%
+  melee(() => {
+    const a = hero([3077], { attackDamage: 100 });
+    const b = target();
+    const n = minion('m', 500);
+    swing(a, b, ctxOf(a, b, n));
+    eq(500 - n.hp, 40, '티아맷 근접');
+  });
+
+  // 실체화 장비: 마나 두 배, 스킬 피해 +15%
+  p = hero([2522]);
+  use(p);
+  eq(skillManaCost(p, getSkillData(p, 'Q'), 1), 56, '실체화 장비 마나');
+  eq(spell(p, target()), 115, '실체화 장비 피해');
+
+  // 입력 전체: update를 지나 쓰인다. 다른 번호·빈 칸이면 무시, 죽으면 못 쓴다
+  const start = (over = {}) => addPlayer(createRealGameState({ minions: false, turrets: false }), hero([3157], { x: 3000, y: 3000, ...over }));
+  const send = (s, cmd) => update(s, [{ playerId: 'a', type: 'useItem', slot: 0, itemId: 3157, x: 0, y: 0, ...cmd }], DT);
+  ok(send(start()).players.a.stasis, '입력으로 존야가 안 됩니다');
+  ok(!send(start(), { itemId: 3140 }).players.a.stasis && !send(start(), { slot: 2 }).players.a.stasis, '잘못된 칸으로 쓰였습니다');
+  const s0 = start();
+  send(s0);
+  ok(!s0.players.a.stasis && !Object.keys(s0.players.a.timers).length, '원본 상태가 바뀌었습니다');
+  let s = send(start());
+  const x = s.players.a.x;
+  s = update(s, [{ playerId: 'a', type: 'move', x: 3500, y: 3000 }], DT);
+  for (let i = 0; i < 20; i++) s = update(s, [], DT);
+  eq(s.players.a.x, x, '경직 중에 움직였습니다');
+  return '물약·충전·영약, 존야·팔목 보호대, 수은, 요우무, 란두인, 총검, 로켓 벨트, 히드라 5종, 실체화 장비, 입력 확인';
+}
+GROUPS.push(['아이템 사용', usableItems]);
+
 /** 모든 아이템: 화면 설명은 client 검사에서. 여기서는 묶음별로 돌린다. 실패 메시지 목록을 돌려준다 */
 export function checkItems(fail) {
   for (const [name, fn] of GROUPS) {

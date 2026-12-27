@@ -34,6 +34,12 @@ import { getChampion } from './champions/index.js';
 //   takedown: { stat, perStack, maxStacks } 처치 중첩
 //   sellRatio: 판매 비율 (없으면 SHOP.sellRatio), boots: 장화 (하나만 가질 수 있다)
 export const ITEMS = {
+  // 소모품
+  2003: { name: '체력 물약', tier: 'consumable', cost: 50, sellRatio: 0.4, stats: {}, stackable: 5, use: { kind: 'potion', heal: 120, duration: 15, consume: true } },
+  2031: { name: '충전형 물약', tier: 'consumable', cost: 150, sellRatio: 0.4, stats: {}, use: { kind: 'potion', heal: 100, duration: 12, refill: 2 } },
+  2138: { name: '강철의 영약', tier: 'consumable', cost: 500, sellRatio: 0.4, stats: {}, minLevel: 9, use: { kind: 'elixir', duration: 180, consume: true, buff: { maxHp: 300, tenacity: 0.25, size: 0.1 } } },
+  2139: { name: '마법의 영약', tier: 'consumable', cost: 500, sellRatio: 0.4, stats: {}, minLevel: 9, use: { kind: 'elixir', duration: 180, consume: true, buff: { abilityPower: 50, manaRegen: 0.15, trueDamage: 25 } } },
+  2140: { name: '분노의 영약', tier: 'consumable', cost: 500, sellRatio: 0.4, stats: {}, minLevel: 9, use: { kind: 'elixir', duration: 180, consume: true, buff: { attackDamage: 30, physicalVamp: 0.12 } } },
   // 시작
   1055: { name: '도란의 검', tier: 'starter', cost: 450, sellRatio: 0.4, stats: { attackDamage: 10, maxHp: 80, omnivamp: 0.025 } },
   1056: { name: '도란의 반지', tier: 'starter', cost: 400, sellRatio: 0.4, stats: { abilityPower: 18, maxHp: 90 } },
@@ -97,6 +103,9 @@ export const ITEMS = {
   6660: { name: '바미의 불씨', tier: 'epic', cost: 900, from: [1028, 2022], stats: { maxHp: 150, abilityHaste: 5 }, groups: ['immolate'], effects: { immolate: { base: 15, radius: 325, minion: 0.5 } } },
   3155: { name: '주문포식자', tier: 'epic', cost: 1300, from: [1036, 1033, 1036], stats: { attackDamage: 25, magicResist: 25 }, groups: ['lifeline'], effects: { lifeline: { below: 0.3, magicOnly: true, shield: { melee: [110, 280], ranged: [83, 210] }, duration: 2.5, cooldown: 90 } } },
   4632: { name: '신록의 장벽', tier: 'epic', cost: 1600, from: [1052, 1033, 1052], stats: { abilityPower: 40, magicResist: 25 }, groups: ['annul'], effects: { annul: 60 } },
+  2420: { name: '추적자의 팔목 보호대', tier: 'epic', cost: 1600, sellRatio: 0.4, from: [1052, 1029, 1052], stats: { abilityPower: 40, armor: 25 }, groups: ['stasis'], use: { kind: 'stasis', duration: 2.5, once: true } },
+  3140: { name: '수은 장식띠', tier: 'epic', cost: 1300, from: [1033], stats: { magicResist: 30 }, groups: ['quicksilver'], use: { kind: 'cleanse', cooldown: 90 } },
+  3077: { name: '티아맷', tier: 'epic', cost: 1200, from: [1036, 1036], stats: { attackDamage: 25 }, groups: ['hydra'], use: { kind: 'crescent', ad: 0.75, radius: 450, cooldown: 10 }, effects: { cleave: { ad: { melee: 0.4, ranged: 0.2 }, radius: 350 } } },
   // 장화
   3006: { name: '광전사의 군화', tier: 'boots', cost: 1100, from: [1001, 1042, 1042], boots: true, stats: { attackSpeed: 0.3, moveSpeed: 45 } },
   3047: { name: '판금 장화', tier: 'boots', cost: 1200, from: [1001, 1029], boots: true, stats: { armor: 25, moveSpeed: 45, attackReduction: 0.1 } },
@@ -186,6 +195,16 @@ export const ITEMS = {
   6665: { name: '해신 작쇼', tier: 'legendary', cost: 3200, from: [1011, 1031, 1057], stats: { maxHp: 350, armor: 45, magicResist: 45 }, effects: { resilience: { after: 5, value: 0.3 } } },
   6333: { name: '죽음의 무도', tier: 'legendary', cost: 3300, from: [2019, 1037, 3133], stats: { attackDamage: 60, armor: 50, abilityHaste: 15 }, effects: { ignorePain: { ratio: { melee: 0.3, ranged: 0.1 }, duration: 3 }, defy: { bonusAd: 0.75, duration: 2 } } },
   6692: { name: '월식', tier: 'legendary', cost: 2900, from: [3133, 1037, 1036], stats: { attackDamage: 60, abilityHaste: 15 }, effects: { eclipse: { window: 2, maxHp: { melee: 0.06, ranged: 0.04 }, shield: { melee: 160, ranged: 80 }, bonusAd: { melee: 0.4, ranged: 0.2 }, duration: 2, cooldown: 6 } } },
+  3157: { name: '존야의 모래시계', tier: 'legendary', cost: 3250, from: [1058, 2420], stats: { abilityPower: 105, armor: 50 }, groups: ['stasis'], use: { kind: 'stasis', duration: 2.5, cooldown: 120 } },
+  3139: { name: '헤르메스의 시미터', tier: 'legendary', cost: 3200, from: [3140, 1037, 1053], stats: { attackDamage: 50, magicResist: 35, lifeSteal: 0.1 }, groups: ['quicksilver'], use: { kind: 'cleanse', haste: 0.5, duration: 2, cooldown: 90 } },
+  3142: { name: '요우무의 유령검', tier: 'legendary', cost: 2800, from: [3134, 6690, 1036], stats: { attackDamage: 55, lethality: 18, moveSpeedPercent: 0.04 }, use: { kind: 'wraith', haste: { melee: 0.2, ranged: 0.15 }, duration: { melee: 6, ranged: 4 }, cooldown: 45 }, effects: { haunt: { melee: 20, ranged: 10 } } },
+  3143: { name: '란두인의 예언', tier: 'legendary', cost: 2700, from: [3082, 1011], stats: { maxHp: 350, armor: 75 }, use: { kind: 'humility', slow: 0.7, duration: 2, radius: 500, cooldown: 90 }, effects: { critReduction: 0.3 } },
+  3146: { name: '마법공학 총검', tier: 'legendary', cost: 3000, from: [1053, 3145, 1052], stats: { abilityPower: 80, attackDamage: 40, omnivamp: 0.1 }, use: { kind: 'bolt', range: 700, base: [175, 253], apRatio: 0.3, slow: 0.25, duration: 1.5, cooldown: 60 } },
+  3152: { name: '마법공학 로켓 벨트', tier: 'legendary', cost: 2650, from: [3145, 3067, 1028], stats: { abilityPower: 60, maxHp: 350, abilityHaste: 10 }, use: { kind: 'supersonic', dash: 275, base: 100, apRatio: 0.1, range: 700, angle: 60, cooldown: 40 } },
+  3074: { name: '굶주린 히드라', tier: 'legendary', cost: 3300, from: [3077, 1053, 3133], stats: { attackDamage: 65, abilityHaste: 15, lifeSteal: 0.12 }, groups: ['hydra'], use: { kind: 'crescent', ad: 0.8, radius: 450, lifeSteal: true, cooldown: 10 }, effects: { cleave: { ad: { melee: 0.4, ranged: 0.2 }, radius: 350, lifeSteal: true } } },
+  6698: { name: '불경한 히드라', tier: 'legendary', cost: 2850, from: [3077, 2020], stats: { attackDamage: 55, lethality: 18, abilityHaste: 10 }, groups: ['hydra'], use: { kind: 'crescent', ad: 0.8, radius: 450, cooldown: 10 }, effects: { cleave: { ad: { melee: 0.4, ranged: 0.2 }, radius: 350 } } },
+  6631: { name: '발걸음 분쇄기', tier: 'legendary', cost: 3300, from: [3077, 3044, 1042], stats: { attackDamage: 40, attackSpeed: 0.25, maxHp: 450 }, groups: ['hydra'], use: { kind: 'crescent', ad: { melee: 0.8, ranged: 0.4 }, radius: 450, slow: 0.35, haste: 0.35, duration: 3, cooldown: 15 }, effects: { cleave: { ad: { melee: 0.4, ranged: 0.2 }, radius: 350 } } },
+  3748: { name: '거대한 히드라', tier: 'legendary', cost: 3300, from: [3077, 2021, 1011], stats: { attackDamage: 40, maxHp: 600 }, groups: ['hydra'], use: { kind: 'titanic', maxHp: { melee: 0.04, ranged: 0.02 }, behind: { melee: 0.09, ranged: 0.045 }, duration: 10, cooldown: 10 }, effects: { onHit: { damageType: 'physical', maxHp: { melee: 0.01, ranged: 0.005 } }, cleave: { maxHp: { melee: 0.03, ranged: 0.015 }, radius: 350, behind: true } } },
 };
 
 export const SHOP = {

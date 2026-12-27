@@ -415,6 +415,19 @@ v(n) = base + early × min(n, 5) + late × max(0, n − 5)   (max를 넘지 않�
 | `baseAd`, `ghosted`, `ichorShield` | 기본 공격력 비율 / 유체화 / `max`, `duration` |
 | `helpingHand`, `enduringFocus` 도란 | 미니언 평타 추가 피해 / `per5`, `afterHit`, `duration`, `fullBelow` |
 
+직접 쓰는 아이템 (4-6). `use`: `kind` 종류, `cooldown` 재사용 대기시간, `once` 한 번만, `consume` 쓰면 사라짐, `refill` 진영에서 채워지는 횟수. `stackable`: 한 칸에 두는 최대 개수, `minLevel`: 살 수 있는 레벨
+
+| `kind` | 항목 |
+|---|---|
+| `potion`, `elixir` | `heal`, `duration` / `duration`, `buff` 오르는 능력치 |
+| `stasis`, `cleanse` | `duration` / `haste`, `duration` |
+| `wraith`, `humility` | `haste`, `duration` / `slow`, `duration`, `radius` |
+| `bolt`, `supersonic` | `range`, `base`, `apRatio`, `slow`, `duration` / `dash` 돌진 거리, `base`, `apRatio`, `range`·`angle` 부채꼴 |
+| `crescent`, `titanic` | `ad`, `radius`, `lifeSteal`, `slow`, `haste`, `duration` / `maxHp`, `behind`, `duration` |
+| `empower` 실체화 장비 | `duration`, `value`, `perBonusMana`, `manaCost` 추가 마나 소모 비율, `cooldownRate` |
+
+함께 쓰는 고유 효과: `cleave` 쪼개기(`ad` 또는 `maxHp`, `radius`, `behind`, `lifeSteal`), `haunt` 전투 밖 이동속도.
+
 관통력 계산: 저항 × (1 − 비율 관통) − 고정 관통. 0 아래로는 내려가지 않는다.
 `armorPen`, `magicPen`, `slowResist`, `tenacity`는 여러 개면 곱으로 쌓인다 (13%와 40% → 47.8%).
 

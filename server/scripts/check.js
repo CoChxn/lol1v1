@@ -99,6 +99,9 @@ try {
     { type: 'summoner', slot: 'D', x: 1, y: 1 },
     { type: 'teleport', x: 1, y: 1 },
     { type: 'buy', itemId: 1 },
+    { type: 'useItem', slot: 6, itemId: 2003, x: 0, y: 0 },
+    { type: 'useItem', slot: 0, itemId: 1, x: 0, y: 0 },
+    { type: 'useItem', slot: 0, itemId: 2003, x: 'a', y: 0 },
     { type: 'buy', itemId: '1036' },
     { type: 'sell', slot: 6, itemId: 1036 },
     { type: 'sell', slot: 0 },
@@ -122,6 +125,15 @@ try {
   shop.submit('p1', { type: 'undo' });
   shop.step();
   if (shop.state().players.p1.items[0] !== 0) throw new Error('되돌리기가 되지 않았습니다');
+
+  // 아이템 사용: 산 물약을 쓰면 회복 중이고, 내부 값(버프·대기시간)은 보내지 않는다
+  shop.submit('p1', { type: 'buy', itemId: 2003 });
+  for (let i = 0; i < 40; i++) shop.step(); // 카운트다운이 끝날 때까지
+  if (!shop.submit('p1', { type: 'useItem', slot: 0, itemId: 2003, x: 100, y: 100 })) throw new Error('서버가 아이템 사용 입력을 받지 않았습니다');
+  shop.step();
+  if (!shop.state().players.p1.buffs.potion || shop.state().players.p1.items[0] !== 0) throw new Error('물약이 쓰이지 않았습니다');
+  const sent = shop.snapshotFor('p1').players.p1;
+  if (sent.buffs || sent.timers || sent.derived) throw new Error('아이템 내부 값을 보냈습니다');
 
   // 전송 상태: 맵·내부 값 없음, 크기 기준 이하 (미니언이 많을 때)
   const g2 = createRoomGame({ roomId: 'room2', players, countdown: 0, rule: 'free' });
