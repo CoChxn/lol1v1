@@ -1,10 +1,13 @@
-// 화면 가운데 위 알림 (예: "빨강 포탑 파괴!"). 화면 효과일 뿐, 게임 판정과 무관.
+// 화면 가운데 위 큰 알림 (예: "적을 처치했습니다!"). 화면 효과일 뿐, 게임 판정과 무관.
+import { UI, uiFont, outlinedText } from './theme.js';
+
 const DURATION = 2.5; // 초
+const Y = 150;
 
 export function createBanner() {
   let current = null;
   return {
-    show(text, color = '#fff') {
+    show(text, color = UI.text) {
       current = { text, color, start: performance.now() };
     },
     /** 화면 고정 좌표에서 그린다 */
@@ -15,19 +18,27 @@ export function createBanner() {
         current = null;
         return;
       }
-      ctx.globalAlpha = t > DURATION - 0.5 ? (DURATION - t) / 0.5 : 1;
-      ctx.font = 'bold 30px sans-serif';
+      ctx.globalAlpha = Math.max(0, Math.min(1, t / 0.12, (DURATION - t) / 0.5));
+      ctx.font = uiFont(28, 800);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const y = 170; // 위쪽 경기 정보(5-2)·알림 줄 아래
-      const w = ctx.measureText(current.text).width + 60;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-      ctx.fillRect(width / 2 - w / 2, y - 28, w, 56);
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-      ctx.strokeText(current.text, width / 2, y);
-      ctx.fillStyle = current.color;
-      ctx.fillText(current.text, width / 2, y);
+      const w = ctx.measureText(current.text).width + 160;
+      const x = width / 2 - w / 2;
+      // 양끝으로 흐려지는 띠와 금색 선
+      const fade = (color, clear) => {
+        const g = ctx.createLinearGradient(x, 0, x + w, 0);
+        g.addColorStop(0, clear);
+        g.addColorStop(0.25, color);
+        g.addColorStop(0.75, color);
+        g.addColorStop(1, clear);
+        return g;
+      };
+      ctx.fillStyle = fade('rgba(7, 13, 21, 0.85)', 'rgba(7, 13, 21, 0)');
+      ctx.fillRect(x, Y - 26, w, 52);
+      ctx.fillStyle = fade('rgba(201, 168, 96, 1)', 'rgba(201, 168, 96, 0)');
+      ctx.fillRect(x, Y - 27, w, 1.5);
+      ctx.fillRect(x, Y + 25.5, w, 1.5);
+      outlinedText(ctx, current.text, width / 2, Y + 1, current.color, 4);
       ctx.globalAlpha = 1;
       ctx.textAlign = 'start';
       ctx.textBaseline = 'alphabetic';

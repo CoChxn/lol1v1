@@ -5,6 +5,8 @@ import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1
 import { scoreboardRows } from '../src/render/scoreboard.js';
 import { targetInfo } from '../src/render/targetPanel.js';
 import { hudLayout, activeEffects, HUD_W } from '../src/render/hud.js';
+import { matchHudInfo } from '../src/render/matchHud.js';
+import { feedEntry } from '../src/render/killFeed.js';
 import { itemIcon, skillIcon, hasGlyph } from '../src/render/icons.js';
 import { createCombatLog } from '../src/render/debug/combatLog.js';
 import { itemStatLines, missingText } from '../src/render/itemIcon.js';
@@ -208,6 +210,26 @@ try {
   console.log('✓ 하단 HUD (창 크기 5가지에서 미니맵과 안 겹침, 걸린 효과 묶기, 아이템·스킬 그림)');
 } catch (e) {
   fail(`하단 HUD: ${e.message}`);
+}
+
+// 오른쪽 위 경기 정보와 처치 알림 (UI-2): 안 보이는 상대도 공개 값으로
+try {
+  const a = { id: 'a', team: 'blue', name: '나', kills: 3, deaths: 1, cs: 42 };
+  const b = { id: 'b', team: 'red', name: '친구', kills: 1, deaths: 3, cs: 38 };
+  const s = { time: 767.9, players: { a }, roster: { a, b }, match: { rule: 'classic' }, turrets: { t: { team: 'red' } } };
+  const i = matchHudInfo(s, 'a');
+  if (i.blue.kills !== 3 || i.red.kills !== 1 || i.red.cs !== 38 || i.me.deaths !== 1 || i.time !== '12:47' || i.csTarget !== 100) throw new Error(`값이 다릅니다 ${JSON.stringify(i)}`);
+  if (matchHudInfo({ ...s, match: { rule: 'free' } }, 'b').csTarget !== null || matchHudInfo(s, 'b').me.kills !== 1) throw new Error('자유 대전이나 빨강 팀의 값이 다릅니다');
+  const kill = feedEntry({ type: 'championKill', killerId: 'a', victimId: 'b' }, s);
+  if (kill.left.name !== '나' || kill.right.name !== '친구' || kill.right.team !== 'red') throw new Error('안 보이는 상대의 처치 알림이 다릅니다');
+  if (feedEntry({ type: 'championKill', killerId: null, victimId: 'a' }, s).left !== null) throw new Error('처형 알림에 처치자가 있습니다');
+  const tower = feedEntry({ type: 'turretDestroyed', turretId: 't' }, s);
+  if (tower.left.team !== 'blue' || tower.right.kind !== 'turret') throw new Error('포탑 파괴 알림이 다릅니다');
+  if (feedEntry({ type: 'damage' }, s)) throw new Error('다른 이벤트가 처치 알림이 됩니다');
+  if (!hasGlyph('minion') || !hasGlyph('tower')) throw new Error('그림이 없습니다');
+  console.log('✓ 경기 정보·처치 알림 (안 보이는 상대도 표시, 처형, 포탑 파괴)');
+} catch (e) {
+  fail(`경기 정보·처치 알림: ${e.message}`);
 }
 
 if (failed) {

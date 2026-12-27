@@ -24,8 +24,9 @@ import { drawWorldFog } from './fog.js';
 import { visionSources } from '@lol1v1/shared';
 import { matchRuleText, MATCH } from '@lol1v1/shared';
 import { createBanner } from './banner.js';
+import { createKillFeed } from './killFeed.js';
 import { drawDebugOverlays, drawOverlayLegend } from './debug/overlays.js';
-import { drawInfoPanel, drawModeBadge, drawTimeBanner } from './debug/infoPanel.js';
+import { drawInfoPanel, drawTimeBanner } from './debug/infoPanel.js';
 import { createCombatLog } from './debug/combatLog.js';
 import { drawCameraDebug } from './debug/cameraDebug.js';
 
@@ -42,6 +43,7 @@ export function createRenderer(canvas) {
   const recallArrivals = createRecallArrivals();
   const combatLog = createCombatLog();
   const banner = createBanner();
+  const killFeed = createKillFeed();
   let minimapMap = null; // 마지막으로 미니맵에 그린 맵 (클릭 판정용)
 
   // FPS 측정용
@@ -142,11 +144,12 @@ export function createRenderer(canvas) {
     // 하단 HUD: 온라인이면 가장 최근에 받은 내 상태(ui.hud) — 쿨타임·마나가 보간 지연 없이 보인다
     const hudMe = ui.hud ?? me;
     if (hudMe) drawHud(ctx, view.width, view.height, hudMe);
-    // 위쪽 경기 정보: 시간·킬 스코어·승리 조건 진행 (5-2). 온라인이면 가장 최근 상태
-    drawMatchHud(ctx, view.width, ui.matchState ?? state);
     // 미니맵 (오른쪽 아래)
     minimapMap = state.map;
     drawMinimap(ctx, minimapLayout(view.width, view.height), state, myId, camera, fogSources);
+    // 오른쪽 위 경기 정보 (UI-2: 킬 스코어·내 K/D·CS·시간·핑)와 그 아래 처치 알림. 온라인이면 가장 최근 상태
+    const feedAt = drawMatchHud(ctx, view.width, ui.matchState ?? state, myId, { ping: ui.ping, devMode: ui.devMode, canDevMode: ui.canDevMode });
+    killFeed.draw(ctx, feedAt.right, feedAt.y);
     banner.draw(ctx, view.width);
     if (ui.notice) drawNotice(ctx, view.width, ui.notice);
     if (ui.countdown) drawStartCountdown(ctx, view.width, view.height, ui.countdown);
@@ -162,9 +165,6 @@ export function createRenderer(canvas) {
       if (ui.cameraControl) drawCameraDebug(ctx, camera, ui.cameraControl.status());
       if (ui.time) drawTimeBanner(ctx, view.width, state, ui.time);
     }
-    drawModeBadge(ctx, view.width, ui.devMode);
-    // 개발자 모드면 오른쪽 스탯 패널(폭 270)에 가리지 않게 그 왼쪽에
-    if (ui.ping !== undefined) drawPing(ctx, ui.devMode ? view.width - 285 : view.width, ui.ping);
   }
 
   /** 화면 좌표가 미니맵 위면 그 월드 좌표, 아니면 null (clamp: 미니맵 밖이어도 가장 가까운 지점) */
@@ -173,7 +173,7 @@ export function createRenderer(canvas) {
     return minimapToWorld(minimapLayout(view.width, view.height), minimapMap, sx, sy, clamp);
   }
 
-  return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, plateEffects, itemFx, recallArrivals, banner };
+  return { render, pickMinimap, camera, clickMarker, damageNumbers, combatLog, flashEffects, plateEffects, itemFx, recallArrivals, banner, killFeed };
 }
 
 /** 시작 카운트다운 (5-1): 가운데 큰 숫자와 "파랑 닉네임 vs 빨강 닉네임" */
@@ -246,22 +246,6 @@ function drawRespawnCountdown(ctx, width, height, me) {
   ctx.textBaseline = 'alphabetic';
 }
 
-/** 온라인: 핑(ms) 표시 (right 기준 오른쪽 위, 모드 표시 아래). 80 미만 초록, 150 미만 노랑, 그 이상 빨강 */
-function drawPing(ctx, width, ping) {
-  const text = ping === null ? '핑 …' : `핑 ${ping}ms`;
-  const color = ping === null ? '#aaa' : ping < 80 ? '#6fdc6f' : ping < 150 ? '#ffd84a' : '#ff6b6b';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  const w = ctx.measureText(text).width + 16;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(width - 10 - w, 42, w, 22);
-  ctx.fillStyle = color;
-  ctx.fillText(text, width - 18, 53);
-  ctx.textAlign = 'start';
-  ctx.textBaseline = 'alphabetic';
-}
-
 /** 화면 위쪽 가운데 계속 떠 있는 안내 (예: 재접속 대기) */
 function drawNotice(ctx, width, text) {
   ctx.font = 'bold 18px sans-serif';
@@ -269,7 +253,7 @@ function drawNotice(ctx, width, text) {
   ctx.textBaseline = 'middle';
   const w = ctx.measureText(text).width + 40;
   ctx.fillStyle = 'rgba(90, 20, 20, 0.85)';
-  ctx.fillRect(width / 2 - w / 2, 82, w, 36); // 위쪽 경기 정보(5-2) 아래
+  ctx.fillRect(width / 2 - w / 2, 82, w, 36);
   ctx.fillStyle = '#fff';
   ctx.fillText(text, width / 2, 100);
   ctx.textAlign = 'start';

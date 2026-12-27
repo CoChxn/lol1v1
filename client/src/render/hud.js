@@ -346,23 +346,21 @@ function drawItems(ctx, player) {
   for (let i = 0; i < SHOP.slots; i++) {
     drawItem(ctx, left + (i % 3) * (slot + gap), -RIGHT.h + 10 + Math.floor(i / 3) * (slot + gap), slot, player, i);
   }
-  // 골드 (왼쪽)와 CS (오른쪽)
+  // 골드 (동전과 숫자를 가운데로)
+  const gold = Math.floor(player.gold ?? 0).toLocaleString('en-US');
+  ctx.font = uiFont(16, 700);
+  const coinX = RIGHT.x + RIGHT.w / 2 - (20 + ctx.measureText(gold).width) / 2;
   const y = -16;
-  const coin = ctx.createRadialGradient(left + 5, y - 2, 0, left + 7, y, 7);
+  const coin = ctx.createRadialGradient(coinX + 5, y - 2, 0, coinX + 7, y, 7);
   coin.addColorStop(0, '#fff3b0');
   coin.addColorStop(1, '#d19a28');
   ctx.beginPath();
-  ctx.arc(left + 7, y, 6.5, 0, Math.PI * 2);
+  ctx.arc(coinX + 7, y, 6.5, 0, Math.PI * 2);
   ctx.fillStyle = coin;
   ctx.fill();
   ctx.textAlign = 'left';
-  ctx.font = uiFont(16, 700);
   ctx.fillStyle = UI.coin;
-  ctx.fillText(Math.floor(player.gold ?? 0).toLocaleString('en-US'), left + 20, y + 1);
-  ctx.textAlign = 'right';
-  ctx.font = uiFont(12, 600);
-  ctx.fillStyle = UI.textDim;
-  ctx.fillText(`CS ${player.cs ?? 0}`, left + slot * 3 + gap * 2, y + 1);
+  ctx.fillText(gold, coinX + 20, y + 1);
 }
 
 function drawItem(ctx, x, y, size, player, index) {

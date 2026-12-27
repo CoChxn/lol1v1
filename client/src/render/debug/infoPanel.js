@@ -72,17 +72,6 @@ export function drawInfoPanel(ctx, state, myId, { fps, combatLog, net }) {
   return y; // 정보 패널 아래 끝 (대상 정보창을 그 아래에 둔다)
 }
 
-/** 오른쪽 위 모드 표시 */
-export function drawModeBadge(ctx, width, devMode) {
-  ctx.font = devMode ? 'bold 14px monospace' : '12px sans-serif';
-  const text = devMode ? 'DEV' : 'F2: 개발자 모드';
-  const w = ctx.measureText(text).width + 16;
-  ctx.fillStyle = devMode ? 'rgba(255, 80, 80, 0.85)' : 'rgba(0, 0, 0, 0.35)';
-  ctx.fillRect(width - w - 10, 10, w, 24);
-  ctx.fillStyle = devMode ? '#fff' : 'rgba(255, 255, 255, 0.6)';
-  ctx.fillText(text, width - w - 2, 27);
-}
-
 /** 일시정지·느리게 표시 (화면 위 가운데) */
 export function drawTimeBanner(ctx, width, state, { paused, scale }) {
   if (!paused && scale === 1) return;
@@ -90,7 +79,7 @@ export function drawTimeBanner(ctx, width, state, { paused, scale }) {
   ctx.font = 'bold 18px sans-serif';
   const w = ctx.measureText(text).width + 30;
   ctx.fillStyle = paused ? 'rgba(200, 60, 60, 0.85)' : 'rgba(60, 100, 200, 0.85)';
-  ctx.fillRect(width / 2 - w / 2, 82, w, 34); // 위쪽 경기 정보(5-2) 아래
+  ctx.fillRect(width / 2 - w / 2, 82, w, 34);
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
   ctx.fillText(text, width / 2, 105);

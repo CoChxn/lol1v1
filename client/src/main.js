@@ -65,7 +65,8 @@ const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const devMode = createDevMode();
 // 개발자 모드: 연습 모드, 또는 개발용 서버의 온라인 게임에서만. 시간 조절(일시정지·배속)은 연습 모드에서만
-const devActive = () => devMode.isEnabled() && (isPractice() || (isOnlineGame() && serverAllowsDebug));
+const canDevMode = () => isPractice() || (isOnlineGame() && serverAllowsDebug);
+const devActive = () => devMode.isEnabled() && canDevMode();
 const timeControl = createTimeControl(() => isPractice() && devMode.isEnabled());
 const settings = createSettings();
 // 설정 창 (Esc): 게임 탭의 항복·메뉴로 나가기는 아래 함수로
@@ -280,6 +281,7 @@ function resetGame(rule = state.match?.rule) {
   pendingInputs = [];
   resultShownFor = null;
   selectedId = null;
+  renderer.killFeed.clear();
 }
 
 /** 상대 ID: 연습은 허수아비, 온라인은 다른 플레이어 */
@@ -398,7 +400,7 @@ startLoop({
     const view = viewOf(state);
     const prevView = viewOf(prevState);
     lastView = view;
-    renderer.render(prevView, view, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.roster ?? latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : view, fogOff: seeAll, scoreboard: inputControl.isScoreboardOpen(), targetId: selectedId });
+    renderer.render(prevView, view, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), canDevMode: canDevMode(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.roster ?? latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : view, fogOff: seeAll, scoreboard: inputControl.isScoreboardOpen(), targetId: selectedId });
     // 대상이 사라지면(미니언 죽음·포탑 파괴·게임이 바뀜) 정보창을 닫는다
     if (selectedId && !findUnit(isOnlineGame() ? hudState() : view, selectedId)) selectedId = null;
     checkMatchEnd();
@@ -440,10 +442,11 @@ function handleEvents(events) {
     if (ev.type === 'gold' && ev.targetId === myId) renderer.damageNumbers.add(ev, { x: ev.x, y: ev.y + (ev.plate ? 10 : -50) });
     if (ev.type === 'plateBroken') renderer.plateEffects.add(ev); // 포탑 방패 깨짐
     if (ev.type === 'levelUp' && target) renderer.damageNumbers.add(ev, { x: target.x, y: target.y - target.gameplayRadius - 60 });
-    // 챔피언 처치: 내가 처치했거나 처치당했을 때 알림
+    // 챔피언 처치·포탑 파괴: 오른쪽 위 처치 알림 (UI-2), 내가 처치했거나 처치당했으면 가운데에도 크게
+    renderer.killFeed.add(ev, state);
     if (ev.type === 'championKill') {
-      if (ev.killerId === myId) renderer.banner.show('적 처치!', '#ffd84a');
-      else if (ev.victimId === myId) renderer.banner.show('처치당했습니다', '#ff8080');
+      if (ev.killerId === myId) renderer.banner.show('적을 처치했습니다!', '#ffd84a');
+      else if (ev.victimId === myId) renderer.banner.show(ev.killerId ? '처치당했습니다' : '처형당했습니다', '#ff8080');
     }
     if (ev.type === 'turretDestroyed') {
       const t = state.turrets?.[ev.turretId];
@@ -593,6 +596,7 @@ const connection = createConnection({
     opponentGone = false;
     roomClosedByServer = false;
     selectedId = null;
+    renderer.killFeed.clear();
     if (seeAll && data.allowDebug) connection.setSeeAll(true); // 새 게임에도 시야 전체 보기 유지 (개발용 서버)
     reconnecting = false;
     opponentOfflineUntil = null;
