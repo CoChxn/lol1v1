@@ -75,6 +75,7 @@ const settingsPanel = createSettingsPanel(settings, {
   onSurrender: () => surrenderWithConfirm(),
   canLeave: () => isPractice() || isOnlineGame(),
   onLeave: () => leaveToMenu(),
+  closeShop: () => shop.isOpen() && (shop.close(), true),
 });
 const cameraControl = createCameraControl({ camera: renderer.camera, canvas, settings, isDevMode: devActive, isMenuOpen: () => settingsPanel.isOpen() });
 

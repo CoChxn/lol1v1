@@ -5,7 +5,7 @@
 // - 게임은 계속 진행되고, 창이 열려 있어도 이동·스킬 등 게임 조작은 그대로 된다
 // - 어디서든 열어 볼 수 있지만, 사고팔기는 진영 안이나 죽어 있을 때만 (판정은 shared/items.js)
 // - 검색: 이름·초성·줄임말. 검색칸에 글자를 치는 동안은 게임 키가 눌리지 않고, Enter나 검색칸 밖을 누르면 끝난다
-// - Esc는 설정 창만 연다. 닫기: P, ✕
+// - 닫기: Esc, P, ✕ (Esc는 상점이 닫혀 있을 때만 설정 창을 연다, ui/settingsPanel.js)
 // 아이템 칸(DOM)은 한 번만 만들고 매 프레임 모습만 바꾼다 (누르는 도중에 칸이 새로 만들어지지 않게)
 import { ITEMS, ITEM_TIERS, SHOP, getItem, itemBadge, purchasePlan, buyPlan, combineCost, buyBlockReason, canShop, canUndoShop, sellPrice, buildsInto } from '@lol1v1/shared';
 import { itemStatLines, itemMatches, ITEM_FILTERS } from '../render/itemIcon.js';
@@ -240,7 +240,7 @@ export function createShop({ onInput }) {
     if (e.target !== search) search.blur(); // 게임 화면을 누르면 다시 게임 키가 눌리게
   }, true);
   const closeBtn = el('button', 'close', '✕');
-  closeBtn.title = '닫기 (P)';
+  closeBtn.title = '닫기 (Esc)';
   closeBtn.onclick = () => close();
   head.append(el('h2', '', '상점'), where, search, closeBtn);
 
