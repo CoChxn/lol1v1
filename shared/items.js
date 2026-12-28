@@ -7,6 +7,7 @@
 // - 사고팔 수 있는 때: 우리 진영 회복 범위(RECALL.fountainRadius) 안, 또는 죽어 있을 때 (canShop)
 // - 조합: 갖고 있는 하위 아이템은 재료로 쓰이고 그 값만큼 싸진다. 하위의 하위도 같다
 // - 되돌리기(undo): 구매·판매를 마지막 것부터 취소한다. 상점 범위를 벗어나거나, 피해를 주고받거나, 부활하면 지워진다
+// - 재료 구매(buyPlan, buyToward): 골드가 모자란 아이템을 사면 아직 없는 재료 중 살 수 있는 것을 비싼 것부터 산다. 되돌리기 한 번에 모두 취소
 // - 관통력(%)·둔화 저항·강인함은 여러 개면 곱으로 쌓인다 (MULTIPLY_STATS): 13%와 40% → 1 − 0.87 × 0.6 = 47.8%
 // - 같이 가질 수 없는 아이템: 같은 groups(주문 검, 관통력)는 하나만, 완성(legendary) 아이템은 종류마다 하나만, 장화는 하나만
 // - 처치 중첩(takedown): 상대 챔피언을 처치할 때마다 능력치가 오른다 (player.itemStacks { 번호: 중첩 }). 팔면 사라지지만 다시 사면 이어진다
@@ -339,6 +340,51 @@ export function buyBlockReason(player, id, map) {
   return null;
 }
 
+/** 아이템을 만드는 데 아직 없는 재료들 (재료의 재료까지, 그 아이템 자신은 빼고) */
+function missingParts(items, id) {
+  const left = [...items];
+  const out = [];
+  const walk = (itemId) => {
+    for (const c of getItem(itemId).from ?? []) {
+      const slot = left.indexOf(c);
+      if (slot >= 0) left[slot] = 0;
+      else {
+        out.push(c);
+        walk(c);
+      }
+    }
+  };
+  walk(id);
+  return out;
+}
+
+/**
+ * 구매를 눌렀을 때 실제로 사는 것 (UI-5b). 골드가 모자라면 아직 없는 재료 중 살 수 있는 것을 비싼 것부터 산다
+ * @returns {{ items: number[], cost: number, reason: string|null }}  items: 차례로 살 아이템 (비었으면 reason이 살 수 없는 이유)
+ */
+export function buyPlan(player, id, map) {
+  const reason = buyBlockReason(player, id, map);
+  if (!reason) return { items: [Number(id)], cost: purchasePlan(player.items, id).cost, reason: null };
+  const short = reason === 'gold' || (reason === 'slots' && (player.gold ?? 0) + EPSILON < purchasePlan(player.items, id).cost); // 칸이 가득 차도 가진 재료를 합치는 것은 살 수 있다
+  const out = { items: [], cost: 0, reason };
+  if (!short || getItem(id).stackable) return out;
+  const trial = { ...player };
+  for (;;) {
+    const next = missingParts(trial.items, id)
+      .sort((a, b) => getItem(b).cost - getItem(a).cost)
+      .find((c) => !buyBlockReason(trial, c, map));
+    if (!next) break;
+    const { cost, items } = purchasePlan(trial.items, next);
+    items[items.indexOf(0)] = next;
+    trial.items = items;
+    trial.gold -= cost;
+    out.items.push(next);
+    out.cost += cost;
+  }
+  if (out.items.length) out.reason = null;
+  return out;
+}
+
 /** 되돌릴 구매·판매가 있는지 (서버가 보낸 상태에는 canUndo로 온다) */
 export function canUndoShop(player, map) {
   return (!!player.canUndo || player.shopUndo?.length > 0) && canShop(player, map);
@@ -416,6 +462,14 @@ export function buyItem(player, id, map) {
   return true;
 }
 
+/** 구매, 골드가 모자라면 재료 구매. 하나라도 샀으면 true. 함께 산 것은 되돌리기 한 번에 모두 취소된다 */
+export function buyToward(player, id, map) {
+  const first = player.shopUndo.length;
+  for (const itemId of buyPlan(player, id, map).items) buyItem(player, itemId, map);
+  player.shopUndo = player.shopUndo.map((u, i) => (i > first ? { ...u, linked: true } : u));
+  return player.shopUndo.length > first;
+}
+
 /** 판매. id: 그 칸에 있다고 본 아이템 (다르면 팔지 않는다: 늦게 도착한 입력이 다른 아이템을 팔지 않게) */
 export function sellItem(player, slot, id, map) {
   const have = player.items[slot];
@@ -439,6 +493,7 @@ export function undoShop(player, map) {
   if (!player.dead && hp > 0) player.hp = Math.min(player.maxHp, Math.max(1, hp - last.hpDiff));
   if (!player.dead) player.mana = Math.min(player.maxMana, Math.max(0, mana - last.manaDiff));
   player.shopUndo = player.shopUndo.slice(0, -1);
+  if (last.linked) undoShop(player, map); // 한 번에 산 재료는 모두
   return true;
 }
 
@@ -479,7 +534,7 @@ export const SHOP_INPUTS = ['buy', 'sell', 'undo'];
 
 /** 상점 입력 처리: { type: 'buy', itemId } | { type: 'sell', slot, itemId } | { type: 'undo' } */
 export function handleShopInput(player, input, map) {
-  if (input.type === 'buy') return buyItem(player, input.itemId, map);
+  if (input.type === 'buy') return buyToward(player, input.itemId, map);
   if (input.type === 'sell') return sellItem(player, input.slot, input.itemId, map);
   if (input.type === 'undo') return undoShop(player, map);
   return false;

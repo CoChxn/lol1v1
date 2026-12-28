@@ -23,7 +23,7 @@ import { HOMEGUARD, homeguardEnd } from '../homeguard.js';
 import { plateGold } from '../plates.js';
 import { CC, applyCC, ccDuration } from '../cc.js';
 import { applyDamage, addShield, heal, totalShield } from '../combat.js';
-import { ITEMS, ITEM_TIERS, getItem, combineCost, sellPrice, purchasePlan, buyBlockReason, buyItem, sellItem, undoShop, addTakedownStacks } from '../items.js';
+import { ITEMS, ITEM_TIERS, getItem, combineCost, sellPrice, purchasePlan, buyBlockReason, buyPlan, buyItem, sellItem, undoShop, addTakedownStacks } from '../items.js';
 import { applyItemOnHit, onAbilityCast, tickItemEffects, itemAttackSpeed, clearItemState, onMinionKill, updateZones } from '../itemEffects.js';
 import { computeMoveSpeed } from '../movement.js';
 import { totalHpRegen, totalManaRegen } from '../regen.js';
@@ -3465,6 +3465,40 @@ try {
   ok(reason({ items: [1028, 1028, 1028, 1028, 1028, 1028] }, 1011) === null, '칸이 가득해도 재료를 쓰는 조합은 되어야 합니다');
   ok(reason({ x: spawn.x + 5000, y: spawn.y - 5000 }, 1036) === 'range', '진영 밖에서 살 수 있습니다');
   ok(reason({ x: spawn.x + 5000, y: spawn.y - 5000, dead: true, hp: 0 }, 1036) === null, '죽어 있을 때 살 수 없습니다');
+
+  // 재료 구매 (UI-5b): 골드가 모자라면 살 수 있는 재료를 비싼 것부터. 되돌리기 한 번에 모두 취소
+  const part = (over, id) => {
+    const start = make(over);
+    const plan = buyPlan(me(start), id, q0.map);
+    const after = send(start, buy(id));
+    eq(me(after).gold, me(start).gold - plan.cost, `${getItem(id).name} 재료 구매 골드`);
+    if (plan.items.length) {
+      const undone = send(after, { type: 'undo' });
+      eq(me(undone).gold, me(start).gold, '재료 구매를 한 번에 되돌린 골드');
+      ok(me(undone).items.join() === me(start).items.join() && !me(undone).shopUndo.length, '재료 구매가 한 번에 되돌려지지 않습니다');
+    }
+    return `${plan.items.join()}|${filled(after)}|${plan.reason ?? ''}`;
+  };
+  const expect = (got, want) => ok(got === want, `재료 구매: ${got} (기대 ${want})`);
+  expect(part({ gold: 1300, items: [2420, 0, 0, 0, 0, 0] }, 3157), '1058|2420,1058|'); // 존야: 큰 지팡이
+  expect(part({ gold: 1700, items: [2420, 0, 0, 0, 0, 0] }, 3157), '3157|3157|'); // 충분하면 그대로 완성
+  expect(part({ gold: 850 }, 3157), '1052,1052|1052,1052|'); // 고서 둘, 남은 50으로는 못 산다
+  expect(part({ gold: 3249 }, 3157), '2420,1058|2420,1058|'); // 비싼 것부터 여러 개
+  expect(part({ gold: 100 }, 3157), '||gold');
+  expect(part({ gold: 500 }, 1036), '1036|1036|');
+  expect(part({ gold: 100 }, 1036), '||gold'); // 재료가 없는 아이템
+  expect(part({ gold: 500, items: [1036, 1036, 1036, 1036, 1036, 1036] }, 3157), '|1036,1036,1036,1036,1036,1036|slots'); // 칸이 가득
+  expect(part({ gold: 900, items: [1028, 1036, 1036, 1036, 1036, 1036] }, 3083), '1011|1011,1036,1036,1036,1036,1036|'); // 가득 차도 가진 재료를 합치는 것은 된다
+  expect(part({ gold: 1000, items: [3006, 0, 0, 0, 0, 0] }, 3020), '|3006|boots'); // 골드 말고 다른 이유면 재료도 안 산다
+  expect(part({ gold: 1300, items: [3157, 0, 0, 0, 0, 0] }, 3157), '|3157|unique');
+  ok(buyPlan({ ...me(make({ gold: 1300 })), x: spawn.x + 5000, y: spawn.y - 5000 }, 3157, q0.map).reason === 'range', '진영 밖에서 재료를 살 수 있습니다');
+  for (const id of Object.keys(ITEMS).map(Number)) {
+    if (ITEMS[id].hidden) continue;
+    for (const gold of [0, 700, 1500, 2500]) {
+      const plan = buyPlan(me(make({ gold })), id, q0.map);
+      ok(plan.cost <= gold && (plan.items.length > 0) === !plan.reason, `${getItem(id).name} ${gold}골드: ${JSON.stringify(plan)}`);
+    }
+  }
 
   // 체력: 사면 지금 체력도 오르고, 팔면 넘치는 만큼만 깎인다. 되돌리기로 체력을 채울 수 없다
   const p = { ...me(make({ hp: 300 })) };

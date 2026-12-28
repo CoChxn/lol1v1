@@ -8,7 +8,7 @@ import { startLoop } from './game/loop.js';
 import { createRenderer } from './render/renderer.js';
 import { setupInput } from './input.js';
 import { createShop } from './ui/shop.js';
-import { pickLevelButton, pickShopArea, pickHud } from './render/hud.js';
+import { pickLevelButton, pickShopArea, pickGoal, pickHud } from './render/hud.js';
 import { findUnit } from './render/targetPanel.js';
 import { createDevMode } from './dev/devMode.js';
 import { createStatPanel } from './dev/statPanel.js';
@@ -325,6 +325,8 @@ const inputControl = setupInput(canvas, {
   pickShopArea,
   pickHud,
   onToggleShop: () => inGameScreen() && shop.toggle(),
+  pickGoal,
+  onGoal: (clear) => inGameScreen() && (clear ? shop.clearGoal() : shop.showGoal()),
   pickMinimap: (sx, sy, clamp) => renderer.pickMinimap(sx, sy, clamp),
   onMinimapPan: (x, y) => cameraControl.minimapPan(x, y),
   onMinimapRelease: () => cameraControl.minimapRelease(),
@@ -400,11 +402,11 @@ startLoop({
     const view = viewOf(state);
     const prevView = viewOf(prevState);
     lastView = view;
-    renderer.render(prevView, view, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), canDevMode: canDevMode(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.roster ?? latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : view, fogOff: seeAll, scoreboard: inputControl.isScoreboardOpen(), targetId: selectedId });
+    renderer.render(prevView, view, drawAlpha, myId, { attackMoveMode: inputControl.isAttackMoveMode(), devMode: devActive(), canDevMode: canDevMode(), time: timeControl.status(), aim: inputControl.getAim(), cameraControl, net, hud: isOnlineGame() ? latestState?.players[myId] : null, ping: isOnlineGame() ? connection.ping() : undefined, notice: isOnlineGame() ? onlineNotice() : null, countdown: onlineCountdown() > 0 ? { remaining: onlineCountdown(), players: latestState.roster ?? latestState.players, rule: latestState.match?.rule } : null, matchState: isOnlineGame() ? latestState : view, fogOff: seeAll, scoreboard: inputControl.isScoreboardOpen(), targetId: selectedId, goal: shop.goal() });
     // 대상이 사라지면(미니언 죽음·포탑 파괴·게임이 바뀜) 정보창을 닫는다
     if (selectedId && !findUnit(isOnlineGame() ? hudState() : view, selectedId)) selectedId = null;
     checkMatchEnd();
-    shop.update(inGameScreen() ? hudState().players[myId] ?? null : null, state.map);
+    shop.update(inGameScreen() ? hudState().players[myId] ?? null : null, state.map, hudState().time);
   },
 });
 

@@ -143,7 +143,7 @@ export function createRenderer(canvas) {
     ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
     // 하단 HUD: 온라인이면 가장 최근에 받은 내 상태(ui.hud) — 쿨타임·마나가 보간 지연 없이 보인다
     const hudMe = ui.hud ?? me;
-    if (hudMe) drawHud(ctx, view.width, view.height, hudMe);
+    if (hudMe) drawHud(ctx, view.width, view.height, hudMe, ui.goal);
     // 미니맵 (오른쪽 아래)
     minimapMap = state.map;
     drawMinimap(ctx, minimapLayout(view.width, view.height), state, myId, camera, fogSources);

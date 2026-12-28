@@ -1,12 +1,13 @@
 // 상점 창 (UI-5): P 키나 아래쪽 골드·아이템 칸 클릭으로 화면 왼쪽에 열고 닫는다.
 // - 왼쪽 띠: 물약·장화 (분류와 상관없이 늘 보인다). 가운데: 분류 버튼과 등급별 목록. 오른쪽: 상위 아이템, 조합 트리, 능력치. 아래: 내 아이템, 판매, 되돌리기, 골드, 구매
+// - 골드가 모자라면 살 수 있는 재료를 산다 (shared/items.js의 buyPlan). 목표 아이템은 하단 골드 옆에 보인다 (이 화면에만 있는 값)
 // - 아이템 좌클릭: 오른쪽에 정보, 우클릭·더블클릭: 바로 구매. 내 아이템 칸 우클릭: 판매
 // - 게임은 계속 진행되고, 창이 열려 있어도 이동·스킬 등 게임 조작은 그대로 된다
 // - 어디서든 열어 볼 수 있지만, 사고팔기는 진영 안이나 죽어 있을 때만 (판정은 shared/items.js)
 // - 검색: 이름·초성·줄임말. 검색칸에 글자를 치는 동안은 게임 키가 눌리지 않고, Enter나 검색칸 밖을 누르면 끝난다
 // - Esc는 설정 창만 연다. 닫기: P, ✕
 // 아이템 칸(DOM)은 한 번만 만들고 매 프레임 모습만 바꾼다 (누르는 도중에 칸이 새로 만들어지지 않게)
-import { ITEMS, ITEM_TIERS, SHOP, getItem, itemBadge, purchasePlan, combineCost, buyBlockReason, canShop, canUndoShop, sellPrice, buildsInto } from '@lol1v1/shared';
+import { ITEMS, ITEM_TIERS, SHOP, getItem, itemBadge, purchasePlan, buyPlan, combineCost, buyBlockReason, canShop, canUndoShop, sellPrice, buildsInto } from '@lol1v1/shared';
 import { itemStatLines, itemMatches, ITEM_FILTERS } from '../render/itemIcon.js';
 import { itemIcon, drawIcon, drawGlyph } from '../render/icons.js';
 import { hudLayout, HUD_TOP } from '../render/hud.js';
@@ -87,6 +88,12 @@ const CSS = `
 .shop .title .cost { color: ${UI.coin}; }
 .shop .title s { margin-left: 6px; color: #7d745c; }
 .shop .title .more { font-size: 12px; color: ${UI.textDim}; }
+.shop button.aim { margin-bottom: 8px; padding: 5px 9px; font: ${uiFont(12, 600)}; color: ${UI.textDim}; background: none; border: 1px solid ${UI.gold}; border-radius: 0; cursor: pointer; }
+.shop button.aim:hover { color: #f0e6d2; border-color: ${UI.goldBright}; }
+.shop button.aim.on { color: #f0e6d2; background: #3a2f18; border-color: ${UI.goldBright}; }
+.shop .node > .tile.next .icon { border-color: #5cc4d8; box-shadow: 0 0 0 2px #5cc4d8; }
+.shop button.buy small { display: block; font: ${uiFont(11)}; color: #bfe8f0; }
+.shop button.buy small:empty { display: none; }
 .shop .stats { line-height: 1.65; color: #cfe0c8; }
 .shop .effects { margin-top: 6px; line-height: 1.55; }
 .shop .effects div { margin-bottom: 4px; }
@@ -161,12 +168,23 @@ export function createShop({ onInput }) {
   root.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const buy = (id) => {
-    if (me && !buyBlockReason(me, id, map)) onInput({ type: 'buy', itemId: id });
+    if (me && buyPlan(me, id, map).items.length) onInput({ type: 'buy', itemId: id });
   };
   const select = (id, slot = null) => {
     selected = id;
     selectedSlot = slot;
     refresh();
+  };
+
+  // 목표 아이템: 사거나, 새 게임이 시작되면 풀린다
+  let goal = null; // 아이템 번호
+  let goalOwned = 0; // 정할 때 갖고 있던 개수
+  let lastTime = 0;
+  const countOf = (id) => me.items.filter((i) => i === id).length;
+  const canAim = (id) => getItem(id).tier !== 'consumable' && !(getItem(id).tier === 'legendary' && me.items.includes(id));
+  const setGoal = (id) => {
+    goal = id;
+    goalOwned = id ? countOf(id) : 0;
   };
 
   // 더블클릭 구매: 첫 클릭으로 오른쪽 트리가 바뀌어 다른 칸이 그 자리에 와도, 처음 누른 아이템을 산다
@@ -280,6 +298,12 @@ export function createShop({ onInput }) {
   const fullCost = el('s');
   const more = el('span', 'more');
   const stackText = el('div', 'stats');
+  const aimBtn = el('button', 'aim');
+  aimBtn.onclick = () => {
+    setGoal(goal === selected ? null : selected);
+    aimBtn.blur();
+    refresh();
+  };
 
   function makeNode(id, depth) {
     const { node: tile, price } = makeTile(id, [48, 42][depth] ?? 30);
@@ -332,11 +356,12 @@ export function createShop({ onInput }) {
       row.append(rest);
       effects.appendChild(row);
     }
-    detail.append(into, treeBox, title, stats, stackText, effects);
+    detail.append(into, treeBox, title, aimBtn, stats, stackText, effects);
   }
 
   /** 트리의 가격과 가진 재료 표시. 재료를 쓰는 순서는 purchasePlan과 같다 */
-  function refreshTree() {
+  function refreshTree(buying) {
+    const next = [...buying]; // 구매를 누르면 살 재료
     const left = [...me.items];
     const walk = (n, state) => {
       if (state === 'need') {
@@ -350,6 +375,9 @@ export function createShop({ onInput }) {
       const price = combineCost(n.id) + below;
       n.tile.classList.toggle('owned', state === 'owned');
       n.tile.classList.toggle('used', state === 'used');
+      const at = state === 'need' ? next.indexOf(n.id) : -1;
+      if (at >= 0) next.splice(at, 1);
+      n.tile.classList.toggle('next', at >= 0);
       setText(n.price, state === 'owned' ? '보유' : state === 'used' ? '' : String(price));
       return state === 'owned' || state === 'used' ? 0 : price;
     };
@@ -385,7 +413,10 @@ export function createShop({ onInput }) {
   };
   const sellBtn = button('act', '판매', () => me && sell(sellSlot()));
   const undoBtn = button('act', '되돌리기', () => onInput({ type: 'undo' }));
-  const buyBtn = button('buy', '구매', () => buy(selected));
+  const buyBtn = button('buy', '', () => buy(selected));
+  const buyLabel = el('span');
+  const buyParts = el('small');
+  buyBtn.append(buyLabel, buyParts);
   const gold = el('span', 'gold');
   const hint = el('div', 'hint');
   hint.innerHTML = '우클릭·더블클릭: 구매<br>내 아이템 우클릭: 판매';
@@ -423,7 +454,9 @@ export function createShop({ onInput }) {
     if (!me) return;
     fit();
     buildDetail();
-    refreshTree();
+    const plan = buyPlan(me, selected, map);
+    const parts = plan.items[0] !== selected ? plan.items : []; // 재료만 살 때
+    refreshTree(parts);
     const inShop = canShop(me, map);
     setText(gold, Math.floor(me.gold ?? 0).toLocaleString('en-US'));
     setText(where, inShop ? '구매할 수 있어요' : '진영으로 돌아가면 살 수 있어요');
@@ -437,9 +470,12 @@ export function createShop({ onInput }) {
     setText(fullCost, price < item.cost ? String(item.cost) : '');
     setText(more, `${item.from ? ` · 조합 ${combineCost(selected)}` : ''} · 판매 ${sellPrice(selected)}`);
     setText(stackText, item.takedown || item.effects?.reap || item.stacking ? `지금 ${Math.round(Math.min(item.stacking?.max ?? Infinity, me.itemStacks?.[item.stacking?.key ?? selected] ?? 0))}번` : '');
-    const reason = buyBlockReason(me, selected, map);
-    buyBtn.disabled = !!reason;
-    setText(buyBtn, reason ? REASONS[reason] : '구매');
+    buyBtn.disabled = !!plan.reason;
+    setText(buyLabel, plan.reason ? REASONS[plan.reason] : parts.length ? '재료 구매' : '구매');
+    setText(buyParts, parts.length ? `${getItem(parts[0]).name}${parts.length > 1 ? ` 외 ${parts.length - 1}개` : ''} · ${plan.cost}` : '');
+    aimBtn.style.display = canAim(selected) ? '' : 'none';
+    aimBtn.classList.toggle('on', goal === selected);
+    setText(aimBtn, goal === selected ? '★ 목표 아이템 (해제)' : '☆ 목표로 정하기');
 
     const selling = sellSlot();
     slots.forEach((s, i) => {
@@ -470,10 +506,27 @@ export function createShop({ onInput }) {
       root.classList.toggle('open');
       refresh();
     },
+    /** 목표 아이템과 모은 정도 (하단 HUD가 그린다). 없으면 null */
+    goal() {
+      if (!me || !goal) return null;
+      const lack = Math.max(0, purchasePlan(me.items, goal).cost - (me.gold ?? 0));
+      return { id: goal, progress: 1 - lack / getItem(goal).cost };
+    },
+    clearGoal() {
+      goal = null;
+    },
+    /** 상점을 열고 목표 아이템을 보여 준다 */
+    showGoal() {
+      if (!me || !goal) return;
+      root.classList.add('open');
+      select(goal);
+    },
     /** 매 프레임: 내 최신 상태로 갱신. me가 없으면(게임 화면이 아니면) 닫는다 */
-    update(player, gameMap) {
+    update(player, gameMap, time = 0) {
       me = player;
       map = gameMap;
+      if (!me || time < lastTime - 1 || (goal && countOf(goal) > goalOwned)) goal = null;
+      lastTime = time;
       if (!me) close();
       else if (isOpen()) refresh();
     },

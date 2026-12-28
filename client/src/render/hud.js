@@ -20,6 +20,7 @@ const STATS = { x: 0, w: 160, h: 104 };
 const PORT = { cx: 186, r: 57, up: 58 }; // 초상화 가운데와 바깥 반지름
 const MID = { x: 230, w: 424, h: HUD_H, pad: 24 };
 const RIGHT = { x: 652, w: 154, h: 126, slot: 40, gap: 4 };
+const GOAL = { x: RIGHT.x + RIGHT.w - 38, y: -30, size: 28 }; // 목표 아이템 (골드 오른쪽)
 const SKILL = 58;
 const PASSIVE = 40;
 const SUMMONER = 48;
@@ -40,6 +41,7 @@ export function hudLayout(width, height) {
 }
 
 let layout = null; // 마지막으로 그린 위치 (클릭 판정용)
+let goalShown = false; // 목표 아이템을 그렸는지
 let levelButtons = []; // 마지막으로 그린 "+" 버튼 (HUD 좌표)
 
 /** 화면 좌표 → HUD 좌표 (y는 아래 끝이 0, 위로 갈수록 음수) */
@@ -58,6 +60,12 @@ export function pickShopArea(sx, sy) {
   return !!p && inBox(p, RIGHT.x, -RIGHT.h, RIGHT.w, RIGHT.h);
 }
 
+/** 화면 좌표가 골드 옆 목표 아이템 위인지 */
+export function pickGoal(sx, sy) {
+  const p = toHud(sx, sy);
+  return !!p && goalShown && inBox(p, GOAL.x, GOAL.y, GOAL.size, GOAL.size);
+}
+
 /** 화면 좌표가 HUD 판 위인지 (땅 클릭으로 보내지 않게) */
 export function pickHud(sx, sy) {
   const p = toHud(sx, sy);
@@ -71,8 +79,8 @@ export function pickHud(sx, sy) {
   );
 }
 
-/** HUD 그리기 (화면 고정 좌표에서) */
-export function drawHud(ctx, width, height, player) {
+/** HUD 그리기 (화면 고정 좌표에서). goal: 목표 아이템 { id, progress: 0~1 } */
+export function drawHud(ctx, width, height, player, goal = null) {
   layout = hudLayout(width, height);
   levelButtons = [];
   ctx.save();
@@ -86,7 +94,9 @@ export function drawHud(ctx, width, height, player) {
   drawPortraitCircle(ctx, player);
   drawSkills(ctx, player);
   drawBars(ctx, player);
-  drawItems(ctx, player);
+  drawItems(ctx, player, goal);
+  goalShown = !!goal;
+  if (goal) drawGoal(ctx, goal);
   drawEffects(ctx, player);
   ctx.restore();
 }
@@ -341,7 +351,24 @@ function bar(ctx, x, y, w, value, max, colors, right, shield = 0) {
 }
 
 // --- 아이템·골드 ---
-function drawItems(ctx, player) {
+/** 목표 아이템: 그림과, 가진 재료 + 골드만큼 위쪽 가운데에서 시계 방향으로 차는 금색 테두리 */
+function drawGoal(ctx, { id, progress }) {
+  const { x, y, size } = GOAL;
+  drawIcon(ctx, itemIcon(id), x + 3, y + 3, size - 6);
+  const s = size - 3;
+  const ring = new Path2D(`M${x + size / 2} ${y + 1.5}h${s / 2}v${s}h${-s}v${-s}h${s / 2}`);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = UI.slotEdge;
+  ctx.stroke(ring);
+  if (progress <= 0) return;
+  ctx.save();
+  ctx.setLineDash([s * 4 * Math.min(1, progress), s * 8]);
+  ctx.strokeStyle = UI.coin;
+  ctx.stroke(ring);
+  ctx.restore();
+}
+
+function drawItems(ctx, player, goal) {
   const { slot, gap } = RIGHT;
   const left = RIGHT.x + (RIGHT.w - slot * 3 - gap * 2) / 2;
   for (let i = 0; i < SHOP.slots; i++) {
@@ -350,7 +377,7 @@ function drawItems(ctx, player) {
   // 골드 (동전과 숫자를 가운데로)
   const gold = Math.floor(player.gold ?? 0).toLocaleString('en-US');
   ctx.font = uiFont(16, 700);
-  const coinX = RIGHT.x + RIGHT.w / 2 - (20 + ctx.measureText(gold).width) / 2;
+  const coinX = RIGHT.x + (goal ? RIGHT.w - GOAL.size : RIGHT.w) / 2 - (20 + ctx.measureText(gold).width) / 2;
   const y = -16;
   const coin = ctx.createRadialGradient(coinX + 5, y - 2, 0, coinX + 7, y, 7);
   coin.addColorStop(0, '#fff3b0');

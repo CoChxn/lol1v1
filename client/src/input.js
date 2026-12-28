@@ -41,6 +41,8 @@
  * @param {(sx: number, sy: number) => boolean} [opts.pickHud]  그 화면 위치가 하단 HUD 위인지 (클릭이 땅으로 가지 않는다)
  * @param {(slot: number) => number|null} [opts.usableItem]  그 칸의 쓸 수 있는 아이템 번호
  * @param {() => void} [opts.onToggleShop]  상점 열기/닫기
+ * @param {(sx: number, sy: number) => boolean} [opts.pickGoal]  그 화면 위치가 목표 아이템인지
+ * @param {(clear: boolean) => void} [opts.onGoal]  목표 아이템 좌클릭(false: 상점에서 보기)·우클릭(true: 해제)
  * @returns {{ isAttackMoveMode: () => boolean, getAim: () => ({ skill: string, x: number, y: number } | null) }}
  */
 export function setupInput(
@@ -58,6 +60,8 @@ export function setupInput(
     pickHud = () => false,
     usableItem = () => null,
     onToggleShop = () => {},
+    pickGoal = () => false,
+    onGoal = () => {},
     pickMinimap = () => null,
     onMinimapPan = () => {},
     onMinimapRelease = () => {},
@@ -159,6 +163,7 @@ export function setupInput(
     if (e.button === 2 && onHud) {
       cancelAim(); // HUD 위 우클릭: 이동하지 않고 조준만 취소
       attackMoveMode = false;
+      if (pickGoal(e.clientX, e.clientY)) onGoal(true);
     } else if (e.button === 2) {
       attackMoveMode = false;
       cancelAim(); // 우클릭(이동·공격 명령): 스킬 조준 취소
@@ -172,6 +177,8 @@ export function setupInput(
     } else if (e.button === 0 && pickLevelButton(e.clientX, e.clientY)) {
       // 스킬 올리기 "+" 버튼 (조준 중이어도 시전하지 않는다)
       onInput({ type: 'levelSkill', skill: pickLevelButton(e.clientX, e.clientY) });
+    } else if (e.button === 0 && pickGoal(e.clientX, e.clientY)) {
+      onGoal(false);
     } else if (e.button === 0 && pickShopArea(e.clientX, e.clientY)) {
       onToggleShop();
     } else if (onHud) {
