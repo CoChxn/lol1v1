@@ -1,14 +1,15 @@
 // 포탑 그리기: 팀 색 큰 원 + 체력바. 파괴되면 회색 잔해.
 // [개발자 모드] 공격 사거리 원, 지형 원, 대상 선, 피해 증가(%), 공격 상태(포착·선딜레이·쿨다운)와 진행 바.
 import { drawMarkIcons } from './players.js';
+import { UI, uiFont, vertical, outlinedText } from './theme.js';
 import { TURRET } from '@lol1v1/shared';
 
 const TEAM_COLORS = {
-  blue: { body: '#2f6fe0', ring: '#9cc2ff', bar: '#4a90ff' },
-  red: { body: '#d94040', ring: '#ffb0b0', bar: '#ff4d4d' },
+  blue: { body: '#2f6fe0', ring: '#9cc2ff' },
+  red: { body: '#d94040', ring: '#ffb0b0' },
 };
 const BAR_WIDTH = 140;
-const BAR_HEIGHT = 10;
+const BAR_HEIGHT = 12;
 
 const NO_ROTATION = (wx, wy, fn) => fn(wx, wy);
 
@@ -55,15 +56,12 @@ export function drawTurrets(ctx, state) {
 export function drawTurretBars(ctx, state, upright = NO_ROTATION) {
   for (const t of Object.values(state.turrets ?? {})) {
     if (t.destroyed) continue;
-    const c = TEAM_COLORS[t.team];
     upright(t.x, t.y, (x, y) => {
       const left = Math.round(x - BAR_WIDTH / 2);
       const top = Math.round(y - t.gameplayRadius - 30);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+      ctx.fillStyle = 'rgba(4, 7, 11, 0.92)';
       ctx.fillRect(left - 2, top - 2, BAR_WIDTH + 4, BAR_HEIGHT + 4);
-      ctx.fillStyle = '#2a2a2a';
-      ctx.fillRect(left, top, BAR_WIDTH, BAR_HEIGHT);
-      ctx.fillStyle = c.bar;
+      ctx.fillStyle = vertical(ctx, top, BAR_HEIGHT, UI.teamBar[t.team]);
       ctx.fillRect(left, top, BAR_WIDTH * Math.max(0, t.hp / t.maxHp), BAR_HEIGHT);
       // 방패 5칸 눈금: 남은 칸의 경계는 밝게, 깨진 칸의 경계는 어둡게
       TURRET.plates.breakAt.forEach((at, i, all) => {
@@ -77,10 +75,9 @@ export function drawTurretBars(ctx, state, upright = NO_ROTATION) {
         ctx.lineWidth = 2;
         ctx.strokeRect(left - 2, top - 2, BAR_WIDTH + 4, BAR_HEIGHT + 4);
       }
-      ctx.font = 'bold 12px sans-serif';
+      ctx.font = uiFont(12, 700);
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#fff';
-      ctx.fillText(`${Math.ceil(t.hp)}`, x, top - 4);
+      outlinedText(ctx, `${Math.ceil(t.hp)}`, x, top - 6, UI.text);
       ctx.textAlign = 'start';
       drawMarkIcons(ctx, t.marks, x, top - 34); // 포탑에 붙은 표식 (레인저 W 등)
     });

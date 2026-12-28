@@ -17,6 +17,8 @@ export const UI = {
   slotEdge: '#2b3440',
   blue: '#6fb0ff',
   red: '#ff6e6a',
+  enemyHp: ['#ff7a70', '#b02a2a'], // 적 챔피언 체력
+  teamBar: { blue: ['#74b0ff', '#2f6fd8'], red: ['#ff7f78', '#c23636'] }, // 미니언·포탑 체력
 };
 
 export const uiFont = (size, weight = 400) => `${weight} ${size}px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;

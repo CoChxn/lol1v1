@@ -1,66 +1,69 @@
-// 캐릭터 머리 위 표시: 닉네임, 체력바(보호막 포함), 마나바.
+// 캐릭터 머리 위 표시 (UI-3, 롤 배치): 닉네임 | 레벨 칸 + 체력바(보호막 포함)·마나바.
 import { totalShield } from '@lol1v1/shared';
+import { UI, uiFont, vertical, outlinedText } from './theme.js';
 
-const BAR_WIDTH = 80;
-const HP_HEIGHT = 9;
+const LEVEL_WIDTH = 22;
+const BAR_WIDTH = 108;
+const HP_HEIGHT = 12;
 const MANA_HEIGHT = 4;
-const HP_TICK = 100; // 체력바 눈금 간격
+const HEIGHT = HP_HEIGHT + 1 + MANA_HEIGHT;
+const HP_TICK = 100; // 짧은 눈금 간격
+const HP_BIG_TICK = 1000; // 굵은 눈금 간격
 
-const HP_COLORS = {
-  me: '#4cd964',
-  blue: '#4a90ff',
-  red: '#ff4d4d',
-};
+/** 체력 눈금 [{ at: 0~1, big }]. 짧은 눈금이 2픽셀보다 촘촘해지면 굵은 눈금만 */
+export function hpTicks(full, width = BAR_WIDTH) {
+  if (!(full > 0)) return [];
+  const step = (width * HP_TICK) / full < 2 ? HP_BIG_TICK : HP_TICK;
+  const out = [];
+  for (let v = step; v < full; v += step) out.push({ at: v / full, big: v % HP_BIG_TICK === 0 });
+  return out;
+}
 
 /**
  * @param {number} x, y  캐릭터 중심(보간된 화면 위치)
  */
 export function drawOverhead(ctx, p, x, y, isMe) {
-  const left = Math.round(x - BAR_WIDTH / 2);
-  const hpTop = Math.round(y - p.gameplayRadius - 26);
-  const manaTop = hpTop + HP_HEIGHT + 1;
+  const total = LEVEL_WIDTH + BAR_WIDTH;
+  const x0 = Math.round(x - total / 2);
+  const left = x0 + LEVEL_WIDTH;
+  const top = Math.round(y - p.gameplayRadius - 30);
 
-  // 바 배경(테두리)
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-  ctx.fillRect(left - 2, hpTop - 2, BAR_WIDTH + 4, HP_HEIGHT + MANA_HEIGHT + 5);
+  // 바탕
+  ctx.fillStyle = 'rgba(4, 7, 11, 0.92)';
+  ctx.fillRect(x0 - 2, top - 2, total + 4, HEIGHT + 4);
 
-  // 체력
-  // 보호막은 체력 뒤에 흰색으로 이어 그린다. 합이 최대 체력을 넘으면 막대 전체가 그 합을 나타낸다 (롤과 같음)
+  // 레벨
+  ctx.fillStyle = '#16212e';
+  ctx.fillRect(x0, top, LEVEL_WIDTH - 2, HEIGHT);
+  ctx.font = uiFont(13, 800);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = UI[p.team] ?? UI.text;
+  ctx.fillText(String(p.level ?? 1), x0 + LEVEL_WIDTH / 2 - 1, top + HEIGHT / 2 + 1);
+
+  // 체력. 보호막은 체력 뒤에 이어 그리고, 합이 최대 체력을 넘으면 막대 전체가 그 합을 나타낸다 (롤과 같음)
   const shield = totalShield(p);
   const full = Math.max(p.maxHp, p.hp + shield);
-  const hpRatio = full > 0 ? p.hp / full : 0;
-  ctx.fillStyle = '#2a2a2a';
-  ctx.fillRect(left, hpTop, BAR_WIDTH, HP_HEIGHT);
-  ctx.fillStyle = isMe ? HP_COLORS.me : HP_COLORS[p.team];
-  ctx.fillRect(left, hpTop, BAR_WIDTH * hpRatio, HP_HEIGHT);
+  const hpWidth = full > 0 ? BAR_WIDTH * Math.max(0, p.hp / full) : 0;
+  ctx.fillStyle = vertical(ctx, top, HP_HEIGHT, isMe ? UI.hp : UI.enemyHp);
+  ctx.fillRect(left, top, hpWidth, HP_HEIGHT);
   if (shield > 0) {
     ctx.fillStyle = p.shields.every((s) => s.type === 'magic') ? '#b98cff' : '#f2f5fa'; // 마법 피해만 막는 보호막은 보라
-    ctx.fillRect(left + BAR_WIDTH * hpRatio, hpTop, (BAR_WIDTH * shield) / full, HP_HEIGHT);
+    ctx.fillRect(left + hpWidth, top, (BAR_WIDTH * shield) / full, HP_HEIGHT);
   }
 
-  // 체력 눈금
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-  for (let v = HP_TICK; v < full; v += HP_TICK) {
-    const tx = left + Math.round((v / full) * BAR_WIDTH);
-    ctx.fillRect(tx, hpTop, 1, HP_HEIGHT);
-  }
+  // 체력 눈금: 100마다 짧게, 1000마다 굵게
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+  for (const { at, big } of hpTicks(full)) ctx.fillRect(left + Math.round(at * BAR_WIDTH), top, big ? 2 : 1, big ? HP_HEIGHT : HP_HEIGHT * 0.55);
 
   // 마나
-  const manaRatio = p.maxMana > 0 ? p.mana / p.maxMana : 0;
-  ctx.fillStyle = '#2a2a2a';
-  ctx.fillRect(left, manaTop, BAR_WIDTH, MANA_HEIGHT);
-  ctx.fillStyle = '#3d7bff';
-  ctx.fillRect(left, manaTop, BAR_WIDTH * manaRatio, MANA_HEIGHT);
+  const manaRatio = p.maxMana > 0 ? Math.min(1, Math.max(0, p.mana / p.maxMana)) : 0;
+  ctx.fillStyle = UI.mana[0];
+  ctx.fillRect(left, top + HP_HEIGHT + 1, BAR_WIDTH * manaRatio, MANA_HEIGHT);
 
-  // 닉네임
-  ctx.font = 'bold 13px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-  ctx.strokeText(p.name, x, hpTop - 4);
-  ctx.fillStyle = '#fff';
-  ctx.fillText(p.name, x, hpTop - 4);
+  // 닉네임 (팀 색)
+  ctx.font = uiFont(13, 700);
+  outlinedText(ctx, p.name, x, top - 11, UI[p.team] ?? UI.text);
   ctx.textAlign = 'start';
   ctx.textBaseline = 'alphabetic';
 }

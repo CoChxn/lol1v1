@@ -4,6 +4,7 @@ import { minimapLayout, worldToMinimap, minimapToWorld, MINIMAP_SIZE, MINIMAP_MA
 import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1/shared';
 import { scoreboardRows } from '../src/render/scoreboard.js';
 import { targetInfo } from '../src/render/targetPanel.js';
+import { hpTicks } from '../src/render/overhead.js';
 import { hudLayout, activeEffects, HUD_W } from '../src/render/hud.js';
 import { matchHudInfo } from '../src/render/matchHud.js';
 import { feedEntry } from '../src/render/killFeed.js';
@@ -160,6 +161,7 @@ try {
   // 0과 없는 값은 다르다: 챔피언 주문력 0, 미니언 방어력·마법 저항력 0은 null이 아니라 0
   if (me.stats.ap !== 0 || mi.stats.armor !== 0 || mi.stats.mr !== 0) throw new Error('값이 0인데 없는 값(null)으로 나옵니다');
   if (tu.level !== null || tu.stats.ms !== null || tu.mana !== null || !(tu.stats.ad > 0) || !(tu.stats.as > 0)) throw new Error('포탑 값이 다릅니다');
+  if ([me, op, mi, tu].map((i) => i.portrait).join() !== `champion,champion,${m.minionType},turret`) throw new Error('초상화 종류가 다릅니다');
   // 사라진 대상: 죽은 미니언, 부서진 포탑, 없는 ID
   const gone = { ...st, minions: { m1: { ...m, hp: 0 } }, turrets: { ...st.turrets, 'turret-red': { ...st.turrets['turret-red'], destroyed: true } } };
   if (targetInfo(gone, 'm1', 'me') || targetInfo(gone, 'turret-red', 'me') || targetInfo(st, 'nope', 'me')) throw new Error('사라진 대상의 정보가 남아 있습니다');
@@ -210,6 +212,17 @@ try {
   console.log('✓ 하단 HUD (창 크기 5가지에서 미니맵과 안 겹침, 걸린 효과 묶기, 아이템·스킬 그림)');
 } catch (e) {
   fail(`하단 HUD: ${e.message}`);
+}
+
+// 머리 위 체력바 눈금 (UI-3): 100마다 짧게, 1000마다 굵게
+try {
+  const t = hpTicks(2100, 108);
+  if (t.length !== 20 || t.filter((k) => k.big).length !== 2 || !near(t[9].at, 1000 / 2100) || !t[9].big) throw new Error(`2100: ${JSON.stringify(t)}`);
+  if (hpTicks(600, 108).length !== 5 || hpTicks(0).length) throw new Error('600 또는 0');
+  if (hpTicks(9000, 108).some((k) => !k.big) || hpTicks(9000, 108).length !== 8) throw new Error('체력이 아주 많으면 굵은 눈금만');
+  console.log('✓ 머리 위 체력바 눈금 (100·1000마다)');
+} catch (e) {
+  fail(`체력바 눈금: ${e.message}`);
 }
 
 // 오른쪽 위 경기 정보와 처치 알림 (UI-2): 안 보이는 상대도 공개 값으로

@@ -2,6 +2,7 @@
 // 롤 공식 그림은 쓰지 않는다.
 // 도형 하나 = [경로, { fill?: false 면 채우지 않음, line?: 선 두께, color?: 바탕색 대신 쓸 색 }]
 import { getItem } from '@lol1v1/shared';
+import { UI } from './theme.js';
 
 const SHADE = 'rgba(0, 0, 0, 0.4)';
 const LIGHT = 'rgba(255, 255, 255, 0.6)';
@@ -27,6 +28,8 @@ const GLYPHS = {
   drop: [['M32 6Q52 32 50 42 46 57 32 58 18 57 14 42 12 32 32 6Z'], ['M22 42Q24 50 32 51', line(4, LIGHT)]],
   minion: [['M32 6Q52 8 52 32L44 40H20L12 32Q12 8 32 6Z'], ['M14 58Q16 44 32 44 48 44 50 58Z'], ['M23 28 29 31M41 28 35 31', line(4, '#111')]],
   tower: [['M14 6H22V13H28V6H36V13H42V6H50V22L44 28V48H50V58H14V48H20V28L14 22Z'], ['M32 32V42', line(6, '#111')]],
+  caster: [['M32 2 50 30H14Z'], ['M14 34H50Q48 48 40 50H24Q16 48 14 34Z'], ['M14 60Q18 52 32 52 46 52 50 60Z'], ['M24 41H28M36 41H40', line(5, '#111')]],
+  cannon: [['M10 40 40 14 52 28 24 50Z'], [circle(20, 48, 11)], [circle(20, 48, 4), { color: '#111' }], ['M44 10 56 24', line(6)]],
   crown: [['M8 18 22 30 32 10 42 30 56 18 50 52H14Z']],
   // 스킬 (챔피언마다)
   resonance: [[circle(32, 32, 9)], [circle(32, 32, 18), line(4)], [circle(32, 32, 27), line(3)]],
@@ -186,4 +189,25 @@ export function drawPortrait(ctx, team, x, y, size, dead = false) {
     g.strokeStyle = '#e8cf8a';
     g.stroke(new Path2D('M32 9V20'));
   });
+}
+
+const UNIT_GLYPHS = { melee: 'minion', caster: 'caster', cannon: 'cannon', turret: 'tower' };
+const UNIT_COLORS = { blue: '#4f93f0', red: '#ee5a55' };
+
+/** 유닛 초상화: 챔피언은 그림, 미니언·포탑은 팀 색 칸에 종류 그림 */
+export function drawUnitPortrait(ctx, kind, team, x, y, size, dead = false) {
+  if (UNIT_GLYPHS[kind]) drawIcon(ctx, [UNIT_GLYPHS[kind], UNIT_COLORS[team] ?? '#8a9098'], x, y, size);
+  else drawPortrait(ctx, team, x, y, size, dead);
+}
+
+/** 아이템 칸 하나 (그림만). id가 없으면 빈 칸, missing이면 아이템이 없는 유닛의 더 어두운 칸 */
+export function drawItemTile(ctx, id, x, y, size, missing = false) {
+  if (id) drawIcon(ctx, itemIcon(id), x, y, size);
+  else {
+    ctx.fillStyle = missing ? '#090e15' : UI.slot;
+    ctx.fillRect(x, y, size, size);
+  }
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = id ? (getItem(id)?.tier === 'legendary' ? '#d9a441' : '#6b5630') : missing ? '#161d27' : UI.slotEdge;
+  ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
 }
