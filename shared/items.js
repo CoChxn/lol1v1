@@ -234,11 +234,11 @@ export const SHOP = {
 // 상점에서 보여 주는 순서와 이름
 export const ITEM_TIERS = [
   ['consumable', '소모품'],
-  ['starter', '시작'],
-  ['basic', '기본'],
+  ['starter', '시작 아이템'],
+  ['basic', '기본 아이템'],
   ['boots', '장화'],
-  ['epic', '중간'],
-  ['legendary', '완성'],
+  ['epic', '서사급 아이템'],
+  ['legendary', '전설급 아이템'],
 ];
 
 // 아이템 능력치 → player에서 바뀌는 값

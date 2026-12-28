@@ -3,6 +3,7 @@
 // 도형 하나 = [경로, { fill?: false 면 채우지 않음, line?: 선 두께, color?: 바탕색 대신 쓸 색 }]
 import { getItem } from '@lol1v1/shared';
 import { UI } from './theme.js';
+import { ITEM_ART } from './itemArt.js';
 
 const SHADE = 'rgba(0, 0, 0, 0.4)';
 const LIGHT = 'rgba(255, 255, 255, 0.6)';
@@ -43,6 +44,8 @@ const GLYPHS = {
   snail: [['M32 8V56M12 20 52 44M52 20 12 44', line(6)]],
 };
 
+for (const id in ITEM_ART) GLYPHS[`item${id}`] = ITEM_ART[id][1];
+
 // 챔피언 스킬 그림 [모양, 색]. 없는 챔피언·스킬은 기본 그림
 const SKILL_ICONS = {
   ranger: { P: ['resonance', '#e2b93f'], Q: ['arrow', '#4fb0ff'], W: ['orb', '#b06cff'], E: ['bolt', '#ffe06a'], R: ['wave', '#ff7b4a'] },
@@ -53,7 +56,7 @@ const SUMMONER_ICONS = { flash: ['flash', '#ffd84a'] };
 export const skillIcon = (championId, key) => SKILL_ICONS[championId]?.[key] ?? DEFAULT_SKILL;
 export const summonerIcon = (spell) => SUMMONER_ICONS[spell] ?? DEFAULT_SKILL;
 
-// 아이템 그림: 이름에 맞는 모양이 먼저, 없으면 가장 앞선 능력치 (색은 언제나 능력치)
+// 아이템 그림: 전용 그림(itemArt.js)이 있으면 그것, 없으면 이름에 맞는 모양이 먼저, 없으면 가장 앞선 능력치 (색은 언제나 능력치)
 const BY_NAME = [
   [/물약|영약/, 'potion'],
   [/모래시계/, 'hourglass'],
@@ -83,6 +86,7 @@ const GLYPH_COLORS = { potion: '#e0475a', hourglass: '#f0c750', fire: '#f07a3c' 
 
 /** 아이템 그림 [모양, 색] */
 export function itemIcon(id) {
+  if (ITEM_ART[id]) return [`item${id}`, ITEM_ART[id][0]];
   const item = getItem(id);
   const stats = item?.stats ?? {};
   const glyph = BY_NAME.find(([re]) => re.test(item?.name ?? ''))?.[1] ?? BY_STAT.find(([s]) => stats[s])?.[1] ?? 'gem';

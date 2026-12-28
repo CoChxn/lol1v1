@@ -26,6 +26,7 @@ const SUMMONER = 48;
 const GAP = 10;
 const PLUS = 26;
 const SKILL_UP = 122; // 스킬 칸 위쪽 높이
+export const HUD_TOP = SKILL_UP + PLUS + 20; // "+" 버튼까지 포함한 높이 (상점 창이 이만큼 비운다)
 const GEAR = 46; // 미니맵 왼쪽 설정 버튼 자리
 
 /** 창 크기 → HUD 위치와 배율 { x, bottom, scale } */

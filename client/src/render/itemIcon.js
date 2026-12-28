@@ -1,36 +1,5 @@
-// 상점 창(ui/shop.js)의 아이템 표시: 아이콘(임시: 색 + 두 글자), 능력치 글자.
-// 하단 HUD·대상 정보창·점수판은 그림 아이콘을 쓴다 (icons.js). 상점도 UI-5에서 바꾼다
+// 아이템을 글자로 나타내는 방법: 능력치·효과 설명, 상점의 분류와 검색. (그림은 icons.js, itemArt.js)
 import { getItem } from '@lol1v1/shared';
-
-// 아이콘 색: 아이템 능력치 중 이 순서로 처음 있는 것
-const COLORS = [
-  ['lifeSteal', '#a33a4a'],
-  ['omnivamp', '#a33a4a'],
-  ['critChance', '#c2473a'],
-  ['lethality', '#7d3b2e'],
-  ['armorPen', '#7d3b2e'],
-  ['magicPen', '#8a3fa0'],
-  ['magicPenFlat', '#8a3fa0'],
-  ['attackDamage', '#b8692c'],
-  ['abilityPower', '#6a4bc0'],
-  ['tenacity', '#3f7f9c'],
-  ['attackSpeed', '#a08a2a'],
-  ['armor', '#8a7440'],
-  ['magicResist', '#3c6fb0'],
-  ['slowResist', '#3f7f9c'],
-  ['maxHp', '#3a8a4a'],
-  ['maxMana', '#2f6fc0'],
-  ['manaRegenBase', '#4a86b8'],
-  ['hpRegenBase', '#4a9a6a'],
-  ['abilityHaste', '#5a7f8c'],
-  ['moveSpeed', '#6b6f78'],
-];
-
-// 앞 두 글자가 어색하거나 겹치는 것
-const SHORT = { 1055: '도검', 1056: '도반', 1054: '도방', 1038: 'BF', 1029: '천', 1086: '도활', 3020: '마신', 1052: '증폭', 3057: '광휘', 3006: '광군', 3091: '마최', 3153: '몰왕', 6662: '얼건', 2510: '황새', 3078: '삼위',
-  // 4-3b ~ 4-7
-  1033: '망토', 2139: '마영', 2138: '강영', 2140: '분영', 2003: '물약', 2031: '충전', 2523: 'C44', 3145: '교류', 3146: '총검', 3152: '벨트', 3084: '강심', 2517: '갈망', 2502: '절망', 2512: '악화', 3003: '대천', 3040: '포옹',
-  4646: '쇄도', 3139: '시미', 6664: '공광', 3179: '그검', 4645: '그불', 6673: '철갑', 2420: '팔목', 3077: '티아', 3074: '굶히', 6698: '불히', 3748: '거히', 6631: '발분' };
 
 const percent = (v) => `${Math.round(v * 1000) / 10}%`;
 const STAT_TEXT = {
@@ -59,9 +28,6 @@ const STAT_TEXT = {
   summonerHaste: (v) => `소환사 주문 가속 +${v}`,
   attackReduction: (v) => `받는 평타 피해 -${percent(v)} (포탑 제외)`,
 };
-
-export const itemShort = (id) => SHORT[id] ?? getItem(id)?.name.slice(0, 2) ?? '?';
-export const itemColor = (id) => COLORS.find(([stat]) => getItem(id)?.stats[stat])?.[1] ?? '#555';
 
 const statLine = (stat, v) => STAT_TEXT[stat]?.(v) ?? `${stat} +${v}`;
 
@@ -213,26 +179,57 @@ const useLines = (use) => (use ? [`[사용: 1~6 키] ${USE_TEXT[use.kind](use)}$
 export const missingText = (item) => [...Object.keys(item.effects ?? {}).filter((k) => !PASSIVE_TEXT[k] && !OLD_EFFECTS.includes(k)), ...(item.use && !USE_TEXT[item.use.kind] ? [item.use.kind] : [])];
 const OLD_EFFECTS = ['onHit', 'spellblade', 'thirdHit', 'slowHit', 'rage', 'lightDark', 'hitSpeed', 'reap'];
 
-// 상점 분류 [이름, 이 능력치 중 하나라도 있으면 보인다]
+// 상점 분류 [이름, 이 능력치 중 하나라도 있으면 보인다, 그림]
 export const ITEM_FILTERS = [
-  ['전체', null],
-  ['공격력', ['attackDamage']],
-  ['주문력', ['abilityPower']],
-  ['공격속도', ['attackSpeed']],
-  ['치명타', ['critChance', 'critDamage']],
-  ['관통력', ['lethality', 'armorPen', 'magicPenFlat', 'magicPen']],
-  ['흡혈', ['lifeSteal', 'omnivamp']],
-  ['체력', ['maxHp', 'hpRegenBase']],
-  ['방어력', ['armor']],
-  ['마법 저항력', ['magicResist']],
-  ['마나', ['maxMana', 'manaRegenBase']],
-  ['스킬 가속', ['abilityHaste']],
-  ['이동속도', ['moveSpeed', 'moveSpeedPercent']],
+  ['전체', null, null],
+  ['공격력', ['attackDamage'], 'sword'],
+  ['주문력', ['abilityPower'], 'staff'],
+  ['공격속도', ['attackSpeed'], 'bow'],
+  ['치명타', ['critChance', 'critDamage'], 'crit'],
+  ['관통력', ['lethality', 'armorPen', 'magicPenFlat', 'magicPen'], 'arrow'],
+  ['흡혈', ['lifeSteal', 'omnivamp'], 'potion'],
+  ['체력', ['maxHp', 'hpRegenBase'], 'heart'],
+  ['방어력', ['armor'], 'shield'],
+  ['마법 저항력', ['magicResist'], 'gem'],
+  ['마나', ['maxMana', 'manaRegenBase'], 'drop'],
+  ['스킬 가속', ['abilityHaste'], 'hourglass'],
+  ['이동속도', ['moveSpeed', 'moveSpeedPercent'], 'boot'],
 ];
 
-/** 검색어(이름, 띄어쓰기 무시)와 분류에 모두 맞는지 */
+// 검색 줄임말 → 분류 이름 (그 분류의 아이템이 모두 나온다)
+const STAT_WORDS = { ad: '공격력', ap: '주문력', as: '공격속도', 공속: '공격속도', 치명: '치명타', 크리: '치명타', 관통: '관통력', 방관: '관통력', 마관: '관통력', 피흡: '흡혈', hp: '체력', 방어: '방어력', 마저: '마법 저항력', mp: '마나', 쿨감: '스킬 가속', 가속: '스킬 가속', 이속: '이동속도' };
+// 흔히 부르는 다른 이름
+const NICKNAMES = { 1038: '비에프', 1054: '도방', 1055: '도검', 1056: '도반', 1086: '도활', 3006: '광신', 3020: '마관신', 3026: '가엔 수천', 3031: '인피 무대', 3078: '트포', 3089: '데캡', 3091: '마최', 3135: '공지', 3153: '몰왕검', 6662: '얼건' };
+
+const INITIALS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const initialOf = (c) => INITIALS[Math.floor((c.charCodeAt(0) - 0xac00) / 588)]; // 한글 글자가 아니면 undefined
+const norm = (s) => s.replace(/\s/g, '').toLowerCase();
+
+/** 이름에 검색어가 들어 있는지. 초성(ㅈㅇ)은 그 자리 글자의 첫소리와 맞춰 보고, 초성으로 시작하면 단어 첫머리에서만 찾는다 */
+function nameMatches(name, query) {
+  const text = norm(name);
+  const starts = new Set(); // 단어가 시작하는 자리 (띄어쓰기를 뺀 글자에서)
+  let at = 0;
+  for (const word of name.split(/\s+/)) {
+    starts.add(at);
+    at += word.length;
+  }
+  for (let i = 0; i + query.length <= text.length; i++) {
+    if (INITIALS.includes(query[0]) && !starts.has(i)) continue;
+    if ([...query].every((c, k) => text[i + k] === c || initialOf(text[i + k]) === c)) return true;
+  }
+  return false;
+}
+
+/** 검색어(이름·초성·줄임말, 띄어쓰기 무시)와 분류에 모두 맞는지 */
 export function itemMatches(id, query, stats) {
   const item = getItem(id);
-  const norm = (s) => s.replace(/\s/g, '').toLowerCase();
-  return norm(item.name).includes(norm(query)) && (!stats || stats.some((s) => item.stats[s]));
+  const has = (list) => !list || list.some((s) => item.stats[s]);
+  if (!has(stats)) return false;
+  const q = norm(query);
+  if (!q) return true;
+  if (nameMatches(item.name, q) || (NICKNAMES[id] ?? '').split(' ').some((n) => n && n.startsWith(q))) return true;
+  const word = Object.hasOwn(STAT_WORDS, q) ? STAT_WORDS[q] : q;
+  const filter = ITEM_FILTERS.find(([label, list]) => list && norm(label) === norm(word));
+  return !!filter && has(filter[1]);
 }

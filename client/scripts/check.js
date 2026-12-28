@@ -10,7 +10,7 @@ import { matchHudInfo } from '../src/render/matchHud.js';
 import { feedEntry } from '../src/render/killFeed.js';
 import { itemIcon, skillIcon, hasGlyph } from '../src/render/icons.js';
 import { createCombatLog } from '../src/render/debug/combatLog.js';
-import { itemStatLines, missingText } from '../src/render/itemIcon.js';
+import { itemStatLines, missingText, itemMatches, ITEM_FILTERS } from '../src/render/itemIcon.js';
 import { createMinion, ITEMS } from '@lol1v1/shared';
 
 let failed = false;
@@ -212,6 +212,30 @@ try {
   console.log('✓ 하단 HUD (창 크기 5가지에서 미니맵과 안 겹침, 걸린 효과 묶기, 아이템·스킬 그림)');
 } catch (e) {
   fail(`하단 HUD: ${e.message}`);
+}
+
+// 상점 검색 (UI-5): 이름, 초성, 줄임말
+try {
+  const find = (q, stats) => Object.keys(ITEMS).map(Number).filter((id) => itemMatches(id, q, stats));
+  const same = (q, names) => {
+    const got = find(q).map((id) => ITEMS[id].name).sort().join();
+    if (got !== [...names].sort().join()) throw new Error(`"${q}" → ${got}`);
+  };
+  same('존야', ['존야의 모래시계']);
+  same('ㅈㅇㅇㅁㄹ', ['존야의 모래시계']);
+  same('존ㅇ', ['존야의 모래시계']);
+  same('죽음모자', ['라바돈의 죽음모자']);
+  same('몰왕검', ['몰락한 왕의 검']);
+  same('없는이름', []);
+  if (find('').length !== Object.keys(ITEMS).length) throw new Error('빈 검색어');
+  const ap = find('', ['abilityPower']).length;
+  if (!ap || find('AP').length !== ap || find('주문력').length !== ap) throw new Error('ap');
+  if (find('존야', ['attackDamage']).length) throw new Error('분류와 함께 찾기');
+  if (find('constructor').length || find('(').length) throw new Error('이상한 검색어');
+  for (const [label, stats, glyph] of ITEM_FILTERS) if (stats && !hasGlyph(glyph)) throw new Error(`${label}: 그림이 없습니다`);
+  console.log('✓ 상점 검색 (이름, 초성, 줄임말, 분류)');
+} catch (e) {
+  fail(`상점 검색: ${e.message}`);
 }
 
 // 머리 위 체력바 눈금 (UI-3): 100마다 짧게, 1000마다 굵게
