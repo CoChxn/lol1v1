@@ -1,6 +1,6 @@
-// 아이템을 화면에 나타내는 방법: 아이콘(임시: 색 + 두 글자), 능력치 글자, 아이템 칸 그리기.
-// 상점 창(ui/shop.js), 대상 정보창, 점수판이 같이 쓴다. (내 하단 HUD는 그림 아이콘: icons.js)
-import { getItem, SHOP } from '@lol1v1/shared';
+// 상점 창(ui/shop.js)의 아이템 표시: 아이콘(임시: 색 + 두 글자), 능력치 글자.
+// 하단 HUD·대상 정보창·점수판은 그림 아이콘을 쓴다 (icons.js). 상점도 UI-5에서 바꾼다
+import { getItem } from '@lol1v1/shared';
 
 // 아이콘 색: 아이템 능력치 중 이 순서로 처음 있는 것
 const COLORS = [
@@ -235,30 +235,4 @@ export function itemMatches(id, query, stats) {
   const item = getItem(id);
   const norm = (s) => s.replace(/\s/g, '').toLowerCase();
   return norm(item.name).includes(norm(query)) && (!stats || stats.some((s) => item.stats[s]));
-}
-
-/**
- * 아이템 칸 그리기 (화면 고정 좌표). items가 없으면(미니언·포탑) 더 어두운 빈 칸
- * @param {{ size: number, gap: number, cols: number }} layout
- */
-export function drawItemSlots(ctx, x, y, items, { size, gap, cols }) {
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `bold ${Math.round(size * 0.42)}px sans-serif`;
-  for (let i = 0; i < SHOP.slots; i++) {
-    const sx = x + (i % cols) * (size + gap);
-    const sy = y + Math.floor(i / cols) * (size + gap);
-    const id = items?.[i];
-    ctx.fillStyle = id ? itemColor(id) : items ? '#1f242e' : '#151922';
-    ctx.fillRect(sx, sy, size, size);
-    ctx.strokeStyle = id ? '#c8aa6e' : items ? '#454a55' : '#20242c';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(sx + 0.5, sy + 0.5, size - 1, size - 1);
-    if (id) {
-      ctx.fillStyle = '#fff';
-      ctx.fillText(itemShort(id), sx + size / 2, sy + size / 2 + 1);
-    }
-  }
-  ctx.restore();
 }
