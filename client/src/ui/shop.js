@@ -12,6 +12,7 @@ import { itemStatLines, itemMatches, ITEM_FILTERS } from '../render/itemIcon.js'
 import { itemIcon, drawIcon, drawGlyph } from '../render/icons.js';
 import { hudLayout, HUD_TOP } from '../render/hud.js';
 import { UI, uiFont } from '../render/theme.js';
+import { el, setText, canvasOf } from './dom.js';
 
 const SIDE_W = 56; // 물약·장화 띠
 const WIN_W = 900;
@@ -115,29 +116,6 @@ const CSS = `
 `;
 
 const REASONS = { range: '진영에서만 살 수 있어요', gold: '골드가 부족해요', slots: '아이템 칸이 가득 찼어요', boots: '장화는 하나만 살 수 있어요', unique: '이미 갖고 있어요', group: '겹치는 효과가 있어요', noItem: '살 수 없어요', level: '9레벨부터 살 수 있어요', melee: '원거리 챔피언만 살 수 있어요', full: '더 가질 수 없어요' };
-
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-/** 값이 바뀔 때만 글자를 바꾼다 */
-function setText(e, text) {
-  if (e.textContent !== text) e.textContent = text;
-}
-
-/** size 크기의 그림판. 고해상도 화면에서도 또렷하게 두 배로 그린다 */
-function canvasOf(size, paint) {
-  const c = el('canvas');
-  c.width = c.height = size * 2;
-  c.style.width = c.style.height = `${size}px`;
-  const ctx = c.getContext('2d');
-  ctx.scale(2, 2);
-  paint(ctx);
-  return c;
-}
 
 /** 아이템 그림 칸 (테두리 포함 size + 2) */
 function iconOf(id, size) {
