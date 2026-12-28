@@ -1,18 +1,19 @@
 // 카메라 조작 (화면 쪽 기능, 게임 판정과 무관).
 // - 고정 모드(기본): 내 캐릭터에 딱 붙어서 즉시 따라감. 오프셋 적용
-//     진영별 오프셋: 캐릭터를 화면 가운데에서 우리 진영 쪽으로 화면 폭의 7.5%만큼(라인 방향) 비켜 둠 (적 쪽을 더 넓게)
+//     진영별 오프셋: 캐릭터를 화면 가운데에서 우리 진영 쪽으로 120만큼(라인 방향) 비켜 둠 (적 쪽을 더 넓게)
 //       파랑(왼쪽 아래 진영)이면 캐릭터가 왼쪽 아래, 빨강이면 오른쪽 위
 //     고정 오프셋: 진영과 상관없이 캐릭터를 화면 가운데에 둠
-// - 자유 모드: 마우스를 화면 끝 15픽셀 안에 대면 그 방향으로 이동
+// - 자유 모드: 마우스를 화면 끝에 대면 그 방향으로 이동
 // - Y: 고정 ↔ 자유 전환 (설정에 저장)
 // - Space / F1: 짧게 누르면 내 캐릭터로 한 번 이동, 누르고 있으면 계속 따라감
 // - 미니맵 좌클릭(3-7): 고정 모드는 누르고 있는 동안 그곳을 비추고(끌면 따라감) 떼면 내 캐릭터로,
 //     자유 모드는 그곳으로 옮기고 그대로 머문다
 // - 마우스 휠: 화면 가운데 기준 확대 (1.0 ~ 1.5배). 개발자 모드에서는 0.05 ~ 3배
 import { ZOOM_RANGE } from './settings.js';
+import { toView } from '../render/stage.js';
 
-export const EDGE_PAN_WIDTH = 15; // 화면 끝 감지 폭 (픽셀)
-const PER_SIDE_OFFSET = 0.075; // 화면 폭 대비 (가운데 고정과 이전 값 15%의 중간)
+export const EDGE_PAN_WIDTH = 15; // 화면 끝 감지 폭 (화면 좌표)
+const PER_SIDE_OFFSET = 120; // 화면 좌표. 16:9 화면 폭의 7.5% (창 비율이 달라도 같은 거리)
 const ZOOM_STEP = 1.1; // 휠 한 칸
 const DEV_ZOOM_RANGE = { min: 0.05, max: 3 };
 const MAX_FRAME_TIME = 0.1;
@@ -70,7 +71,7 @@ export function createCameraControl({ camera, canvas, settings, isDevMode, isMen
   });
 
   window.addEventListener('mousemove', (e) => {
-    mouse = { x: e.clientX, y: e.clientY };
+    mouse = toView(e);
   });
   document.addEventListener('mouseleave', () => {
     mouse = null;
@@ -94,7 +95,7 @@ export function createCameraControl({ camera, canvas, settings, isDevMode, isMen
     if (offsetMode === 'fixed') return { x: focus.x, y: focus.y };
     // 진영별: 라인 방향(파랑 → 빨강)으로 적 쪽을 더 넓게
     const side = team === 'red' ? -1 : 1;
-    const dist = (side * camera.viewWidth * PER_SIDE_OFFSET) / camera.zoom;
+    const dist = (side * PER_SIDE_OFFSET) / camera.zoom;
     const dx = map.lane?.dirX ?? 1;
     const dy = map.lane?.dirY ?? 0;
     return { x: focus.x + dx * dist, y: focus.y + dy * dist };

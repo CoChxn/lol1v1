@@ -11,6 +11,7 @@ import { ITEMS, ITEM_TIERS, SHOP, getItem, itemBadge, purchasePlan, buyPlan, com
 import { itemStatLines, itemMatches, ITEM_FILTERS } from '../render/itemIcon.js';
 import { itemIcon, drawIcon, drawGlyph } from '../render/icons.js';
 import { hudLayout, HUD_TOP } from '../render/hud.js';
+import { getView } from '../render/stage.js';
 import { UI, uiFont } from '../render/theme.js';
 import { el, setText, canvasOf } from './dom.js';
 
@@ -24,7 +25,7 @@ const SIDE_TIERS = ['consumable', 'boots']; // 띠에 늘 보이는 종류 (목�
 const DOUBLE_CLICK = 350; // ms
 
 const CSS = `
-.shop { position: fixed; left: ${EDGE}px; top: ${EDGE}px; z-index: 15; display: none; gap: ${GAP}px; transform-origin: 0 0; color: ${UI.text}; font: ${uiFont(13)}; user-select: none; -webkit-user-select: none; }
+.shop { position: fixed; z-index: 15; display: none; gap: ${GAP}px; transform-origin: 0 0; color: ${UI.text}; font: ${uiFont(13)}; user-select: none; -webkit-user-select: none; }
 .shop.open { display: flex; }
 .shop, .shop * { box-sizing: border-box; }
 .shop canvas { display: block; }
@@ -408,16 +409,18 @@ export function createShop({ onInput }) {
   document.body.appendChild(root);
 
   /** 하단 HUD와 스킬 "+" 버튼을 가리지 않는 크기로. 낮은 창에서는 목록이 짧아지고, 더 작으면 전체를 줄인다 */
-  let sizeKey = '';
+  let fitted = null;
   function fit() {
-    const key = `${window.innerWidth}x${window.innerHeight}`;
-    if (key === sizeKey) return;
-    sizeKey = key;
-    const room = window.innerHeight - HUD_TOP * hudLayout(window.innerWidth, window.innerHeight).scale - EDGE - 6;
+    const view = getView();
+    if (view === fitted) return;
+    fitted = view;
+    const room = view.height - HUD_TOP * hudLayout(view.width, view.height).scale - EDGE - 6;
     const h = Math.min(MAX_H, Math.max(MIN_H, room));
-    const scale = Math.min(1, room / h, (window.innerWidth - EDGE * 2) / (SIDE_W + GAP + WIN_W));
+    const scale = Math.min(1, room / h, (view.width - EDGE * 2) / (SIDE_W + GAP + WIN_W));
     side.style.height = win.style.height = `${h}px`;
-    root.style.transform = scale < 1 ? `scale(${scale})` : '';
+    root.style.left = `${view.x + EDGE * view.scale}px`;
+    root.style.top = `${view.y + EDGE * view.scale}px`;
+    root.style.transform = `scale(${scale * view.scale})`;
   }
 
   function refreshTile(t) {

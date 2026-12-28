@@ -2,6 +2,7 @@
 import { drawZones } from './zones.js';
 import { createItemFx } from './itemFx.js';
 import { createCamera } from './camera.js';
+import { updateView } from './stage.js';
 import { drawArena, WALL_THICKNESS } from './arena.js';
 import { drawPlayers, drawPlayerBars, lerpPlayerPos } from './players.js';
 import { createClickMarker } from './clickMarker.js';
@@ -51,16 +52,20 @@ export function createRenderer(canvas) {
   let fps = 0;
   let fpsTimer = performance.now();
 
-  // 화면 크기: 좌표는 모두 창 크기(CSS 픽셀) 기준이고, 고해상도 화면(레티나 등)에서는 캔버스만 ratio배 촘촘하게 그린다
+  // 화면 크기: 좌표는 모두 세로 900인 게임 화면 기준이다 (render/stage.js).
+  // ratio: 게임 화면 1이 실제 몇 픽셀인지 (창에 맞춘 배율 × 고해상도 화면의 촘촘함)
   const view = { width: 0, height: 0, ratio: 1 };
   function resize() {
-    view.width = window.innerWidth;
-    view.height = window.innerHeight;
-    view.ratio = Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_PIXEL_RATIO);
+    const at = updateView();
+    view.width = at.width;
+    view.height = at.height;
+    view.ratio = at.scale * Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_PIXEL_RATIO);
     canvas.width = Math.round(view.width * view.ratio);
     canvas.height = Math.round(view.height * view.ratio);
-    canvas.style.width = `${view.width}px`;
-    canvas.style.height = `${view.height}px`;
+    canvas.style.left = `${at.x}px`;
+    canvas.style.top = `${at.y}px`;
+    canvas.style.width = `${view.width * at.scale}px`;
+    canvas.style.height = `${view.height * at.scale}px`;
     camera.setViewport(view.width, view.height, view.ratio);
   }
   window.addEventListener('resize', resize);

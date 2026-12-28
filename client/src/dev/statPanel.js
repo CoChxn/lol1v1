@@ -47,7 +47,7 @@ const CC_BUTTONS = [
 ];
 
 const CSS = `
-.dev-panel { position: fixed; top: 92px; right: 10px; width: 270px; max-height: calc(100vh - 248px); overflow-y: auto;
+.dev-panel { position: fixed; top: calc(var(--view-y) + 92px * var(--view-scale)); right: calc(var(--view-x) + 10px); width: 270px; max-height: calc(100vh - 2 * var(--view-y) - 248px * var(--view-scale)); overflow-y: auto;
   background: rgba(10, 14, 18, 0.88); color: #dde; font: 12px sans-serif; border: 1px solid #455; border-radius: 6px;
   padding: 8px 10px; box-sizing: border-box; user-select: none; }
 .dev-panel h3 { margin: 4px 0 6px; font-size: 13px; color: #fd8; }

@@ -102,7 +102,7 @@ const CSS = `
 .lobby .ring::before { content: ''; position: absolute; inset: 0; border: 4px solid ${UI.slotEdge}; border-top-color: ${UI.goldBright}; border-right-color: ${UI.goldBright}; border-radius: 50%; animation: lobby-spin 1.4s linear infinite; }
 @keyframes lobby-spin { to { transform: rotate(360deg); } }
 /* 이 화면들에서는 설정(⚙) 버튼이 맨 위 줄 오른쪽 끝으로 간다 (ui/settingsPanel.js의 버튼) */
-body.lobby-page .settings-btn { top: 14px; right: 32px; bottom: auto; width: 36px; height: 36px; }
+body.lobby-page .settings-btn { top: 14px; right: 32px; bottom: auto; transform: none; width: 36px; height: 36px; }
 `;
 
 const TEAM = { blue: '파랑', red: '빨강' };

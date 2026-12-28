@@ -5,6 +5,7 @@ import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1
 import { scoreboardRows } from '../src/render/scoreboard.js';
 import { targetInfo } from '../src/render/targetPanel.js';
 import { hpTicks } from '../src/render/overhead.js';
+import { viewLayout, windowToView } from '../src/render/stage.js';
 import { hudLayout, activeEffects, HUD_W } from '../src/render/hud.js';
 import { matchHudInfo } from '../src/render/matchHud.js';
 import { feedEntry } from '../src/render/killFeed.js';
@@ -267,6 +268,24 @@ try {
   console.log('✓ 경기 정보·처치 알림 (안 보이는 상대도 표시, 처형, 포탑 파괴)');
 } catch (e) {
   fail(`경기 정보·처치 알림: ${e.message}`);
+}
+
+try {
+  const size = (w, h) => {
+    const v = viewLayout(w, h);
+    return `${Math.round(v.width)}x${v.height}`;
+  };
+  for (const [w, h, want] of [[1440, 810, '1600x900'], [2560, 1440, '1600x900'], [1280, 800, '1440x900'], [3440, 1440, '2150x900'], [1024, 768, '1200x900'], [2560, 400, '2150x900'], [600, 1000, '1200x900']]) {
+    if (size(w, h) !== want) throw new Error(`${w}x${h} 창에서 ${size(w, h)}만큼 보입니다 (${want}이어야 함)`);
+    // 게임 화면이 창 안에 가운데로 들어간다
+    const v = viewLayout(w, h);
+    if (v.x < -1e-6 || v.y < -1e-6 || !near(v.x * 2 + v.width * v.scale, w, 1e-6) || !near(v.y * 2 + v.height * v.scale, h, 1e-6)) throw new Error(`${w}x${h} 창에서 화면이 가운데에 있지 않습니다`);
+    const p = windowToView(v, w / 2, h / 2);
+    if (!near(p.x, v.width / 2) || !near(p.y, 450)) throw new Error(`${w}x${h} 창에서 마우스 위치가 어긋납니다`);
+  }
+  console.log('✓ 화면 크기 (세로 900 고정, 가로 4:3 ~ 21:9, 여백, 마우스 위치)');
+} catch (e) {
+  fail(`화면 크기: ${e.message}`);
 }
 
 if (failed) {

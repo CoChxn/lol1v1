@@ -1,6 +1,6 @@
 // 카메라: 월드 좌표 ↔ 화면 좌표 변환. (화면 쪽 기능, 게임 판정과 무관)
 // - x, y: 화면 가운데에 보이는 월드 좌표
-// - zoom: 확대 배율 (1 = 월드 1이 화면 1픽셀, 1.5 = 1.5배 크게 보임)
+// - zoom: 확대 배율 (1 = 월드 1이 화면 좌표 1, 1.5 = 1.5배 크게 보임). 화면 좌표는 세로 900 기준 (stage.js)
 // - angle: 화면 회전 (기본 0 = 돌리지 않음). 아레나의 대각선 통로는 월드 안에 실제로 대각선으로 놓여 있다.
 // 어디를 볼지(모드·오프셋·이동)는 client/src/ui/cameraControl.js가 정한다.
 
@@ -18,9 +18,9 @@ export function createCamera(margin = 0, angle = VIEW_ANGLE) {
     y: 0,
     zoom: 1,
     angle,
-    viewWidth: 0, // 화면 크기 (픽셀)
+    viewWidth: 0, // 화면 크기 (화면 좌표)
     viewHeight: 0,
-    pixelRatio: 1, // 고해상도 화면에서 캔버스가 촘촘한 정도 (그릴 때만 쓴다. 좌표는 언제나 창 크기 기준)
+    pixelRatio: 1, // 화면 좌표 1이 캔버스 몇 픽셀인지 (그릴 때만 쓴다)
 
     setViewport(width, height, pixelRatio = 1) {
       cam.pixelRatio = pixelRatio;

@@ -19,6 +19,8 @@
 // - Tab (누르고 있는 동안): 점수판 (5-4). 게임 화면에서만, 브라우저의 Tab 포커스 이동은 막는다
 // - Alt+Q/W/E/R 또는 스킬 칸 위 "+" 좌클릭: 스킬 포인트로 스킬 올리기(levelSkill). 조준하지 않는다
 
+import { toView } from './render/stage.js';
+
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {object} opts
@@ -134,17 +136,25 @@ export function setupInput(
     canvas.style.cursor = pickEnemy(x, y) ? 'crosshair' : 'default';
   }
 
-  // 브라우저 우클릭 메뉴 차단
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // 브라우저 우클릭 메뉴 차단 (게임 화면과 그 바깥 여백)
+  window.addEventListener('contextmenu', (e) => {
+    if ([canvas, document.body, document.documentElement].includes(e.target)) e.preventDefault();
+  });
+
+  /** 마우스 위치 [x, y] (게임 화면 좌표) */
+  const at = (e) => {
+    const p = toView(e);
+    return [p.x, p.y];
+  };
 
   // 우클릭: 미니맵 위면 그 지점으로 이동, 적 위면 평타, 아니면 이동
   function sendRightClick(e) {
-    const mm = pickMinimap(e.clientX, e.clientY);
+    const mm = pickMinimap(...at(e));
     if (mm) {
       onInput({ type: 'move', x: mm.x, y: mm.y });
       return;
     }
-    const { x, y } = screenToWorld(e.clientX, e.clientY);
+    const { x, y } = screenToWorld(...at(e));
     const enemyId = pickEnemy(x, y);
     if (enemyId) onInput({ type: 'attack', targetId: enemyId });
     else onInput({ type: 'move', x, y });
@@ -152,61 +162,61 @@ export function setupInput(
 
   // 어택땅 좌클릭: 적 위면 평타, 아니면 어택땅
   function sendAttackMove(e) {
-    const { x, y } = screenToWorld(e.clientX, e.clientY);
+    const { x, y } = screenToWorld(...at(e));
     const enemyId = pickEnemy(x, y);
     if (enemyId) onInput({ type: 'attack', targetId: enemyId });
     else onInput({ type: 'attackMove', x, y });
   }
 
   canvas.addEventListener('mousedown', (e) => {
-    const onHud = pickHud(e.clientX, e.clientY);
+    const onHud = pickHud(...at(e));
     if (e.button === 2 && onHud) {
       cancelAim(); // HUD 위 우클릭: 이동하지 않고 조준만 취소
       attackMoveMode = false;
-      if (pickGoal(e.clientX, e.clientY)) onGoal(true);
+      if (pickGoal(...at(e))) onGoal(true);
     } else if (e.button === 2) {
       attackMoveMode = false;
       cancelAim(); // 우클릭(이동·공격 명령): 스킬 조준 취소
       rightHeld = true;
       sendRightClick(e);
-    } else if (e.button === 0 && pickMinimap(e.clientX, e.clientY)) {
+    } else if (e.button === 0 && pickMinimap(...at(e))) {
       // 미니맵 좌클릭: 카메라만 (조준·어택땅·시전 없음)
       minimapDrag = true;
-      const mm = pickMinimap(e.clientX, e.clientY);
+      const mm = pickMinimap(...at(e));
       onMinimapPan(mm.x, mm.y);
-    } else if (e.button === 0 && pickLevelButton(e.clientX, e.clientY)) {
+    } else if (e.button === 0 && pickLevelButton(...at(e))) {
       // 스킬 올리기 "+" 버튼 (조준 중이어도 시전하지 않는다)
-      onInput({ type: 'levelSkill', skill: pickLevelButton(e.clientX, e.clientY) });
-    } else if (e.button === 0 && pickGoal(e.clientX, e.clientY)) {
+      onInput({ type: 'levelSkill', skill: pickLevelButton(...at(e)) });
+    } else if (e.button === 0 && pickGoal(...at(e))) {
       onGoal(false);
-    } else if (e.button === 0 && pickShopArea(e.clientX, e.clientY)) {
+    } else if (e.button === 0 && pickShopArea(...at(e))) {
       onToggleShop();
     } else if (onHud) {
       // HUD의 나머지 부분: 아무 일도 없음 (뒤의 땅을 클릭하지 않는다)
     } else if (e.button === 0 && isDevMode() && (e.ctrlKey || e.shiftKey)) {
       // [개발자 모드] Ctrl+좌클릭: 허수아비 순간이동 / Shift+좌클릭: 내 캐릭터 순간이동
-      const { x, y } = screenToWorld(e.clientX, e.clientY);
+      const { x, y } = screenToWorld(...at(e));
       onInput({ type: 'debug', action: 'teleport', targetId: e.ctrlKey ? 'dummy' : undefined, x, y });
     } else if (e.button === 0 && aimingSkill) {
-      lastMouse = { x: e.clientX, y: e.clientY };
+      lastMouse = toView(e);
       castAimed();
     } else if (e.button === 0 && attackMoveMode) {
       attackMoveMode = false;
       sendAttackMove(e);
     } else if (e.button === 0) {
       // 일반 좌클릭: 유닛이면 대상 정보창, 빈 땅이면 닫기
-      const { x, y } = screenToWorld(e.clientX, e.clientY);
+      const { x, y } = screenToWorld(...at(e));
       onSelect(pickUnit(x, y));
     }
     updateCursor();
   });
 
   canvas.addEventListener('mousemove', (e) => {
-    lastMouse = { x: e.clientX, y: e.clientY };
+    lastMouse = toView(e);
     updateCursor();
     if (minimapDrag) {
       // 미니맵을 누른 채 끌면 카메라가 따라간다 (미니맵 밖으로 나가도 가장자리 기준)
-      const mm = pickMinimap(e.clientX, e.clientY, true);
+      const mm = pickMinimap(...at(e), true);
       if (mm) onMinimapPan(mm.x, mm.y);
     }
     // 우클릭을 누른 채 움직이면 명령을 계속 갱신 (LoL 방식). 서버 입력 보호(초당 메시지 수)에 걸리지 않게 초당 30번까지만

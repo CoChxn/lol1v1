@@ -6,7 +6,7 @@
 import { CAST_MODES, CAMERA_MODES, CAMERA_OFFSET_MODES, PAN_SPEED_RANGE } from './settings.js';
 
 const CSS = `
-.settings-btn { position: fixed; right: 244px; bottom: 16px; z-index: 25; width: 32px; height: 32px; padding: 0; background: #0a1420; color: #c9a860;
+.settings-btn { position: fixed; right: calc(var(--view-x) + 244px * var(--view-scale)); bottom: calc(var(--view-y) + 16px * var(--view-scale)); transform: scale(var(--view-scale)); transform-origin: 100% 100%; z-index: 25; width: 32px; height: 32px; padding: 0; background: #0a1420; color: #c9a860;
   border: 1px solid #7d6336; font: 20px/1 sans-serif; cursor: pointer; }
 .settings-btn:hover { background: #1b2a3a; }
 .settings-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); pointer-events: none;
