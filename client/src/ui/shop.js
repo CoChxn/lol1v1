@@ -42,8 +42,8 @@ const CSS = `
 .shop .head input::placeholder { color: #8a8068; }
 .shop .close { padding: 4px 6px; font-size: 17px; color: ${UI.goldBright}; background: none; border: none; cursor: pointer; }
 .shop .body { flex: 1; display: flex; min-height: 0; }
-.shop .filters { width: 78px; flex: none; display: flex; flex-direction: column; gap: 5px; padding: 8px 7px; overflow-y: auto; scrollbar-width: none; border-right: 1px solid #3a3222; }
-.shop .filters button { flex: 1 0 34px; max-height: 42px; display: grid; justify-items: center; align-content: center; gap: 1px; padding: 0; font: ${uiFont(10.5)}; white-space: nowrap; color: ${UI.textDim}; background: none; border: 1px solid ${UI.slotEdge}; cursor: pointer; }
+.shop .filters { width: 78px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 7px; overflow-y: auto; scrollbar-width: none; border-right: 1px solid #3a3222; }
+.shop .filters button { flex: 1 0 33px; min-height: 0; max-height: 42px; display: grid; justify-items: center; align-content: center; gap: 0; padding: 0; font: ${uiFont(10.5)}; line-height: 12px; white-space: nowrap; color: ${UI.textDim}; background: none; border: 1px solid ${UI.slotEdge}; cursor: pointer; }
 .shop .filters button:hover { border-color: ${UI.gold}; }
 .shop .filters button.on { color: #f0e6d2; background: #3a2f18; border-color: ${UI.goldBright}; }
 .shop .side::-webkit-scrollbar, .shop .filters::-webkit-scrollbar { display: none; }
