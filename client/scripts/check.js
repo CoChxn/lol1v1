@@ -1,5 +1,8 @@
 // 클라이언트 검사: 스냅샷 보간(4-3), 미니맵 좌표 변환(3-7), Tab 점수판 값(5-4), 대상 정보창 값 로직을 화면 없이 확인한다. (루트 `npm run check`에서 함께 실행)
 import { createSnapshotBuffer, INTERP_DELAY } from '../src/net/interpolation.js';
+import { createPredictor } from '../src/net/predictor.js';
+import { hydrateSnapshot } from '../src/net/snapshot.js';
+import { createRoomGame } from '../../server/src/game.js';
 import { minimapLayout, worldToMinimap, minimapToWorld, MINIMAP_SIZE, MINIMAP_MARGIN } from '../src/render/minimap.js';
 import { createLaneMap, createGameState, createPlayer, addPlayer } from '@lol1v1/shared';
 import { scoreboardRows } from '../src/render/scoreboard.js';
@@ -118,6 +121,99 @@ try {
   console.log(`✓ 스냅샷 보간 (그리는 지연 ${INTERP_DELAY.min * 1000}~${INTERP_DELAY.max * 1000}ms 자동 조절·거꾸로 가지 않음, 프레임 이동량 고름, 들쭉날쭉·순서 바뀐 도착, 끊기면 멈췄다가 이어짐, 이벤트 한 번씩·순서대로)`);
 } catch (err) {
   fail(`스냅샷 보간: ${err.message}`);
+}
+
+// 이동 예측: 실제 방 게임(server/src/game.js)에 지연을 두고 연결해, 클릭하자마자 움직이고 서버와 맞는지 본다
+try {
+  /** 왕복 지연 rtt로 접속한 게임. at(시각, 입력)으로 명령을 예약하고 run(끝 시각)으로 60fps로 진행한다 */
+  const connect = (rtt, setup) => {
+    const game = createRoomGame({ roomId: 'r', players: [{ id: 'p1', name: 'A', team: 'blue' }, { id: 'p2', name: 'B', team: 'red' }], countdown: 0, rule: 'free', allowDebug: true });
+    const map = game.state().map;
+    setup?.(game);
+    game.step();
+    const pr = createPredictor();
+    const up = [];
+    const down = [];
+    const plan = [];
+    let tick = 0;
+    const log = []; // { t, x, y, sx, sy, err }
+    const wire = (s) => JSON.parse(JSON.stringify(s));
+    return {
+      game, map, log, pr,
+      at: (t, input) => plan.push({ t, input }),
+      run(until) {
+        for (let f = Math.round((log.at(-1)?.t ?? -1 / 60) * 60) + 1; f / 60 <= until; f++) {
+          const now = f / 60;
+          while (plan[0]?.t <= now) up.push({ t: now + rtt / 2, input: pr.stamp(plan.shift().input, now) });
+          while ((tick + 1) * DT + 0.007 <= now) {
+            tick++;
+            const T = tick * DT + 0.007;
+            while (up[0]?.t <= T) game.submit('p1', up.shift().input);
+            game.step();
+            down.push({ t: T + rtt / 2, snap: wire(game.snapshotFor('p1')) });
+          }
+          while (down[0]?.t <= now) pr.push(hydrateSnapshot(down.shift().snap, map), 'p1', now, rtt);
+          const s = game.state().players.p1;
+          log.push({ t: now, ...pr.sample('p1', now, { x: s.x, y: s.y }), sx: s.x, sy: s.y, ...pr.stats(now) });
+        }
+      },
+    };
+  };
+  const ux = Math.SQRT1_2; // 통로 방향 (오른쪽 위)
+  const dir = (p, d, side = 0) => ({ x: p.x + (d + side) * ux, y: p.y + (-d + side) * ux });
+  const jump = (log, from = 0) => Math.max(...log.slice(1).map((l, i) => (l.t > from ? Math.hypot(l.x - log[i].x, l.y - log[i].y) : 0)));
+  let worst = 0;
+  for (const rtt of [0.03, 0.08, 0.2]) {
+    const c = connect(rtt);
+    const p = c.game.state().players.p1;
+    // 걷기, 방향 바꾸기, 정지
+    c.at(1, { type: 'move', ...dir(p, 1500) });
+    c.at(1.8, { type: 'move', ...dir(p, 600, 500) });
+    c.at(2.5, { type: 'move', ...dir(p, 1500, -400) });
+    c.at(3.2, { type: 'stop' });
+    c.run(5);
+    const first = c.log.find((l) => l.t >= 1 && Math.hypot(l.x - p.x, l.y - p.y) > 1);
+    if (!(first.t - 1 < 0.05)) throw new Error(`핑 ${rtt * 1000}ms: 클릭하고 ${((first.t - 1) * 1000).toFixed(0)}ms 뒤에 움직였습니다`);
+    const stopped = c.log.filter((l) => l.t > 3.25 && l.t < 3.2 + rtt); // 서버보다 먼저 멈춤
+    if (stopped.length > 2 && Math.hypot(stopped[0].x - stopped.at(-1).x, stopped[0].y - stopped.at(-1).y) > 8) throw new Error(`핑 ${rtt * 1000}ms: 정지가 바로 되지 않았습니다`);
+    const end = c.log.at(-1);
+    if (Math.hypot(end.x - end.sx, end.y - end.sy) > 0.2) throw new Error(`핑 ${rtt * 1000}ms: 멈춘 자리가 서버와 다릅니다`);
+    worst = Math.max(worst, ...c.log.map((l) => l.error));
+    if (end.waiting) throw new Error('처리된 입력이 남아 있습니다');
+    if (jump(c.log) > (p.moveSpeed / 60) * 2.5) throw new Error(`핑 ${rtt * 1000}ms: 걷는 동안 ${jump(c.log).toFixed(1)}만큼 튀었습니다`);
+  }
+  if (worst > 20) throw new Error(`걷기 예측이 서버와 ${worst}만큼 다릅니다`);
+
+  // 평타: 사거리까지 걸어가 멈춘다. 멈춘 자리가 서버와 비슷하고 뒤로 끌려가지 않는다
+  let c = connect(0.12, (g) => {
+    const a = g.state().players.p1;
+    g.submit('p1', { type: 'debug', action: 'teleport', targetId: 'p2', ...dir(a, 1100) });
+  });
+  c.at(1, { type: 'attack', targetId: 'p2' });
+  c.run(4);
+  let end = c.log.at(-1);
+  if (!(Math.hypot(end.x - c.log[0].x, end.y - c.log[0].y) > 200) || Math.hypot(end.x - end.sx, end.y - end.sy) > 1) throw new Error('평타 추적 예측이 서버와 다릅니다');
+  if (Math.max(...c.log.map((l) => l.error)) > 25) throw new Error(`평타 추적 예측 차이 ${Math.max(...c.log.map((l) => l.error))}`);
+
+  // 큰 이동(점멸): 부드럽게 끌리지 않고 한 번에 옮긴다. 서버가 못 받은 입력은 잊는다
+  c = connect(0.12);
+  const from = c.game.state().players.p1;
+  c.at(1, { type: 'summoner', slot: 'F', ...dir(from, 400) });
+  c.run(2);
+  const mid = c.log.filter((l) => { const d = Math.hypot(l.x - from.x, l.y - from.y); return d > 20 && d < 350; });
+  end = c.log.at(-1);
+  if (mid.length || Math.hypot(end.x - end.sx, end.y - end.sy) > 0.2 || Math.hypot(end.x - from.x, end.y - from.y) < 300) throw new Error('점멸이 한 번에 옮겨지지 않았습니다');
+  c.pr.stamp({ type: 'move', ...dir(from, 3000) }, 2);
+  c.run(4);
+  end = c.log.at(-1);
+  if (Math.hypot(end.x - end.sx, end.y - end.sy) > 0.2 || end.waiting) throw new Error('서버가 받지 못한 입력을 계속 예측합니다');
+
+  // 끄면 보간 위치를 그대로 쓴다
+  const off = createPredictor().sample('p1', 0, { x: 5, y: 6 }, false);
+  if (off.x !== 5 || off.y !== 6) throw new Error('예측을 껐는데 위치가 다릅니다');
+  console.log(`✓ 이동 예측 (핑 30·80·200ms에서 클릭·정지 바로 반응, 서버와 같은 자리에서 멈춤, 걷는 중 최대 차이 ${worst}, 평타 추적, 점멸은 한 번에, 못 받은 입력 잊기, 끄기)`);
+} catch (err) {
+  fail(`이동 예측: ${err.message}`);
 }
 
 // 미니맵 좌표 변환 (3-7)

@@ -670,6 +670,23 @@ try {
   fail(`서버 입력 보호: ${err.message}`);
 }
 
+// 이동 예측용 입력 번호: 틱이 처리한 뒤에만 알려 주고, 버린 입력도 세고, 각자 자기 것만 받는다
+try {
+  const g = createRoomGame({ roomId: 'roomA', players: [{ id: 'p1', name: 'A', team: 'blue' }, { id: 'p2', name: 'B', team: 'red' }], countdown: 0 });
+  const ack = (id) => g.snapshotFor(id).mine.ack;
+  g.submit('p1', { type: 'move', x: 2000, y: 11000, seq: 7 });
+  if (ack('p1') !== 0) throw new Error('처리하기 전에 번호를 알려 줬습니다');
+  g.step();
+  if (ack('p1') !== 7 || ack('p2') !== 0) throw new Error(`번호가 다릅니다 (${ack('p1')}, ${ack('p2')})`);
+  g.submit('p1', { type: 'nope', seq: 8 });
+  for (const seq of ['9', -1, 1.5, NaN, null]) g.submit('p1', { type: 'stop', seq });
+  g.step();
+  if (ack('p1') !== 8) throw new Error(`버린 입력·잘못된 번호 처리가 다릅니다 (${ack('p1')})`);
+  console.log('✓ 입력 번호 (처리한 뒤 알림, 버린 입력도 셈, 잘못된 번호 무시, 자기 것만)');
+} catch (err) {
+  fail(`입력 번호: ${err.message}`);
+}
+
 // 배포 (7-1): 같은 사이트에서 온 소켓 접속만 받는다
 try {
   const host = 'game.onrender.com';

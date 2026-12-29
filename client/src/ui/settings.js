@@ -8,6 +8,7 @@
 //   offsetMode  'perSide' 진영별 오프셋 / 'fixed' 고정 오프셋
 //   panSpeed    자유 카메라 이동 속도 (월드 단위/초, 1000~4000)
 //   zoom        확대 배율 (1.0~1.5)
+// - prediction: 이동 예측 (온라인에서 내 이동을 먼저 보여 줌, client/src/net/predictor.js)
 
 const STORAGE_KEY = 'lol1v1.settings';
 
@@ -21,6 +22,7 @@ export const ZOOM_RANGE = { min: 1, max: 1.5 };
 const DEFAULTS = {
   castModes: { Q: 'normal', W: 'normal', E: 'normal', R: 'normal' },
   camera: { mode: 'locked', offsetMode: 'perSide', panSpeed: 2500, zoom: 1 },
+  prediction: true,
 };
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
@@ -39,7 +41,7 @@ function load() {
       panSpeed: Number.isFinite(c.panSpeed) ? clamp(c.panSpeed, PAN_SPEED_RANGE.min, PAN_SPEED_RANGE.max) : DEFAULTS.camera.panSpeed,
       zoom: Number.isFinite(c.zoom) ? clamp(c.zoom, ZOOM_RANGE.min, ZOOM_RANGE.max) : DEFAULTS.camera.zoom,
     };
-    return { castModes, camera };
+    return { castModes, camera, prediction: typeof saved.prediction === 'boolean' ? saved.prediction : DEFAULTS.prediction };
   } catch {
     return structuredClone(DEFAULTS);
   }
@@ -68,6 +70,11 @@ export function createSettings() {
       if (patch.offsetMode in CAMERA_OFFSET_MODES) c.offsetMode = patch.offsetMode;
       if (Number.isFinite(patch.panSpeed)) c.panSpeed = clamp(patch.panSpeed, PAN_SPEED_RANGE.min, PAN_SPEED_RANGE.max);
       if (Number.isFinite(patch.zoom)) c.zoom = clamp(patch.zoom, ZOOM_RANGE.min, ZOOM_RANGE.max);
+      save();
+    },
+    getPrediction: () => settings.prediction,
+    setPrediction(on) {
+      settings.prediction = !!on;
       save();
     },
     getCastMode: (key) => settings.castModes[key] ?? 'normal',

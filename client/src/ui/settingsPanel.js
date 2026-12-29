@@ -274,9 +274,17 @@ export function createSettingsPanel(settings, game = {}) {
     leaveBtn.disabled = !game.canLeave?.();
     gameNote.textContent = leaveBtn.disabled ? '게임 중이 아니에요.' : '온라인 경기가 끝나기 전에 나가면 패배 처리돼요.';
   }
+  // 이동 예측 (온라인)
+  const predict = choice({ on: '켜기', off: '끄기' }, (v) => {
+    settings.setPrediction(v === 'on');
+    predict.set(v);
+  });
+  predict.set(settings.getPrediction() ? 'on' : 'off');
   const keys = el('div', 'keys');
   for (const [k, desc] of KEY_GUIDE) keys.append(el('b', '', k), el('span', '', desc));
-  pages.game.append(el('h3', '', '게임'), actionRow, gameNote, el('h3', '', '조작법'), keys);
+  pages.game.append(el('h3', '', '게임'), actionRow, gameNote, el('h3', '', '온라인'));
+  line(pages.game, '이동 예측', predict.node);
+  pages.game.append(el('div', 'note', '클릭하면 내 캐릭터가 바로 움직여요. 핑이 높으면 피한 스킬에 맞은 것처럼 보일 수 있어요.'), el('h3', '', '조작법'), keys);
 
   // --- 열고 닫기 ---
   const openListeners = [];

@@ -36,3 +36,4 @@ export { getBuff, isReady } from './buffs.js';
 export * from './match.js';
 export * from './vision.js';
 export * from './update.js';
+export * from './predict.js';

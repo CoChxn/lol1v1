@@ -104,7 +104,7 @@ const MINION_FIELDS = ['id', 'minionType', 'team', 'x', 'y', 'hp', 'maxHp', 'gho
 // 챔피언에서 서버만 쓰는 값: 보내지 않는다 (화면 코드에서 필요해지면 여기서 뺀다)
 const SERVER_ONLY_FIELDS = ['avoidSide', 'avoidTicks', 'patrolAnchor', 'lastChampionHit', 'attackWindupKeepRange', 'attackMoveWalking', 'seenItems', 'shopUndo',
   'itemMoveSpeed', 'itemMoveSpeedPercent', 'hpRegenBase', 'manaRegenBase', 'attackReduction', 'lethality', 'armorPen', 'magicPenFlat', 'magicPen', 'omnivamp', 'slowResist', 'tenacity', 'lifeSteal', 'moveProgress', 'growthAttackSpeed', 'attackWindupTargetId', 'revealed',
-  'buffs', 'timers', 'burns', 'derived', 'energy', 'momentum', 'anguishTime', 'timelessTime', 'unseen', 'sizeBonus', 'itemGhosted'];
+  'buffs', 'timers', 'burns', 'derived', 'energy', 'momentum', 'anguishTime', 'timelessTime', 'unseen', 'sizeBonus'];
 
 /** 전송용 상태: 화면에 필요한 값만 */
 export function snapshot(state) {
@@ -121,7 +121,7 @@ export function snapshot(state) {
     delete players[id].itemState;
     if (!Object.keys(p.itemCharges ?? {}).length) delete players[id].itemCharges;
     if (p.buffs.empowered) players[id].buffs = { empowered: p.buffs.empowered }; // 스킬 마나 표시용 (실체화 장비)
-    for (const f of ['bonusRange', 'spellShield', 'stasis']) if (!p[f]) delete players[id][f]; // 있을 때만
+    for (const f of ['bonusRange', 'spellShield', 'stasis', 'itemGhosted']) if (!p[f]) delete players[id][f]; // 있을 때만
     for (const k in players[id].skills) {
       const { total, ...skill } = players[id].skills[k];
       players[id].skills = { ...players[id].skills, [k]: skill };
@@ -189,11 +189,21 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
   // 전장의 안개: [개발용 서버] '시야 전체 보기'를 켠 플레이어
   const seeAll = new Set();
   /** 한 플레이어에게 보낼 상태: 그 플레이어 팀 시야로 거른 것 (shared/vision.js fogView) */
-  const snapFor = (playerId) => {
+  const viewFor = (playerId) => {
     const team = state.players[playerId]?.team;
     if (!team) return snap();
     if (seeAll.has(playerId)) return snap({ ...state, roster: rosterOf(state) });
     return snap(fogView(state, team));
+  };
+  // 이동 예측 (client/src/net/predictor.js): 입력 번호(seq)와 어디까지 처리했는지
+  const received = new Map(); // playerId → 마지막으로 받은 번호
+  const acked = new Map(); // playerId → 마지막 틱까지 처리한 번호
+  /** viewFor + 그 플레이어만 보는 값(mine): 처리한 입력 번호, 돌아가는 쪽 (예측이 서버와 같은 쪽으로 돌게) */
+  const snapFor = (playerId) => {
+    const p = state.players[playerId];
+    const mine = { ack: acked.get(playerId) ?? 0 };
+    if (p?.avoidSide) Object.assign(mine, { avoidSide: p.avoidSide, avoidTicks: p.avoidTicks });
+    return { ...viewFor(playerId), mine };
   };
 
   return {
@@ -205,6 +215,7 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
     /** 입력 받기 (다음 틱에 처리). 받았으면 true */
     submit(playerId, raw) {
       if (!ids.has(playerId)) return false;
+      if (Number.isSafeInteger(raw?.seq) && raw.seq >= 0) received.set(playerId, raw.seq); // 버리는 입력도 번호는 센다
       const input = sanitizeInput(playerId, raw, { allowDebug, map: state.map });
       if (!input) return false;
       // 입력 보호: 이동·어택땅·평타 명령은 이번 틱의 마지막 것 하나만, 나머지는 한 사람당 inputsPerTick개까지
@@ -220,6 +231,7 @@ export function createRoomGame({ roomId, players, allowDebug = false, seed = 1, 
 
     /** 한 틱 진행 (카운트다운 중에는 스킬 찍기·상점만) */
     step() {
+      for (const [id, seq] of received) acked.set(id, seq);
       if (remaining > 0) {
         for (const input of inputs) if (input.type === 'levelSkill' || SHOP_INPUTS.includes(input.type)) prepareNow(input);
         inputs = [];

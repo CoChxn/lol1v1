@@ -20,6 +20,8 @@ import { createLobbyUI } from './ui/lobby.js';
 import { createConnection, loadNickname } from './net/connection.js';
 import { hydrateSnapshot } from './net/snapshot.js';
 import { createSnapshotBuffer } from './net/interpolation.js';
+import { createPredictor } from './net/predictor.js';
+import { lerpPlayerPos } from './render/players.js';
 
 // --- 화면 모드 ---
 // 'menu': 시작 화면 / 'practice': 연습 모드 / 'online': 온라인 매칭 (대기) / 'onlineGame': 온라인 게임 중
@@ -35,6 +37,7 @@ let onlineMap = null; // 온라인 게임의 맵 (게임 시작 때 한 번 받�
 let serverAllowsDebug = false; // 개발용 서버면 온라인에서도 개발자 입력 가능
 // 온라인: 받은 상태를 모아 두고 약 50~100ms 전 시점을 보간해서 그린다 (4-3, 지연은 연결 상태에 맞춰 저절로)
 const netBuffer = createSnapshotBuffer();
+const predictor = createPredictor(); // 내 캐릭터 이동 예측 (설정에서 끌 수 있다)
 const nowSec = () => performance.now() / 1000;
 let lastDrawAlpha = 1; // 개발 확인용 (window.__game)
 let latestState = null; // 온라인: 가장 최근에 받은 상태 (내 HUD·스킬 조준 가능 여부에 쓴다)
@@ -273,7 +276,7 @@ function sendInput(input) {
   // 막힌 입력은 보내지 않는다 (서버·연습 로직도 버린다)
   if (inputBlocked(input)) return;
   // 온라인: 입력만 서버로 (보낸 사람은 서버가 정한다). 연습: 다음 틱에 브라우저에서 처리
-  if (isOnlineGame()) connection.sendInput(input);
+  if (isOnlineGame()) connection.sendInput(predictor.stamp(input, nowSec()));
   else pendingInputs.push({ ...input, playerId: myId });
 }
 
@@ -394,12 +397,20 @@ startLoop({
         prevState = s.prev;
         state = s.curr;
         drawAlpha = s.alpha;
+        // 내 캐릭터: 예측한 위치로 바꿔 그린다 (카메라·체력바·미니맵도 이 위치를 쓴다)
+        const me = state.players[myId];
+        if (me) {
+          const pos = predictor.sample(myId, nowSec(), lerpPlayerPos(prevState.players[myId], me, drawAlpha), settings.getPrediction());
+          const moved = (st) => (st.players[myId] ? { ...st, players: { ...st.players, [myId]: { ...st.players[myId], ...pos } } } : st);
+          prevState = moved(prevState);
+          state = moved(state);
+        }
         const wasCounting = (latestState?.countdown ?? 0) > 0;
         latestState = s.latest;
         if (wasCounting && !(latestState.countdown > 0)) renderer.banner.show('시작!', '#ffd84a'); // 카운트다운 끝
         handleEvents(s.events);
       }
-      net = netBuffer.stats(nowSec());
+      net = { ...netBuffer.stats(nowSec()), predict: predictor.stats(nowSec()) };
     }
     lastDrawAlpha = drawAlpha;
     statPanel.update(devActive());
@@ -615,6 +626,8 @@ const connection = createConnection({
     prevState = state;
     netBuffer.reset();
     netBuffer.push(state, nowSec());
+    predictor.reset(state.mine?.ack);
+    predictor.push(state, myId, nowSec(), (connection.ping() ?? 0) / 1000);
     latestState = state;
     pendingInputs = [];
     mode = 'onlineGame';
@@ -624,7 +637,9 @@ const connection = createConnection({
   },
   onState(snap) {
     if (!isOnlineGame()) return;
-    netBuffer.push(hydrateSnapshot(snap, onlineMap), nowSec()); // 그리는 건 render에서 (보간)
+    const received = hydrateSnapshot(snap, onlineMap);
+    netBuffer.push(received, nowSec()); // 그리는 건 render에서 (보간)
+    predictor.push(received, myId, nowSec(), (connection.ping() ?? 0) / 1000);
     if (devLog) devLog.hpByTick[snap.tick] = Object.fromEntries(Object.entries(snap.players).map(([id, p]) => [id, p.hp]));
   },
   onOpponentLeft(data) {
@@ -666,7 +681,7 @@ const devLog = import.meta.env.DEV ? { events: [], hpByTick: {} } : null;
 
 // 개발용: 브라우저 콘솔에서 상태 확인 (window.__game.state)
 if (import.meta.env.DEV) {
-  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get net() { return netBuffer.stats(nowSec()); }, get myId() { return myId; }, get camera() { return renderer.camera; }, get selectedId() { return selectedId; }, log: devLog };
+  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get net() { return { ...netBuffer.stats(nowSec()), predict: predictor.stats(nowSec()) }; }, get myId() { return myId; }, get camera() { return renderer.camera; }, get selectedId() { return selectedId; }, log: devLog };
   window.__cam = renderer.camera;
   window.__aim = () => inputControl.getAim()?.skill ?? null;
 }
