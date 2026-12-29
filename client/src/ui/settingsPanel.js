@@ -79,12 +79,12 @@ const KEY_GUIDE = [
   ['Space · F1', '내 캐릭터로 카메라'],
   ['휠', '확대 / 축소'],
   ['미니맵 좌클릭 / 우클릭', '카메라 이동 / 그 지점으로 이동'],
-  ['Esc', '상점 닫기 (열려 있을 때) / 설정 창'],
+  ['Esc', '뒤로 · 상점 닫기 / 설정 창'],
 ];
 
 /**
  * @param {object} settings  ui/settings.js
- * @param {object} game  게임 탭 동작 { canSurrender(), onSurrender(), canLeave(), onLeave() }, closeShop(): 열린 상점을 닫았으면 true, championId(): 스킬 그림에 쓸 내 챔피언
+ * @param {object} game  게임 탭 동작 { canSurrender(), onSurrender(), canLeave(), onLeave() }, closeShop(): 열린 상점을 닫았으면 true, back(): 전 화면으로 갔으면 true, championId(): 스킬 그림에 쓸 내 챔피언
  * @returns {{ isOpen: () => boolean, open: () => void, close: () => void, toggle: () => void, onOpen: (fn) => void }}
  */
 export function createSettingsPanel(settings, game = {}) {
@@ -314,12 +314,12 @@ export function createSettingsPanel(settings, game = {}) {
     toggle();
     button.blur();
   });
-  // Esc: 설정 창이 닫혀 있고 상점이 열려 있으면 상점 닫기, 아니면 설정 창 열기/닫기 (메뉴·게임·결과 화면 어디서든)
+  // Esc: 설정 창이 열려 있으면 닫기 → 뒤로 갈 화면이면 뒤로(방 목록·기다리는 화면·확인 창) → 상점 닫기 → 설정 창 열기 (메뉴·게임·결과 화면)
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.repeat) return;
     e.preventDefault();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    if (!isOpen() && game.closeShop?.()) return;
+    if (!isOpen() && (game.back?.() || game.closeShop?.())) return;
     toggle();
   });
 

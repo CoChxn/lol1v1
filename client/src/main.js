@@ -76,6 +76,7 @@ const settingsPanel = createSettingsPanel(settings, {
   canLeave: () => isPractice() || isOnlineGame(),
   onLeave: () => leaveToMenu(),
   closeShop: () => shop.isOpen() && (shop.close(), true),
+  back: () => lobbyUI.back(),
   championId: () => state.players[myId]?.championId,
 });
 const cameraControl = createCameraControl({ camera: renderer.camera, canvas, settings, isDevMode: devActive, isMenuOpen: () => settingsPanel.isOpen() });

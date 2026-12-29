@@ -163,7 +163,10 @@ export function createLobbyUI(actions) {
     i.placeholder = placeholder;
     i.maxLength = max;
     // 입력하는 동안 게임 키(Q, F2 등)가 동작하지 않게
-    i.addEventListener('keydown', (e) => e.stopPropagation());
+    // (Esc는 뒤로 가기에 쓰므로 보낸다. 한글을 조합하는 중이면 조합만 끝낸다)
+    i.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) e.stopPropagation();
+    });
     return i;
   };
 
@@ -184,6 +187,10 @@ export function createLobbyUI(actions) {
   });
   nick.addEventListener('keydown', (e) => {
     if (isEnter(e)) nick.blur();
+    if (e.key === 'Escape' && !e.isComposing) {
+      e.stopPropagation(); // 닉네임 칸에서는 입력만 끝낸다
+      nick.blur();
+    }
   });
   bar.append(logo, back, status, face, nick);
   const main = make('div', 'main');
@@ -247,6 +254,7 @@ export function createLobbyUI(actions) {
 
   let rooms = []; // 방 목록 (서버가 보내 준 것)
   let passwordFor = null; // 비밀번호를 입력 중인 방 ID
+  let onCancelConfirm = null; // 확인 창의 취소
   let modeButtons = []; // 서버에 접속해야 누를 수 있는 메뉴 카드
 
   const ui = {
@@ -388,7 +396,15 @@ export function createLobbyUI(actions) {
     /** 확인 창 (항복·나가기). 예 → onYes, 취소 → onNo */
     confirm(title, desc, onYes, onNo, yesLabel) {
       ui.current = 'confirm';
+      onCancelConfirm = onNo;
       popup('confirm', make('b', '', title), make('p', '', desc), buttonRow(button(yesLabel, onYes, 'danger'), button('취소', onNo)));
+    },
+
+    /** Esc: 바로 전 화면으로 (뒤로·취소 버튼과 같다). 뒤로 갈 곳이 없는 화면이면 false */
+    back() {
+      const go = { roomList: actions.onBack, waiting: actions.onCancelQueue, hosting: actions.onCloseRoom, confirm: onCancelConfirm }[ui.current];
+      go?.();
+      return !!go;
     },
 
     /** 게임 중: 오버레이를 숨긴다 */
