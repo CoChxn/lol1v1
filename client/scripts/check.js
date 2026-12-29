@@ -25,7 +25,7 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const snap = (n) => ({ time: n * DT, tick: n, players: { a: { x: n * 10 } }, events: [{ type: 'mark', tick: n }] });
 
 try {
-  // 고르게 도착: 그리는 시점은 약 100ms 뒤, 두 상태 사이 위치가 정확
+  // 고르게 도착: 그리는 지연은 최대에서 시작해 최소로 줄고, 두 상태 사이 위치가 정확
   let buf = createSnapshotBuffer();
   let now = 0;
   const latency = 0.05;
@@ -47,7 +47,7 @@ try {
   for (let i = 1; i < xs.length; i++) if (xs[i] < xs[i - 1] - 1e-9) throw new Error('그리는 위치가 거꾸로 갔습니다');
   const serverX = (now / DT) * 10;
   const behind = (serverX - xs[xs.length - 1]) / 10 * DT;
-  if (Math.abs(behind - (latency + INTERP_DELAY)) > 0.03) throw new Error(`그리는 시점이 ${(behind * 1000).toFixed(0)}ms 뒤 (예상 약 ${((latency + INTERP_DELAY) * 1000).toFixed(0)}ms)`);
+  if (Math.abs(behind - (latency + INTERP_DELAY.min)) > 0.01) throw new Error(`그리는 시점이 ${(behind * 1000).toFixed(0)}ms 뒤 (예상 약 ${((latency + INTERP_DELAY.min) * 1000).toFixed(0)}ms)`);
   // 프레임마다 움직인 거리가 고르다 (60fps에 30Hz 상태 → 매 프레임 약 5)
   const steps = xs.slice(30).map((x, i, a) => (i ? x - a[i - 1] : null)).filter((v) => v !== null);
   const mean = steps.reduce((a, b) => a + b, 0) / steps.length;
@@ -78,6 +78,32 @@ try {
   }
   if (new Set(ticks2).size !== ticks2.length) throw new Error('들쭉날쭉한 도착에서 이벤트가 중복되었습니다');
 
+  // 지연 조절: 흔들리면 길게, 다시 고르면 짧게. 바뀌는 동안에도 위치가 튀지 않는다
+  buf = createSnapshotBuffer();
+  const target = {};
+  let lastX = null;
+  let lastAt = 0;
+  for (let frame = 0, n = 0; frame < 60 * 45; frame++) {
+    now = frame / 60;
+    for (;;) {
+      const sent = (n + 1) * DT;
+      const shaky = sent > 10 && sent < 20;
+      const at = Math.max(lastAt, sent + 0.03 + (shaky ? rand() * 0.06 : 0));
+      if (at > now) break;
+      n++;
+      lastAt = at;
+      buf.push(snap(n), at);
+      rand();
+    }
+    const s = buf.sample(now);
+    if (!s) continue;
+    const x = s.prev.players.a.x + (s.curr.players.a.x - s.prev.players.a.x) * s.alpha;
+    if (lastX !== null && now > 1 && (x < lastX - 1e-9 || x - lastX > 15)) throw new Error(`지연을 바꾸는 동안 위치가 튀었습니다 (${now.toFixed(1)}초, ${(x - lastX).toFixed(1)})`);
+    lastX = x;
+    for (const t of [9, 19, 44]) if (near(now, t)) target[t] = buf.stats(now).targetMs;
+  }
+  if (target[9] !== 50 || !(target[19] >= 60) || target[44] !== 50) throw new Error(`연결 상태에 맞춘 지연이 다릅니다 (고름 ${target[9]}, 흔들림 ${target[19]}, 다시 고름 ${target[44]}ms)`);
+
   // 끊김: 새 상태가 안 오면 마지막 상태에서 멈추고, 다시 오면 이어진다 (앞으로 예상해서 그리지 않음)
   buf = createSnapshotBuffer();
   for (let n = 1; n <= 30; n++) buf.push(snap(n), n * DT + 0.03);
@@ -89,7 +115,7 @@ try {
   const resumed = s.prev.players.a.x + (s.curr.players.a.x - s.prev.players.a.x) * s.alpha;
   if (!(resumed > 300)) throw new Error('다시 상태가 왔는데 이어지지 않았습니다');
 
-  console.log(`✓ 스냅샷 보간 (그리는 시점 약 ${INTERP_DELAY * 1000}ms 뒤·거꾸로 가지 않음, 프레임 이동량 고름, 들쭉날쭉·순서 바뀐 도착, 끊기면 멈췄다가 이어짐, 이벤트 한 번씩·순서대로)`);
+  console.log(`✓ 스냅샷 보간 (그리는 지연 ${INTERP_DELAY.min * 1000}~${INTERP_DELAY.max * 1000}ms 자동 조절·거꾸로 가지 않음, 프레임 이동량 고름, 들쭉날쭉·순서 바뀐 도착, 끊기면 멈췄다가 이어짐, 이벤트 한 번씩·순서대로)`);
 } catch (err) {
   fail(`스냅샷 보간: ${err.message}`);
 }

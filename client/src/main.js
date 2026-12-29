@@ -33,7 +33,7 @@ const PRACTICE_ID = 'local';
 let myId = PRACTICE_ID; // 온라인에서는 서버가 준 ID
 let onlineMap = null; // 온라인 게임의 맵 (게임 시작 때 한 번 받음)
 let serverAllowsDebug = false; // 개발용 서버면 온라인에서도 개발자 입력 가능
-// 온라인: 받은 상태를 모아 두고 약 100ms 전 시점을 보간해서 그린다 (4-3)
+// 온라인: 받은 상태를 모아 두고 약 50~100ms 전 시점을 보간해서 그린다 (4-3, 지연은 연결 상태에 맞춰 저절로)
 const netBuffer = createSnapshotBuffer();
 const nowSec = () => performance.now() / 1000;
 let lastDrawAlpha = 1; // 개발 확인용 (window.__game)
@@ -383,7 +383,7 @@ startLoop({
     handleEvents(viewOf(state).events); // 전장의 안개: 안 보이는 곳의 피해 숫자 등은 띄우지 않는다
   },
   render(alpha) {
-    // 온라인: 버퍼에서 "추정 서버 시각 − 100ms" 시점의 두 상태를 골라 보간해서 그린다.
+    // 온라인: 버퍼에서 "추정 서버 시각 − 50~100ms" 시점의 두 상태를 골라 보간해서 그린다.
     // 이벤트(피해 숫자 등)도 그 상태가 화면에 그려지는 순간에 띄운다
     let drawAlpha = alpha;
     let net = null;
@@ -665,7 +665,7 @@ const devLog = import.meta.env.DEV ? { events: [], hpByTick: {} } : null;
 
 // 개발용: 브라우저 콘솔에서 상태 확인 (window.__game.state)
 if (import.meta.env.DEV) {
-  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get myId() { return myId; }, get camera() { return renderer.camera; }, get selectedId() { return selectedId; }, log: devLog };
+  window.__game = { get state() { return state; }, get prevState() { return prevState; }, get alpha() { return lastDrawAlpha; }, get mode() { return mode; }, get ping() { return connection.ping(); }, get net() { return netBuffer.stats(nowSec()); }, get myId() { return myId; }, get camera() { return renderer.camera; }, get selectedId() { return selectedId; }, log: devLog };
   window.__cam = renderer.camera;
   window.__aim = () => inputControl.getAim()?.skill ?? null;
 }

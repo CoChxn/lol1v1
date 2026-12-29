@@ -9,15 +9,37 @@
 // - 서버 시각 추정: (상태의 서버 시각 − 받은 시각) 차이를 부드럽게 따라간다.
 //   빨리 도착한 상태(차이가 큰 쪽)는 빠르게, 늦게 도착한 상태는 천천히 반영해서 들쭉날쭉한 도착에 흔들리지 않게 한다.
 
-export const INTERP_DELAY = 0.1; // 초
+//
+// 그리는 지연(delay)은 연결 상태에 맞춰 저절로 바뀐다: 고르게 도착하면 짧게(빠른 반응), 들쭉날쭉하면 길게(끊기지 않게).
+// - 필요한 지연 = 상태 사이 간격 + 최근에 가장 늦게 도착한 정도 + 여유
+// - 늘릴 때는 빨리, 줄일 때는 천천히. 한 번에 바꾸지 않고 조금씩 바꿔서 화면이 튀지 않는다 (시간이 살짝 느리게·빠르게 흐른다)
 
-export function createSnapshotBuffer({ delay = INTERP_DELAY, keep = 1, maxBehind = 0.5 } = {}) {
+export const INTERP_DELAY = { min: 0.05, max: 0.1 }; // 초. 처음에는 max에서 시작한다
+const MARGIN = 0.005; // 여유 (초)
+const LATE_MEMORY = 4; // 늦게 도착한 것을 기억하는 시간 (초, 지수적으로 잊는다)
+const GROW = 0.2; // 지연을 늘리는 빠르기 (초당 초)
+const SHRINK = 0.025; // 줄이는 빠르기
+
+export function createSnapshotBuffer({ minDelay = INTERP_DELAY.min, maxDelay = INTERP_DELAY.max, keep = 1, maxBehind = 0.5 } = {}) {
   let snaps = []; // [{ time, state }] 서버 시각 순서
   let offset = null; // 추정: 서버 시각 − 내 시각
   let renderTime = null;
   let processedTime = -Infinity; // 이벤트를 보낸 마지막 상태의 서버 시각
   let lastArrival = null;
   let arrivalGap = 0; // 최근 도착 간격 (표시용, 부드럽게)
+  let delay = maxDelay; // 지금 그리는 지연
+  let spacing = 0; // 상태 사이의 서버 시각 간격 (부드럽게)
+  let late = 0; // 최근에 가장 늦게 도착한 정도
+  let lastSample = null;
+
+  /** 지연을 필요한 만큼으로 조금씩 옮긴다 */
+  function adjustDelay(now) {
+    const dt = lastSample === null ? 0 : Math.max(0, now - lastSample);
+    lastSample = now;
+    late *= Math.exp(-dt / LATE_MEMORY);
+    const need = Math.min(Math.max(spacing + late + MARGIN, minDelay), maxDelay);
+    delay += Math.min(Math.max(need - delay, -SHRINK * dt), GROW * dt);
+  }
 
   return {
     push(state, now) {
@@ -28,6 +50,10 @@ export function createSnapshotBuffer({ delay = INTERP_DELAY, keep = 1, maxBehind
         snaps.push({ time, state });
         snaps.sort((a, b) => a.time - b.time);
       } else {
+        if (snaps.length) {
+          const gap = time - snaps[snaps.length - 1].time;
+          spacing += (gap - spacing) * (spacing ? 0.1 : 1);
+        }
         snaps.push({ time, state });
       }
       const newest = snaps[snaps.length - 1].time;
@@ -35,7 +61,10 @@ export function createSnapshotBuffer({ delay = INTERP_DELAY, keep = 1, maxBehind
 
       const o = time - now;
       if (offset === null) offset = o;
-      else offset += (o - offset) * (o > offset ? 0.5 : 0.05);
+      else {
+        late = Math.max(late, offset - o);
+        offset += (o - offset) * (o > offset ? 0.5 : 0.05);
+      }
 
       if (lastArrival !== null) arrivalGap += (now - lastArrival - arrivalGap) * 0.2;
       lastArrival = now;
@@ -44,6 +73,7 @@ export function createSnapshotBuffer({ delay = INTERP_DELAY, keep = 1, maxBehind
     /** 그릴 두 상태와 이번에 화면에 도달한 이벤트. 상태가 하나도 없으면 null */
     sample(now) {
       if (!snaps.length) return null;
+      adjustDelay(now);
       const newest = snaps[snaps.length - 1];
       const oldest = snaps[0];
       const target = now + offset - delay;
@@ -83,6 +113,7 @@ export function createSnapshotBuffer({ delay = INTERP_DELAY, keep = 1, maxBehind
       const newest = snaps[snaps.length - 1];
       return {
         buffered: snaps.length,
+        targetMs: Math.round(delay * 1000), // 지금 맞춘 지연
         delayMs: newest && renderTime !== null ? Math.round((newest.time - renderTime) * 1000) : 0,
         arrivalGapMs: Math.round(arrivalGap * 1000),
         sinceLastMs: lastArrival === null ? 0 : Math.round((now - lastArrival) * 1000),
@@ -96,6 +127,10 @@ export function createSnapshotBuffer({ delay = INTERP_DELAY, keep = 1, maxBehind
       processedTime = -Infinity;
       lastArrival = null;
       arrivalGap = 0;
+      delay = maxDelay;
+      spacing = 0;
+      late = 0;
+      lastSample = null;
     },
   };
 }
