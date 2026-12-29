@@ -4,6 +4,9 @@
 // - 닫기: Esc, ✕ 버튼, 창 바깥 좌클릭. 창 크기는 탭과 상관없이 고정
 // - 창이 열린 동안에도 창 바깥 우클릭(이동·평타 명령)은 게임으로 그대로 간다 (어두운 바탕은 클릭을 통과시킨다)
 import { CAST_MODES, CAMERA_MODES, CAMERA_OFFSET_MODES, PAN_SPEED_RANGE } from './settings.js';
+import { el, canvasOf } from './dom.js';
+import { drawIcon, skillIcon } from '../render/icons.js';
+import { UI, uiFont } from '../render/theme.js';
 
 const CSS = `
 .settings-btn { position: fixed; right: calc(var(--view-x) + 244px * var(--view-scale)); bottom: calc(var(--view-y) + 16px * var(--view-scale)); transform: scale(var(--view-scale)); transform-origin: 100% 100%; z-index: 25; width: 32px; height: 32px; padding: 0; background: #0a1420; color: #c9a860;
@@ -11,28 +14,46 @@ const CSS = `
 .settings-btn:hover { background: #1b2a3a; }
 .settings-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); pointer-events: none;
   display: flex; align-items: center; justify-content: center; }
-.settings-dialog { pointer-events: auto; width: 460px; height: 600px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow-y: auto;
-  background: rgb(12, 16, 22); color: #dde; font: 13px sans-serif; border: 1px solid #8a7a50; border-radius: 8px;
-  box-sizing: border-box; padding: 14px 18px 16px; }
-.settings-dialog .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.settings-dialog .head h2 { margin: 0; font-size: 18px; color: #f0e6c8; }
-.settings-dialog .close { background: none; border: none; color: #aab; font-size: 18px; cursor: pointer; padding: 2px 6px; }
+.settings-dialog { pointer-events: auto; width: 680px; height: 560px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); display: flex; flex-direction: column; box-sizing: border-box;
+  font: ${uiFont(13.5)}; color: ${UI.text}; background: linear-gradient(${UI.bgTop}, ${UI.bgBottom}); border: 2px solid ${UI.gold}; outline: 1px solid ${UI.edge}; border-radius: 3px; user-select: none; -webkit-user-select: none; }
+.settings-dialog * { box-sizing: border-box; }
+.settings-dialog canvas { display: block; }
+.settings-dialog button { font: ${uiFont(13.5, 600)}; color: ${UI.textDim}; background: none; border: none; border-radius: 0; margin: 0; cursor: pointer; }
+.settings-dialog .head { flex: none; height: 52px; display: flex; justify-content: space-between; align-items: center; padding: 0 14px 0 20px; border-bottom: 1px solid ${UI.gold}; }
+.settings-dialog .head h2 { margin: 0; font: ${uiFont(17, 700)}; color: #f0e6d2; }
+.settings-dialog .close { padding: 6px; font-size: 17px; color: ${UI.goldBright}; }
 .settings-dialog .close:hover { color: #fff; }
-.settings-dialog .tabs { display: flex; gap: 4px; border-bottom: 1px solid #344; margin-bottom: 12px; }
-.settings-dialog .tabs button { background: none; border: none; border-bottom: 2px solid transparent; color: #99a;
-  font: bold 14px sans-serif; padding: 6px 14px; cursor: pointer; }
-.settings-dialog .tabs button.on { color: #fd8; border-bottom-color: #fd8; }
-.settings-dialog h3 { margin: 0 0 8px; font-size: 14px; color: #fd8; }
-.settings-dialog label { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; }
-.settings-dialog select { background: #111; color: #fff; border: 1px solid #556; border-radius: 3px; padding: 3px 4px; font: 13px sans-serif; }
-.settings-dialog .hint { color: #99a; font-size: 12px; line-height: 1.6; margin-top: 8px; }
-.settings-dialog input[type=range] { width: 170px; }
-.settings-dialog .action { display: block; width: 100%; margin: 8px 0 0; padding: 10px; font: bold 14px sans-serif;
-  color: #fff; background: #2d5a96; border: 1px solid #4a7cc0; border-radius: 6px; cursor: pointer; }
-.settings-dialog .action.danger { background: #6a2a2a; border-color: #a04848; }
+.settings-dialog .cols { flex: 1; min-height: 0; display: flex; }
+.settings-dialog .tabs { flex: none; width: 120px; padding: 12px 0; border-right: 1px solid #3a3222; }
+.settings-dialog .tabs button { display: block; width: 100%; padding: 11px 20px; text-align: left; border-left: 3px solid transparent; }
+.settings-dialog .tabs button:hover { color: #fff; }
+.settings-dialog .tabs button.on { color: #f0e6d2; background: #3a2f18; border-left-color: ${UI.goldBright}; }
+.settings-dialog .page { flex: 1; min-width: 0; padding: 16px 24px; overflow-y: auto; }
+.settings-dialog h3 { margin: 0 0 10px; padding-bottom: 8px; font: ${uiFont(14, 700)}; color: ${UI.goldBright}; border-bottom: 1px solid #2f2a1e; }
+.settings-dialog .line { display: flex; align-items: center; gap: 12px; min-height: 42px; }
+.settings-dialog .line .name { flex: 1; }
+.settings-dialog .line .pic { border: 1px solid #6b5630; }
+.settings-dialog .line .value { width: 40px; text-align: right; color: ${UI.goldBright}; }
+.settings-dialog .choice { display: flex; border: 1px solid ${UI.gold}; }
+.settings-dialog .choice button { padding: 7px 12px; font: ${uiFont(12.5)}; white-space: nowrap; }
+.settings-dialog .choice button + button { border-left: 1px solid #3a3222; }
+.settings-dialog .choice button:hover { color: #fff; }
+.settings-dialog .choice button.on { font-weight: 600; color: #e8fbff; background: linear-gradient(#1f6f86, #0d3a4c); }
+.settings-dialog .hint { margin-top: 12px; padding-top: 10px; font-size: 12px; line-height: 1.75; color: #8a8068; border-top: 1px solid #2f2a1e; }
+.settings-dialog input[type=range] { width: 210px; height: 18px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.settings-dialog input[type=range]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, ${UI.goldBright} var(--at), #2b3440 var(--at)); }
+.settings-dialog input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 18px; margin-top: -7px; background: linear-gradient(#f0d890, #a07c3c); border: 1px solid #05080d; }
+.settings-dialog input[type=range]::-moz-range-track { height: 4px; background: linear-gradient(90deg, ${UI.goldBright} var(--at), #2b3440 var(--at)); }
+.settings-dialog input[type=range]::-moz-range-thumb { width: 10px; height: 16px; background: linear-gradient(#f0d890, #a07c3c); border: 1px solid #05080d; border-radius: 0; }
+.settings-dialog .actions { display: flex; gap: 12px; }
+.settings-dialog .action { flex: 1; padding: 10px; color: #d8c9a0; background: #121e2b; border: 1px solid ${UI.gold}; }
+.settings-dialog .action:hover:enabled { color: #fff; border-color: ${UI.goldBright}; }
+.settings-dialog .action.danger { color: #ffd0cc; background: #4a1a1e; border-color: #a04848; }
+.settings-dialog .action.danger:hover:enabled { background: #642429; border-color: #d06a6a; }
 .settings-dialog .action:disabled { opacity: 0.4; cursor: default; }
-.settings-dialog .keys { display: grid; grid-template-columns: 170px 1fr; gap: 3px 10px; margin-top: 6px; color: #ccd; }
-.settings-dialog .keys b { color: #f0e6c8; font-weight: bold; }
+.settings-dialog .note { margin: 9px 0 14px; font-size: 12px; color: #8a8068; }
+.settings-dialog .keys { display: grid; grid-template-columns: 176px 1fr; gap: 4px 10px; font-size: 12.5px; color: ${UI.textDim}; }
+.settings-dialog .keys b { font-weight: 600; color: ${UI.text}; }
 `;
 
 const TABS = [
@@ -63,7 +84,7 @@ const KEY_GUIDE = [
 
 /**
  * @param {object} settings  ui/settings.js
- * @param {object} game  게임 탭 동작 { canSurrender(), onSurrender(), canLeave(), onLeave() }, closeShop(): 열린 상점을 닫았으면 true
+ * @param {object} game  게임 탭 동작 { canSurrender(), onSurrender(), canLeave(), onLeave() }, closeShop(): 열린 상점을 닫았으면 true, championId(): 스킬 그림에 쓸 내 챔피언
  * @returns {{ isOpen: () => boolean, open: () => void, close: () => void, toggle: () => void, onOpen: (fn) => void }}
  */
 export function createSettingsPanel(settings, game = {}) {
@@ -87,33 +108,25 @@ export function createSettingsPanel(settings, game = {}) {
   document.body.appendChild(overlay);
 
   // 머리: 제목 + 닫기
-  const head = document.createElement('div');
-  head.className = 'head';
-  const h2 = document.createElement('h2');
-  h2.textContent = '설정';
-  const closeBtn = document.createElement('button');
-  closeBtn.className = 'close';
-  closeBtn.textContent = '✕';
+  const head = el('div', 'head');
+  const closeBtn = el('button', 'close', '✕');
   closeBtn.title = '닫기 (Esc)';
-  head.append(h2, closeBtn);
-  dialog.appendChild(head);
+  head.append(el('h2', '', '설정'), closeBtn);
 
-  // 탭
-  const tabBar = document.createElement('div');
-  tabBar.className = 'tabs';
-  dialog.appendChild(tabBar);
+  // 왼쪽: 탭, 오른쪽: 내용
+  const tabBar = el('div', 'tabs');
+  const cols = el('div', 'cols');
+  cols.append(tabBar);
+  dialog.append(head, cols);
   const pages = {};
   const tabButtons = {};
   for (const [id, label] of TABS) {
-    const b = document.createElement('button');
-    b.textContent = label;
+    const b = el('button', '', label);
     b.onclick = () => showTab(id);
-    tabBar.appendChild(b);
+    tabBar.append(b);
     tabButtons[id] = b;
-    const page = document.createElement('div');
-    page.style.display = 'none';
-    dialog.appendChild(page);
-    pages[id] = page;
+    pages[id] = el('div', 'page');
+    cols.append(pages[id]);
   }
   let currentTab = 'control';
   try {
@@ -136,106 +149,90 @@ export function createSettingsPanel(settings, game = {}) {
     }
   }
 
-  const el = (tag, text, cls) => {
-    const e = document.createElement(tag);
-    if (text !== undefined) e.textContent = text;
-    if (cls) e.className = cls;
-    return e;
+  /** 한 줄: 이름(왼쪽)과 조작 칸(오른쪽) */
+  function line(page, name, ...controls) {
+    const row = el('div', 'line');
+    row.append(...(name instanceof Array ? name : [el('span', 'name', name)]), ...controls);
+    page.append(row);
+    return row;
+  }
+  /** 여러 값 중 하나를 고르는 버튼 묶음. set(null)이면 아무것도 켜지지 않는다 */
+  function choice(options, onPick) {
+    const node = el('div', 'choice');
+    const list = Object.entries(options).map(([value, label]) => {
+      const b = el('button', '', label);
+      b.onclick = () => {
+        onPick(value);
+        b.blur(); // 게임 키(Space 등)가 버튼을 누르지 않게
+      };
+      return [value, b];
+    });
+    node.append(...list.map(([, b]) => b));
+    return {
+      node,
+      set(now) {
+        for (const [value, b] of list) b.classList.toggle('on', value === now);
+      },
+    };
+  }
+  const hint = (page, ...lines) => {
+    const node = el('div', 'hint');
+    node.append(...lines.map((t) => el('div', '', t)));
+    page.append(node);
   };
 
   // --- 조작 탭: 스킬 입력 방식 ---
-  const control = pages.control;
-  control.appendChild(el('h3', '스킬 입력 방식'));
   const KEYS = ['Q', 'W', 'E', 'R'];
-  const keySelects = {};
-  function makeCastSelect() {
-    const select = document.createElement('select');
-    for (const mode in CAST_MODES) {
-      const option = document.createElement('option');
-      option.value = mode;
-      option.textContent = CAST_MODES[mode];
-      select.appendChild(option);
-    }
-    return select;
-  }
-  // 전체: 고르면 모든 키를 한 번에 바꾼다. 키별 방식이 다르면 "(키별로 다름)"
-  const allRow = document.createElement('label');
-  const allName = el('span', '전체');
-  allName.style.fontWeight = 'bold';
-  const allSelect = makeCastSelect();
-  const mixed = document.createElement('option');
-  mixed.value = 'mixed';
-  mixed.textContent = '(키별로 다름)';
-  mixed.disabled = true;
-  allSelect.prepend(mixed);
-  allSelect.addEventListener('change', () => {
-    for (const key of KEYS) settings.setCastMode(key, allSelect.value);
-    refreshCastSelects();
-    allSelect.blur();
+  pages.control.append(el('h3', '', '스킬 입력 방식'));
+  // 전체: 고르면 모든 키를 한 번에 바꾼다. 키별 방식이 다르면 아무것도 켜지지 않는다
+  const castAll = choice(CAST_MODES, (mode) => {
+    for (const key of KEYS) settings.setCastMode(key, mode);
+    refreshCast();
   });
-  allRow.append(allName, allSelect);
-  control.appendChild(allRow);
+  line(pages.control, [el('b', 'name', '전체')], castAll.node);
+  const castKeys = {};
+  const skillPics = {};
   for (const key of KEYS) {
-    const row = document.createElement('label');
-    const select = makeCastSelect();
-    select.addEventListener('change', () => {
-      settings.setCastMode(key, select.value);
-      refreshCastSelects();
-      select.blur();
+    castKeys[key] = choice(CAST_MODES, (mode) => {
+      settings.setCastMode(key, mode);
+      refreshCast();
     });
-    row.append(el('span', key), select);
-    control.appendChild(row);
-    keySelects[key] = select;
+    skillPics[key] = el('div', 'pic');
+    line(pages.control, [skillPics[key], el('span', 'name', key)], castKeys[key].node);
   }
-  function refreshCastSelects() {
+  function refreshCast() {
     const modes = KEYS.map((k) => settings.getCastMode(k));
-    for (const key of KEYS) keySelects[key].value = settings.getCastMode(key);
-    allSelect.value = modes.every((m) => m === modes[0]) ? modes[0] : 'mixed';
+    KEYS.forEach((key, i) => castKeys[key].set(modes[i]));
+    castAll.set(modes.every((m) => m === modes[0]) ? modes[0] : null);
   }
-  refreshCastSelects();
-  const hint = el('div', '', 'hint');
-  hint.innerHTML =
-    '일반: 키를 누르면 범위 표시 → 좌클릭으로 시전<br>' +
-    '빠른: 키를 누르는 순간 커서 방향으로 시전<br>' +
-    '표시기와 함께 빠른: 누르는 동안 범위 표시 → 떼면 시전<br>' +
-    '조준 취소: 우클릭, A, S (빠른 시전은 취소 불가)';
-  control.appendChild(hint);
+  function refreshSkillPics() {
+    for (const key of KEYS) skillPics[key].replaceChildren(canvasOf(28, (ctx) => drawIcon(ctx, skillIcon(game.championId?.(), key), 0, 0, 28)));
+  }
+  refreshCast();
+  hint(
+    pages.control,
+    '일반: 키를 누르면 범위 표시 → 좌클릭으로 시전',
+    '빠른: 키를 누르는 순간 커서 방향으로 시전',
+    '표시기와 함께 빠른: 누르는 동안 범위 표시 → 떼면 시전',
+    '조준 취소: 우클릭, A, S (빠른 시전은 취소 불가)',
+  );
 
   // --- 카메라 탭 ---
-  const camera = pages.camera;
-  camera.appendChild(el('h3', '카메라'));
-  function selectRow(label, options, getValue, onChange) {
-    const row = document.createElement('label');
-    const select = document.createElement('select');
-    for (const value in options) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = options[value];
-      select.appendChild(option);
-    }
-    select.value = getValue();
-    select.addEventListener('change', () => {
-      onChange(select.value);
-      select.blur();
-    });
-    row.append(el('span', label), select);
-    camera.appendChild(row);
-    return () => {
-      if (document.activeElement !== select) select.value = getValue();
-    };
-  }
-  const refreshMode = selectRow('모드 (Y)', CAMERA_MODES, () => settings.getCamera().mode, (mode) => settings.setCamera({ mode }));
-  const refreshOffset = selectRow('고정 위치 방식', CAMERA_OFFSET_MODES, () => settings.getCamera().offsetMode, (offsetMode) => settings.setCamera({ offsetMode }));
-  const speedRow = document.createElement('label');
-  const speedName = el('span');
-  const speed = document.createElement('input');
+  pages.camera.append(el('h3', '', '카메라'));
+  const camMode = choice(CAMERA_MODES, (mode) => settings.setCamera({ mode }));
+  const camOffset = choice(CAMERA_OFFSET_MODES, (offsetMode) => settings.setCamera({ offsetMode }));
+  line(pages.camera, '모드 (Y)', camMode.node);
+  line(pages.camera, '고정 위치 방식', camOffset.node);
+  const speed = el('input');
   speed.type = 'range';
   speed.min = String(PAN_SPEED_RANGE.min);
   speed.max = String(PAN_SPEED_RANGE.max);
   speed.step = '100';
   speed.value = String(settings.getCamera().panSpeed);
+  const speedValue = el('span', 'value');
   const showSpeed = () => {
-    speedName.textContent = `이동 속도 ${speed.value}`;
+    speedValue.textContent = speed.value;
+    speed.style.setProperty('--at', `${((speed.value - speed.min) / (speed.max - speed.min)) * 100}%`);
   };
   showSpeed();
   speed.addEventListener('input', showSpeed);
@@ -243,47 +240,43 @@ export function createSettingsPanel(settings, game = {}) {
     settings.setCamera({ panSpeed: Number(speed.value) });
     speed.blur();
   });
-  speedRow.append(speedName, speed);
-  camera.appendChild(speedRow);
-  const camHint = el('div', '', 'hint');
-  camHint.innerHTML =
-    '고정: 내 캐릭터를 따라감 / 자유: 마우스를 화면 끝에 대면 이동<br>' +
-    'Space·F1: 누르는 동안 내 캐릭터로 / 휠: 확대 (1.0~1.5배)<br>' +
-    '진영별 오프셋: 적 쪽을 더 넓게 / 고정 오프셋: 캐릭터를 화면 가운데에';
-  camera.appendChild(camHint);
-  // Y 키로 모드를 바꾸면 설정 창에도 반영
-  settings.onChange(() => {
-    refreshMode();
-    refreshOffset();
-  });
+  line(pages.camera, '이동 속도', speed, speedValue);
+  hint(
+    pages.camera,
+    '고정: 내 캐릭터를 따라감 / 자유: 마우스를 화면 끝에 대면 이동',
+    'Space·F1: 누르는 동안 내 캐릭터로 / 휠: 확대 (1.0~1.5배)',
+    '진영별 오프셋: 적 쪽을 더 넓게 / 고정 오프셋: 캐릭터를 화면 가운데에',
+  );
+  // Y 키로 모드를 바꿔도 설정 창에 반영된다
+  const refreshCamera = () => {
+    camMode.set(settings.getCamera().mode);
+    camOffset.set(settings.getCamera().offsetMode);
+  };
+  refreshCamera();
+  settings.onChange(refreshCamera);
 
   // --- 게임 탭: 항복, 메뉴로 나가기, 조작법 ---
-  const gamePage = pages.game;
-  gamePage.appendChild(el('h3', '게임'));
-  const surrenderBtn = el('button', '항복', 'action danger');
+  const surrenderBtn = el('button', 'action danger', '항복');
   surrenderBtn.onclick = () => {
     close();
     game.onSurrender?.();
   };
-  const leaveBtn = el('button', '메뉴로 나가기', 'action');
+  const leaveBtn = el('button', 'action', '메뉴로 나가기');
   leaveBtn.onclick = () => {
     close();
     game.onLeave?.();
   };
-  gamePage.append(surrenderBtn, leaveBtn);
-  const gameNote = el('div', '', 'hint');
-  gamePage.appendChild(gameNote);
+  const actionRow = el('div', 'actions');
+  actionRow.append(surrenderBtn, leaveBtn);
+  const gameNote = el('div', 'note');
   function refreshGame() {
     surrenderBtn.disabled = !game.canSurrender?.();
     leaveBtn.disabled = !game.canLeave?.();
     gameNote.textContent = leaveBtn.disabled ? '게임 중이 아니에요.' : '온라인 경기가 끝나기 전에 나가면 패배 처리돼요.';
   }
-  const keysTitle = el('h3', '조작법');
-  keysTitle.style.marginTop = '16px';
-  gamePage.appendChild(keysTitle);
-  const keys = el('div', '', 'keys');
-  for (const [k, desc] of KEY_GUIDE) keys.append(el('b', k), el('span', desc));
-  gamePage.appendChild(keys);
+  const keys = el('div', 'keys');
+  for (const [k, desc] of KEY_GUIDE) keys.append(el('b', '', k), el('span', '', desc));
+  pages.game.append(el('h3', '', '게임'), actionRow, gameNote, el('h3', '', '조작법'), keys);
 
   // --- 열고 닫기 ---
   const openListeners = [];
@@ -293,7 +286,8 @@ export function createSettingsPanel(settings, game = {}) {
   function open() {
     if (isOpen()) return;
     overlay.style.display = 'flex';
-    refreshCastSelects();
+    refreshCast();
+    refreshSkillPics();
     showTab(currentTab);
     for (const fn of openListeners) fn();
   }

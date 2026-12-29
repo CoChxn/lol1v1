@@ -2,49 +2,66 @@
 // 화면: menu(빠른 대전 / 방 목록 / 연습 모드)
 //   빠른 대전 → waiting(매칭 대기) → room(방 배정됨)
 //   방 목록 → roomList(왼쪽 목록 자동 갱신, 오른쪽 방 만들기) → hosting(상대 기다림)
-// 위 화면들은 맨 위 줄(로고·접속 상태·닉네임·설정)이 같다 (UI-6a). 결과·확인 창은 게임 화면 위에 카드로 뜬다
+// 위 화면들은 맨 위 줄(로고·접속 상태·닉네임·설정)이 같다 (UI-6a). 결과·확인 창은 게임 화면 위에 뜬다 (UI-6b)
 // 사용자가 입력한 글자(방 이름)는 textContent로만 넣는다 (HTML로 해석되지 않게)
 import { el as make, canvasOf } from './dom.js';
 import { drawGlyph, drawPortrait } from '../render/icons.js';
 import { UI, uiFont } from '../render/theme.js';
 
 const CSS = `
-.lobby { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: rgba(5, 8, 12, 0.78); color: #e8ecf2; font: 15px sans-serif; z-index: 20; }
-.lobby .card { min-width: 340px; padding: 28px 32px; background: rgba(18, 24, 34, 0.96); border: 1px solid #3a4a5e;
-  border-radius: 10px; text-align: center; }
-.lobby h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: 1px; }
-.lobby h2 { margin: 0 0 14px; font-size: 20px; }
-.lobby .card p { margin: 6px 0; color: #aab4c2; }
-.lobby h1.result { font-size: 44px; letter-spacing: 2px; }
-.lobby h1.result.victory { color: #ffd84a; }
-.lobby h1.result.defeat { color: #ff7a7a; }
-.lobby h1.result.draw { color: #ccd; }
-.lobby .card button { display: block; width: 100%; margin: 10px 0 0; padding: 12px; font: bold 16px sans-serif;
-  color: #fff; background: #2d5d9c; border: 1px solid #4b7fc4; border-radius: 6px; cursor: pointer; }
-.lobby .card button:hover { background: #3870b8; }
-.lobby .card button.secondary { background: #2a2f38; border-color: #4a5260; }
-.lobby .card button.secondary:hover { background: #353c48; }
-.lobby .card button:disabled { opacity: 0.45; cursor: default; }
-.lobby .team-blue { color: #6fa8ff; font-weight: bold; }
-.lobby .team-red { color: #ff7070; font-weight: bold; }
+.lobby { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; font: ${uiFont(14)}; color: ${UI.text}; background: rgba(0, 0, 0, 0.55); }
+.lobby * { box-sizing: border-box; }
+.lobby canvas { display: block; }
+.lobby button { font: ${uiFont(14, 600)}; color: #d8c9a0; background: #121e2b; border: 1px solid ${UI.gold}; border-radius: 0; padding: 10px 18px; cursor: pointer; }
+.lobby button:hover:enabled { color: #fff; border-color: ${UI.goldBright}; }
+.lobby button:disabled { opacity: 0.45; cursor: default; }
+.lobby button.primary { padding: 12px; font: ${uiFont(16, 700)}; color: #e8fbff; background: linear-gradient(#1f6f86, #0d3a4c); border: 2px solid #5cc4d8; }
+.lobby button.primary:hover:enabled { background: linear-gradient(#2a8aa5, #114a60); border-color: #8fe0ee; }
+.lobby button.danger { color: #ffd0cc; background: #4a1a1e; border-color: #a04848; }
+.lobby button.danger:hover:enabled { background: #642429; border-color: #d06a6a; }
+.lobby .panel { background: linear-gradient(${UI.bgTop}, ${UI.bgBottom}); border: 2px solid ${UI.gold}; outline: 1px solid ${UI.edge}; border-radius: 3px; }
+/* 결과 화면과 확인 창 (UI-6b): 게임 화면 위에 뜬다 */
+.lobby .result, .lobby .confirm { max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; text-align: center; }
+.lobby .result { width: 860px; padding: 24px 40px; }
+.lobby .result h1 { margin: 0 0 2px; padding-left: 0.4em; font: ${uiFont(58, 800)}; line-height: 1.25; letter-spacing: 0.4em; color: transparent; background: linear-gradient(#f4f6fa, #8f9bab); -webkit-background-clip: text; background-clip: text; }
+.lobby .result.victory h1 { background-image: linear-gradient(#fff3c4, #d9a441); }
+.lobby .result.defeat h1 { background-image: linear-gradient(#ffb0aa, #b8433f); }
+.lobby .result .why { color: #d8c9a0; }
+.lobby .result .line { height: 1px; margin: 18px 20px; background: linear-gradient(90deg, transparent, ${UI.goldBright}, transparent); }
+.lobby .versus { display: flex; align-items: center; margin-bottom: 24px; }
+.lobby .side { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; text-align: left; }
+.lobby .side.right { flex-direction: row-reverse; text-align: right; }
+.lobby .side .pic { position: relative; flex: none; border: 2px solid var(--team); }
+.lobby .side .pic span { position: absolute; bottom: -11px; left: 50%; width: 24px; height: 24px; margin-left: -12px; border: 2px solid ${UI.goldBright}; border-radius: 50%; background: ${UI.bgTop}; font: ${uiFont(11, 700)}; line-height: 20px; text-align: center; color: #fff; }
+.lobby .side .who { min-width: 0; font-size: 12px; color: ${UI.textDim}; }
+.lobby .side .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 3px; font: ${uiFont(18, 700)}; line-height: 1.3; color: ${UI.text}; }
+.lobby .versus .kills { flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px; font: ${uiFont(40, 800)}; }
+.lobby .versus .kills i { font: ${uiFont(24, 800)}; color: #7d745c; }
+.lobby .row { display: grid; grid-template-columns: 62px minmax(0, 1fr) 140px minmax(0, 1fr) 62px; gap: 12px; align-items: center; height: 33px; font-size: 13px; color: ${UI.textDim}; }
+.lobby .row b { font: ${uiFont(15, 600)}; color: ${UI.text}; }
+.lobby .row b.best { color: ${UI.coin}; }
+.lobby .row .gauge { height: 8px; display: flex; background: #111b26; }
+.lobby .row .gauge.left { justify-content: flex-end; }
+.lobby .row .gauge div { background: var(--team); }
+.lobby .result .note { height: 18px; margin: 14px 0 12px; font-size: 13px; color: ${UI.coin}; }
+.lobby .buttons { display: flex; gap: 12px; justify-content: center; }
+.lobby .buttons button { width: 200px; padding: 12px; }
+.lobby .confirm { width: 400px; padding: 28px 30px; }
+.lobby .confirm b { font: ${uiFont(20, 700)}; color: #f0e6d2; }
+.lobby .confirm p { margin: 9px 0 22px; color: ${UI.textDim}; }
+.lobby .confirm .buttons button { flex: 1; width: auto; }
 .lobby-toast { position: fixed; top: 90px; left: 50%; transform: translateX(-50%); padding: 10px 18px; z-index: 30;
   background: rgba(120, 30, 30, 0.92); color: #fff; font: bold 15px sans-serif; border-radius: 6px; }
-.lobby .stats { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 14px; }
-.lobby .stats th, .lobby .stats td { padding: 4px 6px; border-bottom: 1px solid #2a3140; text-align: center; }
-.lobby .stats th { color: #9fb0c8; font-weight: normal; }
-.lobby .stats td.label { color: #8fa3bb; text-align: left; }
-.lobby .note { color: #ffd84a; font-size: 14px; min-height: 18px; }
+@media (max-height: 570px) {
+  .lobby .result { padding-top: 10px; padding-bottom: 14px; }
+  .lobby .result h1 { font-size: 38px; }
+  .lobby .result .line { margin: 10px 20px; }
+  .lobby .versus { margin-bottom: 16px; }
+  .lobby .row { height: 27px; }
+  .lobby .result .note { margin: 6px 0; }
+}
 /* 메뉴·방 목록·대기 화면 (UI-6a) */
-.lobby.page { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; font: ${uiFont(14)}; color: ${UI.text};
-  background: radial-gradient(ellipse at 50% 42%, #10303a 0, #0a1720 42%, #05090f 85%); }
-.lobby.page * { box-sizing: border-box; }
-.lobby.page canvas { display: block; }
-.lobby.page button { font: ${uiFont(14, 600)}; color: #d8c9a0; background: #121e2b; border: 1px solid ${UI.gold}; border-radius: 0; padding: 10px 18px; cursor: pointer; }
-.lobby.page button:hover:enabled { color: #fff; border-color: ${UI.goldBright}; }
-.lobby.page button:disabled { opacity: 0.45; cursor: default; }
-.lobby.page button.primary { padding: 12px; font: ${uiFont(16, 700)}; color: #e8fbff; background: linear-gradient(#1f6f86, #0d3a4c); border: 2px solid #5cc4d8; }
-.lobby.page button.primary:hover:enabled { background: linear-gradient(#2a8aa5, #114a60); border-color: #8fe0ee; }
+.lobby.page { flex-direction: column; align-items: stretch; justify-content: flex-start; background: radial-gradient(ellipse at 50% 42%, #10303a 0, #0a1720 42%, #05090f 85%); }
 .lobby.page input { width: 100%; padding: 9px 12px; font: ${uiFont(14)}; color: #fff; background: #05080d; border: 1px solid ${UI.gold}; border-radius: 0; outline: none; }
 .lobby.page input:focus { border-color: #5cc4d8; }
 .lobby.page input:disabled { opacity: 0.6; }
@@ -68,7 +85,6 @@ const CSS = `
 .lobby .mode .round { width: 142px; height: 142px; margin-bottom: 22px; display: grid; place-items: center; background: #060b12; border: 2px solid ${UI.gold}; border-radius: 50%; }
 .lobby .mode b { font: ${uiFont(22, 700)}; color: #f0e6d2; }
 .lobby .tip { margin-top: 36px; text-align: center; font-size: 13px; color: #8a8068; }
-.lobby .panel { background: linear-gradient(${UI.bgTop}, ${UI.bgBottom}); border: 2px solid ${UI.gold}; outline: 1px solid ${UI.edge}; border-radius: 3px; }
 .lobby .roomsPanel { width: 100%; max-width: 1100px; height: 100%; max-height: 600px; min-height: 480px; display: flex; flex-direction: column; }
 .lobby .roomsPanel .title { flex: none; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 20px; border-bottom: 1px solid ${UI.gold}; font-size: 12px; color: ${UI.textDim}; }
 .lobby .roomsPanel .title b { font: ${uiFont(17, 700)}; color: #f0e6d2; }
@@ -106,6 +122,8 @@ body.lobby-page .settings-btn { top: 14px; right: 32px; bottom: auto; transform:
 `;
 
 const TEAM = { blue: '파랑', red: '빨강' };
+const TEAM_COLOR = { blue: UI.blue, red: UI.red };
+const RESULT = { victory: '승리', defeat: '패배', draw: '무승부' };
 // 승리 조건 (5-2)
 const RULES = [
   { id: 'classic', name: '롤 1대1', desc: '퍼스트 블러드 · CS 100 · 포탑 파괴 중 하나를 먼저 하면 승리' },
@@ -214,28 +232,19 @@ export function createLobbyUI(actions) {
     box.append(cancel);
   }
 
-  /** 게임 화면 위에 뜨는 카드 (결과·확인) */
-  function card(...children) {
+  /** 게임 화면 위에 뜨는 창 (결과·확인) */
+  function popup(cls, ...children) {
     show(false);
-    root.replaceChildren();
-    const c = document.createElement('div');
-    c.className = 'card';
-    c.append(...children);
-    root.appendChild(c);
+    const box = make('div', `panel ${cls}`);
+    box.append(...children);
+    root.replaceChildren(box);
   }
-  const el = (tag, html, cls = '') => {
-    const e = document.createElement(tag);
-    e.innerHTML = html;
-    if (cls) e.className = cls;
-    return e;
+  const buttonRow = (...list) => {
+    const row = make('div', 'buttons');
+    row.append(...list);
+    return row;
   };
-  /** 사용자가 입력한 글자용 (HTML로 해석하지 않음) */
-  const txt = (tag, text, cls = '') => {
-    const e = document.createElement(tag);
-    e.textContent = text;
-    if (cls) e.className = cls;
-    return e;
-  };
+
   let rooms = []; // 방 목록 (서버가 보내 준 것)
   let passwordFor = null; // 비밀번호를 입력 중인 방 ID
   let modeButtons = []; // 서버에 접속해야 누를 수 있는 메뉴 카드
@@ -309,44 +318,77 @@ export function createLobbyUI(actions) {
     },
 
     /**
-     * 경기 결과 (5-2): Victory / Defeat / Draw와 이유, 버튼들
-     * @param {{ result: 'victory'|'defeat'|'draw', reason: string, buttons: [string, () => void][] }} opts
+     * 경기 결과 (5-2, 5-3): 승리·패배·무승부와 이유, 두 사람의 기록 (나는 언제나 왼쪽), 버튼들 (첫 번째가 중요한 버튼)
+     * @param {{ result: 'victory'|'defeat'|'draw', reason: string, time: string, stats: { me: object, opponent: object }, note?: string,
+     *   buttons: [string, () => void, { disabled?: boolean }?][] }} opts  stats: { name, team, level, kills, deaths, cs, gold, dealt, taken }
      */
     showResult({ result, reason, time, stats, note, buttons }) {
       ui.current = 'result';
-      const title = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' }[result];
-      const h = txt('h1', title, `result ${result}`);
-      const parts = [h, txt('p', [reason, time].filter(Boolean).join(' · '))];
-      // 통계 표 (5-3): 나 vs 상대
-      if (stats) {
-        const table = document.createElement('table');
-        table.className = 'stats';
-        const head = document.createElement('tr');
-        head.append(txt('th', ''), txt('th', stats.me.name, ''), txt('th', stats.opponent.name, ''));
-        table.append(head);
-        for (const [label, key] of [['킬 / 데스', 'kd'], ['CS', 'cs'], ['레벨', 'level'], ['골드', 'gold'], ['챔피언에게 준 피해', 'dealt'], ['받은 피해', 'taken']]) {
-          const tr = document.createElement('tr');
-          tr.append(txt('td', label, 'label'), txt('td', String(stats.me[key])), txt('td', String(stats.opponent[key])));
-          table.append(tr);
-        }
-        parts.push(table);
-      }
-      parts.push(txt('p', note ?? '', 'note'));
-      // buttons: [label, onClick, { disabled }]
-      parts.push(
-        ...buttons.map(([label, fn, opt], i) => {
-          const b = button(label, fn, i ? 'secondary' : '');
-          b.disabled = !!opt?.disabled;
-          return b;
-        }),
+      const { me: a, opponent: b } = stats;
+      const team = (node, p) => {
+        node.style.setProperty('--team', TEAM_COLOR[p.team]);
+        return node;
+      };
+      const side = (p, cls = '') => {
+        const pic = make('div', 'pic');
+        pic.append(canvasOf(62, (ctx) => drawPortrait(ctx, p.team, 0, 0, 62)), make('span', '', String(p.level)));
+        const who = make('div', 'who');
+        who.append(make('b', '', p.name), `킬 ${p.kills} · 데스 ${p.deaths}`);
+        const node = team(make('div', `side ${cls}`), p);
+        node.append(pic, who);
+        return node;
+      };
+      const kill = (p) => {
+        const n = make('span', '', String(p.kills));
+        n.style.color = TEAM_COLOR[p.team];
+        return n;
+      };
+      const kills = make('div', 'kills');
+      kills.append(kill(a), make('i', '', ':'), kill(b));
+      const versus = make('div', 'versus');
+      versus.append(side(a), kills, side(b, 'right'));
+
+      // 막대: 둘 중 큰 쪽이 가득. 높은 쪽 숫자는 금색 (받은 피해는 많다고 좋은 것이 아니라서 빼고)
+      const row = (label, key, best = true) => {
+        const max = Math.max(a[key], b[key], 1);
+        const num = (p, other) => make('b', best && p[key] > other[key] ? 'best' : '', p[key].toLocaleString('en-US'));
+        const gauge = (p, cls = '') => {
+          const g = team(make('div', `gauge ${cls}`), p);
+          const fill = make('div');
+          fill.style.width = `${(p[key] / max) * 100}%`;
+          g.append(fill);
+          return g;
+        };
+        const node = make('div', 'row');
+        node.append(num(a, b), gauge(a, 'left'), make('span', '', label), gauge(b), num(b, a));
+        return node;
+      };
+
+      popup(
+        `result ${result}`,
+        make('h1', '', RESULT[result]),
+        make('div', 'why', [reason, time].filter(Boolean).join(' · ')),
+        make('div', 'line'),
+        versus,
+        row('CS', 'cs'),
+        row('골드', 'gold'),
+        row('챔피언에게 준 피해', 'dealt'),
+        row('받은 피해', 'taken', false),
+        make('div', 'note', note ?? ''),
+        buttonRow(
+          ...buttons.map(([label, fn, opt], i) => {
+            const btn = button(label, fn, i ? '' : 'primary');
+            btn.disabled = !!opt?.disabled;
+            return btn;
+          }),
+        ),
       );
-      card(...parts);
     },
 
-    /** 확인 창 (항복·나가기). 예 → onYes, 아니요 → onNo */
-    confirm(text, onYes, onNo, yesLabel = '예') {
+    /** 확인 창 (항복·나가기). 예 → onYes, 취소 → onNo */
+    confirm(title, desc, onYes, onNo, yesLabel) {
       ui.current = 'confirm';
-      card(txt('h2', text), txt('p', ''), button(yesLabel, onYes), button('아니요', onNo, 'secondary'));
+      popup('confirm', make('b', '', title), make('p', '', desc), buttonRow(button(yesLabel, onYes, 'danger'), button('취소', onNo)));
     },
 
     /** 게임 중: 오버레이를 숨긴다 */
@@ -359,8 +401,7 @@ export function createLobbyUI(actions) {
     toast(text, ms = 2500) {
       document.querySelectorAll('.lobby-toast').forEach((t) => t.remove());
       clearTimeout(toastTimer);
-      const t = el('div', text, 'lobby-toast');
-      t.textContent = text;
+      const t = make('div', 'lobby-toast', text);
       document.body.appendChild(t);
       toastTimer = setTimeout(() => t.remove(), ms);
     },

@@ -11,11 +11,7 @@
 
 const STORAGE_KEY = 'lol1v1.settings';
 
-export const CAST_MODES = {
-  normal: '일반 시전',
-  quick: '빠른 시전',
-  quickIndicator: '표시기와 함께 빠른 시전',
-};
+export const CAST_MODES = { normal: '일반', quick: '빠른', quickIndicator: '표시기와 함께 빠른' }; // 설정 창의 버튼 이름
 
 export const CAMERA_MODES = { locked: '고정', free: '자유' };
 export const CAMERA_OFFSET_MODES = { perSide: '진영별 오프셋', fixed: '고정 오프셋' };

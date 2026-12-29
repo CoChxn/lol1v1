@@ -76,6 +76,7 @@ const settingsPanel = createSettingsPanel(settings, {
   canLeave: () => isPractice() || isOnlineGame(),
   onLeave: () => leaveToMenu(),
   closeShop: () => shop.isOpen() && (shop.close(), true),
+  championId: () => state.players[myId]?.championId,
 });
 const cameraControl = createCameraControl({ camera: renderer.camera, canvas, settings, isDevMode: devActive, isMenuOpen: () => settingsPanel.isOpen() });
 
@@ -174,7 +175,9 @@ function showResultScreen() {
   const time = `${Math.floor(t / 60)}분 ${t % 60}초`;
   const row = (p) => ({
     name: p?.name ?? '',
-    kd: `${p?.kills ?? 0} / ${p?.deaths ?? 0}`,
+    team: p?.team ?? 'red',
+    kills: p?.kills ?? 0,
+    deaths: p?.deaths ?? 0,
     cs: p?.cs ?? 0,
     level: p?.level ?? 1,
     gold: Math.floor(p?.gold ?? 0),
@@ -227,7 +230,7 @@ function leaveToMenu() {
     lobbyUI.showMenu();
   };
   if (isOnlineGame() && !hudState().match?.ended) {
-    lobbyUI.confirm('나가면 패배 처리돼요. 나갈까요?', leave, backToConfirmOrigin, '나가기');
+    lobbyUI.confirm('메뉴로 나갈까요?', '경기가 끝나기 전이라 패배 처리돼요', leave, backToConfirmOrigin, '나가기');
     return;
   }
   leave();
@@ -236,7 +239,7 @@ function leaveToMenu() {
 /** 항복 (5-3, 설정 창 게임 탭): 확인 → 상대 승리 */
 function surrenderWithConfirm() {
   if (!canSurrender()) return;
-  lobbyUI.confirm('정말 항복할까요?', () => {
+  lobbyUI.confirm('정말 항복할까요?', '상대의 승리로 끝나요', () => {
     sendInput({ type: 'surrender' });
     backToConfirmOrigin();
   }, backToConfirmOrigin, '항복');
