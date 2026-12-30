@@ -15,7 +15,7 @@ import { createGameState, createPlayer, addPlayer, update, TICK_DT, SKILL_KEYS, 
 export const START_COUNTDOWN = 3;
 
 const MOVE_TYPES = ['move', 'attackMove'];
-const SUMMONER_SLOTS = ['F'];
+const SUMMONER_SLOTS = ['D', 'F'];
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // 이동·어택땅·평타 명령: 한 틱에 여러 번 오면 마지막 것만 의미가 있다 (우클릭을 끌면 계속 온다)
@@ -115,6 +115,7 @@ export function snapshot(state) {
     for (const f of SERVER_ONLY_FIELDS) delete players[id][f];
     // 민병대: 화면에는 있는지만 필요하다 (속도는 moveSpeed로 간다)
     players[id].homeguard = !!p.homeguard;
+    if (!p.isDummy) delete players[id].dummyMode; // 허수아비 행동 (연습용)
     if (!Object.keys(p.itemStacks).length) delete players[id].itemStacks; // 처치 중첩은 있을 때만
     // 아이템 고유 효과: 내 스킬 바에 표시할 값만 (상대 것은 vision.js가 itemState를 빼서 없다)
     const badges = p.itemState && itemBadges(p);

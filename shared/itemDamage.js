@@ -9,7 +9,7 @@ import { getChampion } from './champions/index.js';
 import { getBuff, setBuff, addBuffStack, dropBuff, isReady, startTimer } from './buffs.js';
 import { owned, ownedOne, byRange, byLevel, bonusStat, bonusAd, enemiesNear, isChampion, isTurret, isMelee } from './itemUtil.js';
 import { addShield, reduceShields, heal } from './combat.js';
-import { dealItemDamage } from './damage.js';
+import { dealItemDamage, dealSummonerDamage } from './damage.js';
 import { setEffect } from './effects.js';
 import { fireEnergized } from './itemEffects.js';
 
@@ -134,7 +134,8 @@ export function tickBurns(units, players, dt, ctx) {
       const { [key]: _old, ...rest } = u.burns;
       u.burns = b.ticks > 0 ? { ...rest, [key]: b } : rest;
       if (hit) {
-        dealItemDamage(players[b.ownerId], u, b.raw, b.type, ctx, { dot: true, final: b.final, area: true });
+        if (b.summoner) dealSummonerDamage(players[b.ownerId], u, b.raw, b.type, b.summoner, ctx); // 점화 (summoners.js)
+        else dealItemDamage(players[b.ownerId], u, b.raw, b.type, ctx, { dot: true, final: b.final, area: true });
         if (b.blast) ctx.events.push({ type: 'itemFx', shape: 'ring', sourceId: b.ownerId, targetId: u.id, x: u.x, y: u.y, radius: 120, color: 'magic' });
       }
     }
@@ -211,8 +212,9 @@ export function afterDamage(attacker, target, type, dealt, source, ctx, skill) {
   }
 }
 
-export function applyWounds(target) {
-  setBuff(target, 'wounds', { remaining: 3, value: WOUNDS });
+/** 고통스러운 상처. 이미 있으면 더 오래 남은 쪽을 쓴다 (점화 5초가 아이템 3초로 줄지 않게) */
+export function applyWounds(target, duration = 3) {
+  setBuff(target, 'wounds', { remaining: Math.max(duration, getBuff(target, 'wounds')?.remaining ?? 0), value: WOUNDS });
 }
 
 /** 챔피언을 평타·스킬로 맞혔을 때의 추가 피해 */

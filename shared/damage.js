@@ -103,12 +103,12 @@ export function hurt(target, amount, damageType, noDelay = false) {
 /**
  * 챔피언이 주는 피해 하나 (평타·스킬·아이템 공통)
  * @param {string} source  'attack' | 'skill' | 'item' (itemDamage.js)
- * @param {object} opts  { crit, extra: 이벤트에 덧붙일 값, skill, final: 배율·저항 없이 그대로 }
+ * @param {object} opts  { crit, extra: 이벤트에 덧붙일 값, skill, final: 배율·저항 없이 그대로, noAmp: 보내는 피해 배율만 없이 }
  */
-function dealDamage(attacker, target, raw, damageType, source, ctx, { crit = false, extra = {}, skill, final = false } = {}) {
+function dealDamage(attacker, target, raw, damageType, source, ctx, { crit = false, extra = {}, skill, final = false, noAmp = false } = {}) {
   const amount = final
     ? raw
-    : incomingAmount(target, mitigate(raw * outgoingMult(attacker, target, damageType, source), damageType, target, attacker), { source, crit });
+    : incomingAmount(target, mitigate(raw * (noAmp ? 1 : outgoingMult(attacker, target, damageType, source)), damageType, target, attacker), { source, crit });
   const dealt = hurt(target, amount, damageType, final);
   // raw: 저항 적용 전 피해, amount: 실제로 들어간 피해 (무적이면 0)
   ctx.events.push({ type: 'damage', damageType, targetId: target.id, sourceId: attacker?.id ?? null, raw, ...damageResult(dealt), crit, ...extra });
@@ -142,6 +142,16 @@ export function dealItemDamage(attacker, target, raw, damageType, ctx, { onHit =
   const dealt = dealDamage(attacker, target, raw, damageType, 'item', ctx, { extra: dot ? { item: true, dot: true } : { item: true }, final });
   if (onHit) applyLifeSteal(attacker, target, dealt.amount, ctx);
   else applySkillVamp(attacker, target, dealt.amount, area, ctx);
+  afterDamage(attacker, target, damageType, dealt, 'item', ctx);
+}
+
+/**
+ * 소환사 주문 피해 (점화). 피해 증가 효과와 흡혈이 적용되지 않는다 (롤 규칙). 이벤트에 summoner: 주문 이름
+ * item·dot은 화면에서 지속 피해 숫자로 보이게 하는 값
+ */
+export function dealSummonerDamage(attacker, target, raw, damageType, summoner, ctx) {
+  if (!(raw > 0) || target.hp <= 0) return;
+  const dealt = dealDamage(attacker, target, raw, damageType, 'item', ctx, { extra: { item: true, dot: true, summoner }, noAmp: true });
   afterDamage(attacker, target, damageType, dealt, 'item', ctx);
 }
 

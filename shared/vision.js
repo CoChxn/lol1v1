@@ -90,9 +90,11 @@ export function rosterOf(state, team) {
   return roster;
 }
 
+const hideCooldowns = (summoners = {}) => Object.fromEntries(Object.entries(summoners).map(([slot, { spell }]) => [slot, { spell, cooldown: 0 }]));
+
 /**
  * 그 팀이 보는 화면용 상태 (전장의 안개). 원본은 바꾸지 않는다.
- * - players: 보이는 챔피언만 (상대 챔피언에게서는 골드를 뺀다)
+ * - players: 보이는 챔피언만 (상대 챔피언에게서는 골드와 소환사 주문 쿨타임을 뺀다)
  * - roster: 모든 챔피언의 공개 값 (점수판·오른쪽 위 경기 정보·카운트다운 이름)
  * - minions: 보이는 미니언만 / turrets: 모두
  * - projectiles: 우리 팀 것, 보이는 위치의 것, 우리 유닛을 노리는 것
@@ -113,7 +115,8 @@ export function fogView(state, team) {
     if (p.team === team) players[id] = p;
     else {
       const { gold: _hidden, itemState: _state, itemCharges: _charges, timers: _timers, energy: _energy, momentum: _momentum, unseen: _unseen, ...rest } = p; // 상대 골드·아이템 상태는 보내지 않는다
-      players[id] = rest;
+      // 상대 소환사 주문은 종류만. 남은 쿨타임은 롤처럼 알려 주지 않는다 (항상 0으로 보인다)
+      players[id] = { ...rest, summoners: hideCooldowns(p.summoners) };
     }
   }
   const minions = {};
