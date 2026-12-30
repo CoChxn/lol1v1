@@ -1,0 +1,133 @@
+# 그림 기준 (ART GUIDE)
+
+다른 곳(그림 AI 등)에서 그림을 만들 때 쓰는 지침. **모든 그림은 이 문서를 먼저 따른다.**
+영어 문장은 그대로 복사해서 붙여 넣는다. 그림별 목록과 프롬프트는 6-2에서 이 문서에 이어서 적는다.
+
+표시: **[확정 전]** = 추천으로 적어 둔 것. 사용자가 정하면 표시를 지운다.
+
+## 1. 한 줄 요약
+
+**단순한 3D 카툰풍**: 큼직한 덩어리 모양, 부위마다 한 가지 색, 경계가 또렷한 그림자 한 단계, 외곽선과 무늬 없음.
+
+## 2. 그림체 규칙
+
+| 항목 | 이렇게 | 이러면 안 됨 |
+|---|---|---|
+| 모양 | 크고 둥근 덩어리, 모서리만 살짝 깎임 | 작은 장식, 얇은 끈, 잘게 쪼갠 면 |
+| 색칠 | 부위마다 한 가지 색, 무광 | 천·가죽·돌 무늬, 붓 자국, 번쩍이는 금속 |
+| 그림자 | 한 단계 어두운 색 하나, 경계가 또렷하게 | 부드럽게 번지는 그림자 여러 단계 |
+| 외곽선 | 없음 | 검은 테두리 |
+| 빛 방향 | 항상 **왼쪽 위** | 그림마다 다른 방향 |
+| 자세한 정도 | 130픽셀로 줄여도 알아볼 수 있을 만큼만 | 확대해야 보이는 무늬 |
+
+**캐릭터 비율**: 머리가 전체 키의 약 1/3, 짧고 튼튼한 몸, 벙어리장갑 같은 뭉툭한 손, 굵은 눈썹, 반쯤 감은 단순한 눈.
+
+## 3. 시점
+
+- **캐릭터·미니언·포탑·장식**: 비스듬히 내려다본 모습 (약 45~55도 위에서). 발끝과 머리 위가 함께 보인다.
+- **바닥**: 똑바로 위에서 본 그림. 사거리 원이 게임에서 완전한 원으로 보이기 때문이다.
+- **방향**: 길이 왼쪽 아래에서 오른쪽 위로 뻗은 대각선(45도)이다. 두 장만 그리고 좌우로 뒤집어 네 방향을 만든다.
+  - 앞모습(front): **왼쪽 아래**를 보고 있음 (얼굴이 보임)
+  - 뒷모습(back): **오른쪽 위**를 보고 있음 (등이 보임)
+
+## 4. 색
+
+바닥은 어둡고 차분하게, 캐릭터와 스킬은 밝게. **파랑·빨강은 팀 표시에만 쓴다.**
+
+| 쓰는 곳 | 색 [확정 전] |
+|---|---|
+| 바닥 (밤, 남색 회색) | `#232B3A`, 어두운 곳 `#1A2130` |
+| 벽·돌 | `#6B7280`, 그림자 `#474E5C` |
+| 풀·나무 | `#3F5B4A`, 그림자 `#2C4236` |
+| 횃불 | `#FFB347` |
+| 스킬 빛 | 하늘색 `#5FE3F0`, 금색 `#FFD36B` |
+| 파랑 팀 | `#4A90FF` (지금 게임 색) |
+| 빨강 팀 | `#FF5A5A` (지금 게임 색) |
+
+- 캐릭터 옷은 바닥보다 확실히 밝게 한다. 큰 면에 파랑·빨강을 쓰지 않는다.
+- 미니언과 포탑의 팀 색 부분은 **흰색이나 밝은 회색**으로 그린다. 팀 색은 게임에서 코드로 입힌다.
+
+## 5. Ranger 모습 [확정 전]
+
+우리 게임만의 "탐험가 마법사". 팔의 수정에서 스킬을 쏜다.
+- 짧고 짙은 곱슬머리, 목에 건 둥근 구리색 고글
+- 무릎까지 오는 **밝은 청록색** 코트 `#2FA39A`, 갈색 벨트와 장화
+- **오른팔**에 큼직한 하늘색 수정 팔 보호대. 금색 건틀릿으로 그리지 않는다
+
+## 6. 공통 프롬프트
+
+프롬프트는 **[무엇을 그릴지] + [시점] + [그림체] + [배경]** 순서로 이어 붙인다.
+
+**그림체 (모든 그림에 똑같이)**
+```
+Style: very simple low-detail 3D cartoon game model, smooth rounded chunky forms with softly beveled edges and only a few planes, each part one single flat matte color, one hard-edged darker shadow tone, light from the upper left, no outlines, no texture, no gradients.
+```
+
+**캐릭터일 때 추가**
+```
+Large head about one third of the body height, short sturdy body, simple mitten hands, thick eyebrows, round eyes with half-closed lids.
+```
+
+**시점**
+```
+캐릭터 앞: Seen from a high three-quarter angle, facing the lower left, full body, centered.
+캐릭터 뒤: Seen from a high three-quarter angle, facing away toward the upper right, back visible, full body, centered.
+물건: Seen from a high three-quarter angle, single object, centered.
+바닥: Seen straight down from directly above, seamless tileable, even lighting, low contrast, no shadows of objects.
+```
+
+**배경**
+```
+캐릭터·물건: Isolated on a transparent background, no ground, no cast shadow.
+```
+투명 배경이 안 되는 도구면 `Plain solid light grey background, no cast shadow.`로 바꾼다.
+
+**넣지 말 것** (따로 적는 칸이 있는 도구에)
+```
+text, letters, logo, watermark, user interface, black outlines, realistic texture, fur detail, tiny ornaments, multiple characters, cropped body, existing game or movie characters
+```
+
+### 예시: Ranger 앞모습
+```
+One original explorer mage hero, young adult, short dark curly hair, round copper goggles around the neck, knee-length bright teal coat, brown belt and boots, a chunky cyan crystal bracer on the right arm, standing relaxed with arms slightly away from the body. Large head about one third of the body height, short sturdy body, simple mitten hands, thick eyebrows, round eyes with half-closed lids. Seen from a high three-quarter angle, facing the lower left, full body, centered. Style: very simple low-detail 3D cartoon game model, smooth rounded chunky forms with softly beveled edges and only a few planes, each part one single flat matte color, one hard-edged darker shadow tone, light from the upper left, no outlines, no texture, no gradients. Isolated on a transparent background, no ground, no cast shadow.
+```
+
+## 7. 모습이 달라지지 않게 하는 법
+
+1. **기준 그림 한 장을 먼저** 만든다 (Ranger 앞모습). 마음에 들 때까지 이것만 고친다.
+2. 다음 그림부터는 기준 그림을 **참고 이미지로 함께 넣고**, 그림체 문장은 한 글자도 바꾸지 않는다.
+3. 앞모습과 뒷모습은 되도록 한 번에 같이 만들거나, 앞모습을 넣고 뒷모습을 부탁한다.
+4. 캐릭터는 팔과 다리가 몸에 붙지 않은 자세로 그린다. 부위를 나눠 코드로 움직이기 때문이다. 걷기·공격 그림은 따로 만들지 않는다.
+5. 그림자와 발밑 원은 그리지 않는다. 게임에서 코드로 넣는다.
+
+## 8. 파일
+
+| 종류 | 받을 크기 | 배경 | 게임에서 보이는 크기 (참고) |
+|---|---|---|---|
+| 챔피언 | 1024×1024 | 투명 | 판정 원 지름 130 |
+| 미니언 (근접·원거리) | 1024×1024 | 투명 | 판정 원 지름 78 |
+| 미니언 (대포) | 1024×1024 | 투명 | 판정 원 지름 90 |
+| 포탑 | 1024×1536 | 투명 | 밑동 지름 약 200 |
+| 장식 (바위·나무 등) | 1024×1024 | 투명 | 물건마다 다름 |
+| 바닥·벽 무늬 | 1024×1024 | 꽉 채움 | 이어 붙여서 씀 |
+| 초상화·스킬 아이콘 | 1024×1024 | 꽉 채움 | 작게 보임 |
+
+- 형식은 **PNG**. JPG는 투명 배경이 없어서 쓰지 않는다.
+- 여백: 그림 둘레에 가로·세로의 약 10%를 비운다. 몸이나 무기가 잘리면 안 된다.
+- 이름: 영어 소문자와 `-`. 예: `ranger-front.png`, `ranger-back.png`, `minion-melee-front.png`, `turret.png`, `turret-broken.png`, `floor-lane.png`
+- 폴더 [확정 전]: 받은 원본은 `art/original/`, 줄여서 게임에 쓰는 파일은 `client/public/images/`
+
+## 9. 써도 되는 그림
+
+- 직접 만든 것, 이용 조건을 확인한 것만 쓴다. **그림 AI를 정하면 만든 그림을 게임에 써도 되는지 먼저 확인한다.**
+- 롤을 포함해 다른 게임·영화의 캐릭터, 로고, 소품을 따라 그리지 않는다. 프롬프트에도 그 이름을 넣지 않는다.
+
+## 10. 받은 그림 확인하기
+
+- [ ] 130픽셀로 줄여도 누구인지 알아볼 수 있다
+- [ ] 어두운 남색 바닥 위에서 잘 보인다
+- [ ] 외곽선, 무늬, 글자가 없다
+- [ ] 빛이 왼쪽 위에서 온다
+- [ ] 앞모습과 뒷모습의 옷, 색, 비율이 같고, 팔 보호대가 같은 팔에 있다
+- [ ] 잘린 곳이 없고 배경이 투명하다
+- [ ] 이미 있는 다른 캐릭터와 닮지 않았다
