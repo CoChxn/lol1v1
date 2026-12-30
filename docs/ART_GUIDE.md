@@ -47,12 +47,21 @@
 - 캐릭터 옷은 바닥보다 확실히 밝게 한다. 큰 면에 파랑·빨강을 쓰지 않는다.
 - 미니언과 포탑의 팀 색 부분은 **흰색이나 밝은 회색**으로 그린다. 팀 색은 게임에서 코드로 입힌다.
 
-## 5. Ranger 모습 [확정 전]
+## 5. 종류별로 그림체 적용하기
 
-우리 게임만의 "탐험가 마법사". 팔의 수정에서 스킬을 쏜다.
-- 짧고 짙은 곱슬머리, 목에 건 둥근 구리색 고글
-- 무릎까지 오는 **밝은 청록색** 코트 `#2FA39A`, 갈색 벨트와 장화
-- **오른팔**에 큼직한 하늘색 수정 팔 보호대. 금색 건틀릿으로 그리지 않는다
+무엇을 그리든 2번 규칙은 같다. 종류마다 더 지킬 것만 적는다.
+(캐릭터 하나하나의 생김새는 이 문서에서 정하지 않는다. 그림을 만들 때 따로 정한다)
+
+| 종류 | 지킬 것 |
+|---|---|
+| 챔피언 | 큰 색은 3가지까지. 머리 모양, 옷, 무기 중 하나는 멀리서도 눈에 띄게 크게. 화면에서 가장 밝고 선명하게 |
+| 미니언 | 챔피언보다 단순하게, 큰 색은 2가지까지. 종류는 색이 아니라 **모양과 크기**로 구별 |
+| 포탑 | 굵고 짧은 덩어리. 벽돌은 큰 것 몇 개만. 빛나는 부분은 하나만 |
+| 벽·바위·나무 | 큰 면 몇 개로만. 캐릭터보다 어둡고 흐린 색으로 눈에 덜 띄게 |
+| 바닥 | 거의 한 가지 색. 큰 돌판 몇 개 정도의 약한 무늬만 |
+| 스킬 이펙트 | 색 2~3가지의 또렷한 모양 + 빛. 화면에서 가장 밝게 (그림 대신 코드로 만든다) |
+| 아이콘·초상화 | 물건 하나를 크게, 배경은 어두운 한 가지 색 |
+| UI | 지금의 어두운 남색 판과 금색 테두리를 유지하고, 장식은 단순하게 |
 
 ## 6. 공통 프롬프트
 
@@ -87,14 +96,15 @@ Large head about one third of the body height, short sturdy body, simple mitten 
 text, letters, logo, watermark, user interface, black outlines, realistic texture, fur detail, tiny ornaments, multiple characters, cropped body, existing game or movie characters
 ```
 
-### 예시: Ranger 앞모습
+### 완성 틀
+대괄호 부분만 바꿔 쓴다. 캐릭터가 아니면 `Large head`로 시작하는 문장을 뺀다.
 ```
-One original explorer mage hero, young adult, short dark curly hair, round copper goggles around the neck, knee-length bright teal coat, brown belt and boots, a chunky cyan crystal bracer on the right arm, standing relaxed with arms slightly away from the body. Large head about one third of the body height, short sturdy body, simple mitten hands, thick eyebrows, round eyes with half-closed lids. Seen from a high three-quarter angle, facing the lower left, full body, centered. Style: very simple low-detail 3D cartoon game model, smooth rounded chunky forms with softly beveled edges and only a few planes, each part one single flat matte color, one hard-edged darker shadow tone, light from the upper left, no outlines, no texture, no gradients. Isolated on a transparent background, no ground, no cast shadow.
+One original [무엇: 종류, 옷이나 재료, 색, 자세]. Large head about one third of the body height, short sturdy body, simple mitten hands, thick eyebrows, round eyes with half-closed lids. Seen from a high three-quarter angle, facing the lower left, full body, centered. Style: very simple low-detail 3D cartoon game model, smooth rounded chunky forms with softly beveled edges and only a few planes, each part one single flat matte color, one hard-edged darker shadow tone, light from the upper left, no outlines, no texture, no gradients. Isolated on a transparent background, no ground, no cast shadow.
 ```
 
 ## 7. 모습이 달라지지 않게 하는 법
 
-1. **기준 그림 한 장을 먼저** 만든다 (Ranger 앞모습). 마음에 들 때까지 이것만 고친다.
+1. **기준 그림 한 장을 먼저** 만든다 (아무 캐릭터 하나). 그림체가 마음에 들 때까지 이것만 고친다.
 2. 다음 그림부터는 기준 그림을 **참고 이미지로 함께 넣고**, 그림체 문장은 한 글자도 바꾸지 않는다.
 3. 앞모습과 뒷모습은 되도록 한 번에 같이 만들거나, 앞모습을 넣고 뒷모습을 부탁한다.
 4. 캐릭터는 팔과 다리가 몸에 붙지 않은 자세로 그린다. 부위를 나눠 코드로 움직이기 때문이다. 걷기·공격 그림은 따로 만들지 않는다.
@@ -128,6 +138,6 @@ One original explorer mage hero, young adult, short dark curly hair, round coppe
 - [ ] 어두운 남색 바닥 위에서 잘 보인다
 - [ ] 외곽선, 무늬, 글자가 없다
 - [ ] 빛이 왼쪽 위에서 온다
-- [ ] 앞모습과 뒷모습의 옷, 색, 비율이 같고, 팔 보호대가 같은 팔에 있다
+- [ ] 앞모습과 뒷모습의 옷, 색, 비율이 같다
 - [ ] 잘린 곳이 없고 배경이 투명하다
 - [ ] 이미 있는 다른 캐릭터와 닮지 않았다
