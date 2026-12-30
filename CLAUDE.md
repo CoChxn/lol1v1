@@ -84,11 +84,16 @@ lol-1v1/
 | **개발 세션** | 로직, 화면, 서버, 문서 등 나머지 전부 | 위 데이터의 기존 숫자 |
 | **그래픽 세션** | `client/src/render/`, `client/public/`의 그림, `docs/ART_GUIDE.md`, UI 모양(`client/src/ui/`의 스타일) | `shared/`, `server/`, `client/src/app/`, `client/src/net/` |
 | **기능 세션** | `shared/`, `server/`, `client/src/app/`, `client/src/net/`, `client/src/input.js`, UI 동작 | `client/src/render/` (꼭 필요하면 새 파일로 만들고 `renderer.js`에는 한 줄만), 위 데이터의 기존 숫자 |
-| **상담 세션** | `docs/ROADMAP.md`, `CLAUDE.md` 등 계획과 규칙 문서만 (질문에 답하기, 다음 할 일 정하기) | 코드 전부 |
+| **지휘 세션** (오케스트레이터) | `docs/ROADMAP.md`, `CLAUDE.md` 등 계획과 규칙 문서만 | 코드 전부 |
 
 - 스탯 세션은 `docs/CHAMPION_STATS.md`(챔피언), `docs/TURRET_MINION_STATS.md`(포탑·미니언·골드·사망·귀환·승리 조건·시야·아이템)를 보고 숫자를 조정한다. 코드 구조, 항목 이름, 줄 순서는 바꾸지 않는다.
 - 개발 세션이 챔피언 파일에 새 항목(예: 스킬)을 추가해야 하면 **파일 맨 끝에만 추가**하고 기존 줄은 건드리지 않는다.
   새 항목을 추가하면 `shared/champions/validate.js`의 검사 규칙과 `docs/CHAMPION_STATS.md`도 함께 고친다.
+- **지휘 세션**이 하는 일: 사용자의 질문에 답하기, 다음 할 일과 순서 정하기, 다른 세션의 진행 확인·요약, 사용자가 시킨 일 전달, 세션 만들기·멈추기·정리.
+  - 일을 나눌 때 두 세션이 고칠 파일이 겹치지 않는지 먼저 확인하고, 겹치면 순서를 정한다
+  - 사용자가 말하지 않은 결정을 대신 전하지 않는다. 그림 고르기와 `main`에 합치기 허락은 사용자가 그 세션에서 직접 한다
+  - 세션 멈추기·정리는 사용자가 시켰을 때만 한다
+- 다른 세션은 지휘 세션이 보낸 메시지를 참고해 일하되, `main`에 합치기처럼 되돌리기 어려운 일은 사용자에게 직접 확인받는다.
 - 모든 세션은 커밋 전에 `npm run check`가 통과해야 한다. 푸시하면 GitHub이 검사와 빌드를 한 번 더 한다 (`.github/workflows/check.yml`).
 - 맡지 않은 파일을 고쳐야 하면 먼저 사용자에게 알린다 (다른 세션이 고치는 중일 수 있다).
 - 여러 세션이 함께 고치기 쉬운 파일을 피한다:
