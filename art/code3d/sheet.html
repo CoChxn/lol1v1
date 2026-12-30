@@ -1,0 +1,8 @@
+<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">
+import * as K from './kit.js';const{R,s,c}=K.stage(1600,900,4.2,0xd9dce2);
+const q=1/Math.sin(50*Math.PI/180),put=(o,x,y,r,k=.98)=>{o.position.set(x,0,-y*q);o.rotation.y=r;o.scale.multiplyScalar(k);s.add(o)};
+for(let i=0;i<8;i++)put(K.hero(),-6.5+i*1.87,1.3,i*Math.PI/4);
+['idle','run','cast'].forEach((p,i)=>put(K.hero({pose:p}),-6.3+i*2.1,-2.6,-.6));
+['melee','ranged','big'].forEach((k,i)=>put(K.minion(0x4a90ff,k),.3+i*1.6,-2.6,-.5,1.25));put(K.tower(0x4a90ff),5.8,-3.3,0,.75);
+R.render(s,c);document.title='ok';
+</script>

@@ -1,13 +1,27 @@
 # 그림 기준 (ART GUIDE)
 
-다른 곳(그림 AI 등)에서 그림을 만들 때 쓰는 지침. **모든 그림은 이 문서를 먼저 따른다.**
-영어 문장은 그대로 복사해서 붙여 넣는다. 그림별 목록과 프롬프트는 6-2에서 이 문서에 이어서 적는다.
+게임 전체에 똑같이 쓰는 그림체 지침. **모든 그림은 이 문서를 먼저 따른다.**
+영어 문장은 그림 AI에 그대로 복사해서 붙여 넣는다. 그림별 목록과 프롬프트는 6-2에서 이 문서에 이어서 적는다.
 
 표시: **[확정 전]** = 추천으로 적어 둔 것. 사용자가 정하면 표시를 지운다.
 
 ## 1. 한 줄 요약
 
 **단순한 3D 카툰풍**: 큼직한 덩어리 모양, 부위마다 한 가지 색, 경계가 또렷한 그림자 한 단계, 외곽선과 무늬 없음.
+
+기준 그림 (색과 모양이 헷갈리면 이 그림에 맞춘다):
+
+![전투 장면](art-reference/code3d-battle.jpg)
+![방향·동작·미니언·포탑](art-reference/code3d-sheet.jpg)
+
+이 그림은 그림체의 기준이다. 캐릭터 하나하나의 생김새를 정한 것은 아니다.
+
+### 만드는 방식 (사용자가 정함)
+
+- **모든 그림을 오픈 소스 그림 AI로 만든다.** 사용자의 데스크톱(RTX 4060 Ti)에서 ComfyUI를 실행한다.
+- 위 기준 그림 2장을 **참고 이미지로 함께 넣는다.** 글만 넣는 것보다 그림체가 훨씬 잘 맞는다.
+- 받은 그림의 크기 맞추기, 배경 지우기, 게임에 넣기, 움직임과 스킬 이펙트는 Claude가 코드로 한다.
+- 기준 그림은 코드로 만든 3D 모형이다 (`art/code3d/`). 다른 방향이나 자세의 참고 그림이 필요하면 여기서 새로 뽑는다.
 
 ## 2. 그림체 규칙
 
@@ -96,6 +110,11 @@ Large head about one third of the body height, short sturdy body, simple mitten 
 text, letters, logo, watermark, user interface, black outlines, realistic texture, fur detail, tiny ornaments, multiple characters, cropped body, existing game or movie characters
 ```
 
+### 메뉴 배경 예시
+```
+Wide fantasy arena at night, a stone lane between low chunky block walls, simple torches, cone-shaped trees and big smooth rocks, one squat round stone tower with a glowing crystal in the distance, calm empty space in the center. Style: very simple low-detail 3D cartoon game model, smooth rounded chunky forms with softly beveled edges and only a few planes, each part one single flat matte color, one hard-edged darker shadow tone, light from the upper left, no outlines, no texture, no gradients.
+```
+
 ### 완성 틀
 대괄호 부분만 바꿔 쓴다. 캐릭터가 아니면 `Large head`로 시작하는 문장을 뺀다.
 ```
@@ -114,30 +133,31 @@ One original [무엇: 종류, 옷이나 재료, 색, 자세]. Large head about o
 
 | 종류 | 받을 크기 | 배경 | 게임에서 보이는 크기 (참고) |
 |---|---|---|---|
-| 챔피언 | 1024×1024 | 투명 | 판정 원 지름 130 |
-| 미니언 (근접·원거리) | 1024×1024 | 투명 | 판정 원 지름 78 |
-| 미니언 (대포) | 1024×1024 | 투명 | 판정 원 지름 90 |
-| 포탑 | 1024×1536 | 투명 | 밑동 지름 약 200 |
-| 장식 (바위·나무 등) | 1024×1024 | 투명 | 물건마다 다름 |
-| 바닥·벽 무늬 | 1024×1024 | 꽉 채움 | 이어 붙여서 씀 |
-| 초상화·스킬 아이콘 | 1024×1024 | 꽉 채움 | 작게 보임 |
+| 챔피언 | 1024×1024 | 투명 또는 밝은 회색 | 판정 원 지름 130 |
+| 미니언 (근접·원거리 / 대포) | 1024×1024 | 투명 또는 밝은 회색 | 지름 78 / 90 |
+| 포탑 | 1024×1536 | 투명 또는 밝은 회색 | 밑동 지름 약 200 |
+| 장식 (벽·바위·나무 등) | 1024×1024 | 투명 또는 밝은 회색 | 물건마다 다름 |
+| 바닥 무늬 | 1024×1024 | 꽉 채움 | 이어 붙여서 씀 |
+| 초상화·스킬 아이콘 | 1024×1024 | 어두운 한 가지 색 | 작게 보임 |
+| 메뉴·결과 배경 | 16:9, 1920×1080 이상 | 꽉 채움 | 화면 전체 |
 
+- 투명 배경이 안 되면 밝은 회색 한 가지 색으로 받는다. 배경은 Claude가 지운다.
 - 형식은 **PNG**. JPG는 투명 배경이 없어서 쓰지 않는다.
 - 여백: 그림 둘레에 가로·세로의 약 10%를 비운다. 몸이나 무기가 잘리면 안 된다.
-- 이름: 영어 소문자와 `-`. 예: `ranger-front.png`, `ranger-back.png`, `minion-melee-front.png`, `turret.png`, `turret-broken.png`, `floor-lane.png`
+- 이름: 영어 소문자와 `-`. 예: `ranger-front.png`, `minion-melee-front.png`, `turret.png`, `floor-lane.png`, `menu-background.png`
 - 폴더 [확정 전]: 받은 원본은 `art/original/`, 줄여서 게임에 쓰는 파일은 `client/public/images/`
 
 ## 9. 써도 되는 그림
 
-- 직접 만든 것, 이용 조건을 확인한 것만 쓴다. **그림 AI를 정하면 만든 그림을 게임에 써도 되는지 먼저 확인한다.**
+- 직접 만든 것, 이용 조건을 확인한 것만 쓴다. ComfyUI는 실행 프로그램이고, 사용 조건은 **안에서 쓰는 모델마다 다르다.** 모델을 내려받는 페이지에서 `License`가 `Apache 2.0`처럼 자유롭게 쓸 수 있는 것인지 먼저 확인한다.
 - 롤을 포함해 다른 게임·영화의 캐릭터, 로고, 소품을 따라 그리지 않는다. 프롬프트에도 그 이름을 넣지 않는다.
 
 ## 10. 받은 그림 확인하기
 
-- [ ] 130픽셀로 줄여도 누구인지 알아볼 수 있다
+- [ ] (캐릭터) 130픽셀로 줄여도 누구인지 알아볼 수 있다
 - [ ] 어두운 남색 바닥 위에서 잘 보인다
 - [ ] 외곽선, 무늬, 글자가 없다
 - [ ] 빛이 왼쪽 위에서 온다
 - [ ] 앞모습과 뒷모습의 옷, 색, 비율이 같다
-- [ ] 잘린 곳이 없고 배경이 투명하다
+- [ ] 잘린 곳이 없다
 - [ ] 이미 있는 다른 캐릭터와 닮지 않았다

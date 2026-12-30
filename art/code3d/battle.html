@@ -1,0 +1,25 @@
+<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">
+import * as T from 'three';import * as K from './kit.js';
+const{R,s,c}=K.stage(1600,900,7.2,0x1a2130);
+// 화면에서 45도로 보이도록 길 방향을 맞춘다
+const e=50*Math.PI/180,L=new T.Group();const ang=Math.atan2(1/Math.sin(e),1);L.rotation.y=ang;s.add(L);
+const floor=(w,d,col,x,z,y)=>{const m=new T.Mesh(new T.PlaneGeometry(w,d),K.mat(col));m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.receiveShadow=true;L.add(m)};
+floor(90,90,0x2c4540,0,0,-.02);floor(80,11,0x3a4558,0,0,0);
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+for(let i=0;i<34;i++){const w=1+rnd()*1.3;K.add(L,K.box(w,.06,.8+rnd()*.8,.03),K.mat(0x414d62),-20+rnd()*40,0,-4.6+rnd()*9.2)}
+for(const z of[-6,6])for(let x=-24;x<24;x+=1.75){const h=.9+rnd()*.35;K.add(L,K.box(1.65,h,1.1,.14),K.mat(rnd()>.5?0x7d8698:0x717a8c),x,h/2,z,[0,(rnd()-.5)*.08,0])}
+for(let i=0;i<46;i++){const x=-22+rnd()*44,z=(rnd()>.5?1:-1)*(8+rnd()*9);const o=rnd()>.4?K.tree():K.rock(.5+rnd()*.6);o.scale.setScalar(.9+rnd()*.5);o.position.set(x,0,z);L.add(o)}
+const put=(o,x,z,r,k=1)=>{o.position.set(x,o.position.y,z);o.rotation.y=r;o.scale.multiplyScalar(k);L.add(o)};
+const E=Math.PI/2,Wd=-Math.PI/2;
+put(K.hero({pose:'cast'}),-6.6,.2,E,1.05);{const q=K.ring(0x4a90ff);q.position.x=-6.6;q.position.z=.2;q.scale.setScalar(1.15);L.add(q)};
+put(K.hero({pose:'idle',coat:0xe39a3b,hair:0xa8442f,crystal:0xffd36b}),5.4,-1.8,Wd,1.05);{const q=K.ring(0xff5a5a);q.position.x=5.6;q.position.z=-1.6;q.scale.setScalar(1.15);L.add(q)};
+[['melee',-.6,-2.6],['melee',-.6,2.4],['ranged',-2.2,-3],['big',-2.3,3.1]].forEach(([k,x,z])=>put(K.minion(0x4a90ff,k),x,z,E,.95));
+[['melee',1.4,-2.6],['melee',1.4,2.4],['ranged',3,1.2],['big',3,-3.9]].forEach(([k,x,z])=>put(K.minion(0xff5a5a,k),x,z,Wd,.95));
+put(K.tower(0xff5a5a),7.6,3.2,0,.8);
+// 스킬 화살
+const A=new T.Group();A.position.set(-1.6,1.25,.2);L.add(A);
+const tip=K.add(A,new T.ConeGeometry(.42,1.1,4),K.glow(0xd8fdff),.3,0,0,[0,0,-E]);
+K.add(A,new T.ConeGeometry(.24,3.2,12),K.glow(0x5fe3f0),-1.8,0,0,[0,0,E]);K.add(A,new T.ConeGeometry(.5,3.9,16),K.glow(0x5fe3f0,.28),-1.9,0,0,[0,0,E]);K.add(A,new T.SphereGeometry(.75,24,16),K.glow(0x5fe3f0,.22),.2,0,0);
+const pl=new T.PointLight(0x5fe3f0,30,7);A.add(pl);
+R.render(s,c);document.title='ok';
+</script>
