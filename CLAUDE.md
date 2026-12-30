@@ -12,7 +12,7 @@
 ## 폴더 구조
 ```
 lol-1v1/
-├── client/        # 화면 렌더링, 입력 수집, 서버 통신
+├── client/        # 화면 렌더링, 입력 수집, 서버 통신 (src/main.js는 부품 연결만, 동작은 src/app/)
 ├── server/        # 매치룸 관리, 게임 루프 실행, 상태 브로드캐스트
 ├── shared/        # 게임 로직(순수 함수), 상수, 챔피언 데이터
 ├── docs/ROADMAP.md
@@ -64,17 +64,30 @@ lol-1v1/
 - 새 패키지를 추가할 때는 이유를 말하고 버전을 고정한다.
 
 ## 세션 역할 분리 (동시에 여러 세션으로 작업할 때)
-세션은 두 종류로 나눈다. 세션을 시작할 때 사용자가 어느 쪽인지 알려 준다. (말이 없으면 개발 세션)
+세션은 네 종류로 나눈다. 세션을 시작할 때 사용자가 어느 쪽인지 알려 준다. (말이 없으면 개발 세션)
+동시에 **2개까지** 쓴다. 개발 세션은 혼자 일할 때, 그래픽 세션과 기능 세션은 둘을 동시에 돌릴 때 쓴다.
 
 | 세션 | 고치는 파일 | 고치지 않는 파일 |
 |---|---|---|
 | **스탯 세션** | `shared/champions/<챔피언>.js`, `shared/turret.js`의 `TURRET`, `shared/minions.js`의 `MINIONS`·`MINION_COMBAT`·`MINION_WAVES`, `shared/economy.js`의 `ECONOMY`, `shared/death.js`의 `DEATH`, `shared/recall.js`의 `RECALL`, `shared/homeguard.js`의 `HOMEGUARD`, `shared/match.js`의 `MATCH`, `shared/vision.js`의 `VISION`, `shared/items.js`의 `ITEMS`·`SHOP`의 **숫자만** | 그 외 전부 |
 | **개발 세션** | 로직, 화면, 서버, 문서 등 나머지 전부 | 위 데이터의 기존 숫자 |
+| **그래픽 세션** | `client/src/render/`, `client/public/`의 그림, `docs/ART_GUIDE.md`, UI 모양(`client/src/ui/`의 스타일) | `shared/`, `server/`, `client/src/app/`, `client/src/net/` |
+| **기능 세션** | `shared/`, `server/`, `client/src/app/`, `client/src/net/`, `client/src/input.js`, UI 동작 | `client/src/render/` (꼭 필요하면 새 파일로 만들고 `renderer.js`에는 한 줄만), 위 데이터의 기존 숫자 |
 
 - 스탯 세션은 `docs/CHAMPION_STATS.md`(챔피언), `docs/TURRET_MINION_STATS.md`(포탑·미니언·골드·사망·귀환·승리 조건·시야·아이템)를 보고 숫자를 조정한다. 코드 구조, 항목 이름, 줄 순서는 바꾸지 않는다.
 - 개발 세션이 챔피언 파일에 새 항목(예: 스킬)을 추가해야 하면 **파일 맨 끝에만 추가**하고 기존 줄은 건드리지 않는다.
   새 항목을 추가하면 `shared/champions/validate.js`의 검사 규칙과 `docs/CHAMPION_STATS.md`도 함께 고친다.
-- 두 세션 모두 커밋 전에 `npm run check`가 통과해야 한다.
+- 모든 세션은 커밋 전에 `npm run check`가 통과해야 한다. 푸시하면 GitHub이 검사와 빌드를 한 번 더 한다 (`.github/workflows/check.yml`).
+- 맡지 않은 파일을 고쳐야 하면 먼저 사용자에게 알린다 (다른 세션이 고치는 중일 수 있다).
+- 여러 세션이 함께 고치기 쉬운 파일을 피한다:
+  - `docs/ROADMAP.md`: 작업 중에는 고치지 않고, `main`에 합칠 때 자기 항목만 고친다 (사용자가 계획 수정을 부탁한 경우는 예외)
+  - `client/src/main.js`: 부품을 이어 주는 줄만 넣고, 동작은 `client/src/app/`의 맞는 파일에 쓴다
+  - 게임 로직 검사: `shared/scripts/check/`의 맞는 파일에 넣는다. 큰 기능은 새 파일로 만들고 `shared/scripts/check.js`에 한 줄 더한다
+- 화면 전체를 바꾸는 작업(6-5 도구 교체 등)을 하는 동안에는 화면을 고치는 다른 세션을 멈춘다.
+- **`test` 브랜치 (여러 세션의 작업을 모아 Render에서 확인)**: 확인받기 전의 작업이 섞여 있으므로 `main`이나 세션 브랜치에 합치지 않는다.
+  1. 세션 브랜치에 커밋·푸시한 뒤: `git fetch origin test` → `git checkout --detach origin/test` → `git merge <세션 브랜치>` → `npm run check` → `git push origin HEAD:test` → `git checkout <세션 브랜치>`
+  2. 사용자가 확인하면 **세션 브랜치를** `main`에 합친다 (아래 순서). 고칠 것이 있으면 세션 브랜치에서 고치고 1번을 다시 한다
+  3. 버리기로 한 작업이 섞여 있으면 사용자에게 알리고 허락을 받아 `test`를 `main`에서 다시 만든다
 - `main`에 합치는 순서 (다른 세션이 `main`을 먼저 바꿨을 수 있으므로):
   1. 작업 시작 전: `git fetch origin main` → `git merge origin/main` (세션 브랜치에 최신 `main` 반영)
   2. 합치기 직전: 다시 `git fetch origin main` → `git merge origin/main` → `npm run check` → 실행 확인
