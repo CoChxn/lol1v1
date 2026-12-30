@@ -97,7 +97,7 @@ try {
     { type: 'move', x: 'a', y: 1 },
     { type: 'move', x: NaN, y: 1 },
     { type: 'cast', skill: 'Z', x: 1, y: 1 },
-    { type: 'summoner', slot: 'D', x: 1, y: 1 },
+    { type: 'summoner', slot: 'G', x: 1, y: 1 },
     { type: 'teleport', x: 1, y: 1 },
     { type: 'buy', itemId: 1 },
     { type: 'useItem', slot: 6, itemId: 2003, x: 0, y: 0 },

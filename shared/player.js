@@ -83,7 +83,7 @@ export function createPlayer({ id, name, team, x, y, championId = DEFAULT_CHAMPI
     skills: createSkillStates(champ, skillLevel), // 스킬 상태 { Q: { level, cooldown } }
     skillPoints: 1, // 남은 스킬 포인트 (1레벨에 1개, 레벨업마다 1개, leveling.js)
     growthAttackSpeed: 0, // 레벨업으로 쌓인 추가 공격속도 (leveling.js)
-    summoners: createSummonerStates(), // 소환사 주문 { F: { spell: 'flash', cooldown } } (summoners.js)
+    summoners: createSummonerStates(), // 소환사 주문 { D: { spell, cooldown }, F: { spell: 'flash', cooldown } } (summoners.js)
     recall: null, // 귀환 중이면 { remaining, total } (recall.js)
     homeguard: null, // 민병대 { elapsed, bonus } (homeguard.js). 진영을 나갈 때 이동속도 증가
     casting: null, // 시전 중인 스킬 { skill, dirX, dirY, remaining }

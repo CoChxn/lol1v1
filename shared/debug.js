@@ -11,6 +11,7 @@ import { skillMaxLevel } from './champions/validate.js';
 import { levelFromXp } from './economy.js';
 import { setChampionLevel } from './leveling.js';
 import { reviveChampion, respawnPoint } from './death.js';
+import { setSummonerD } from './summoners.js';
 
 // 바꿀 수 있는 스탯과 허용 범위
 export const DEBUG_STATS = {
@@ -65,7 +66,7 @@ export function setStat(player, stat, value) {
 /**
  * @param {object} players
  * @param {object} player  입력을 보낸 플레이어
- * @param {object} input  { action, targetId?, stat?, value?, effect?, flag?, mode?, x?, y? }  targetId가 없으면 보낸 사람이 대상
+ * @param {object} input  { action, targetId?, stat?, value?, effect?, flag?, mode?, spell?, x?, y? }  targetId가 없으면 보낸 사람이 대상
  * @param {object} map
  * @param {object} [bodies]  몸 충돌 대상 (순간이동 뒤 겹침 밀어내기). 없으면 players
  */
@@ -109,6 +110,8 @@ export function applyDebugInput(players, player, input, map, bodies = players, c
   } else if (action === 'setSkillLevel') {
     const st = target.skills?.[input.skill];
     if (st && Number.isFinite(input.value)) st.level = Math.min(Math.max(Math.round(input.value), 0), skillMaxLevel(input.skill));
+  } else if (action === 'setSummonerD') {
+    setSummonerD(target, input.spell);
   } else if (action === 'teleport') {
     if (Number.isFinite(input.x) && Number.isFinite(input.y) && map) {
       const pos = clampToMap(input.x, input.y, target.pathingRadius, map);

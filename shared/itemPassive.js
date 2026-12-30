@@ -268,7 +268,7 @@ export function updateItemFlags(player) {
   const rapid = player.energy >= 100 ? owned(player, 'energized').find(({ data }) => data.range)?.data : null;
   const base = getChampion(player.championId).attack.range;
   player.bonusRange = (rapid ? Math.min(rapid.maxRange, base * rapid.range) : 0) + (getBuff(player, 'arcaneAim')?.value ?? 0);
-  player.itemGhosted = !!ownedOne(player, 'ghosted') || !!getBuff(player, 'ghosted');
+  player.itemGhosted = !!ownedOne(player, 'ghosted') || !!getBuff(player, 'ghosted') || !!getBuff(player, 'summonerGhost');
   player.spellShield = !!ownedOne(player, 'annul') && isReady(player, 'annul') && !player.dead;
 }
 

@@ -1,4 +1,4 @@
-import { getSkillData } from '@lol1v1/shared';
+import { getSkillData, getSummonerData, D_SUMMONERS } from '@lol1v1/shared';
 import { TIME_SPEEDS } from './timeControl.js';
 // [개발자 모드] 스탯 조절 패널 (화면 오른쪽 HTML 패널).
 // 값을 직접 바꾸지 않고 { type: 'debug', ... } 입력으로 보내서 shared 로직이 처리한다.
@@ -261,6 +261,19 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
     }
   }
 
+  // D 칸 소환사 주문 (선택한 대상)
+  const summonerTitle = document.createElement('h3');
+  summonerTitle.textContent = 'D 주문 (바꾸면 쿨타임 0)';
+  const summonerRow = document.createElement('div');
+  summonerRow.className = 'grid';
+  const summonerButtons = D_SUMMONERS.map((spell) => {
+    const b = document.createElement('button');
+    b.textContent = getSummonerData(spell).name;
+    b.onclick = () => send({ action: 'setSummonerD', spell });
+    summonerRow.appendChild(b);
+    return [spell, b];
+  });
+
   // 허수아비 행동
   const dummyTitle = document.createElement('h3');
   dummyTitle.textContent = '허수아비 행동';
@@ -366,11 +379,12 @@ export function createStatPanel({ getState, getMyId, getOpponentId, onInput, tim
       b.textContent = `${label}: ${on ? '켜짐' : '꺼짐'}`;
       b.classList.toggle('on', on);
     }
+    for (const [spell, b] of summonerButtons) b.classList.toggle('on', spell === p?.summoners?.D?.spell);
     const mode = players.dummy?.dummyMode;
     for (const [m, b] of dummyButtons) b.classList.toggle('on', m === mode);
   }
 
-  root.append(timeTitle, timeRow, speedRow, tabs, statsTitle, statsBox, effectTitle, grid, skillTitle, skillBox, flagTitle, flagGrid, dummyTitle, dummyRow, minionTitle, minionGrid, lagBox, resetBtn, hint);
+  root.append(timeTitle, timeRow, speedRow, tabs, statsTitle, statsBox, effectTitle, grid, skillTitle, skillBox, summonerTitle, summonerRow, flagTitle, flagGrid, dummyTitle, dummyRow, minionTitle, minionGrid, lagBox, resetBtn, hint);
   refreshTabs();
 
   // 입력 중이 아닌 칸은 현재 값으로 계속 갱신

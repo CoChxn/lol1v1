@@ -39,7 +39,7 @@ export const WORLD_DEBUG = ['skipTime', 'setMinionSpawning', 'spawnWave', 'clear
  *   - { playerId, type: 'attackMove', x, y }  어택땅
  *   - { playerId, type: 'stop' }  정지
  *   - { playerId, type: 'cast', skill: 'Q', x, y }  스킬 시전 (x, y: 방향을 정하는 지점)
- *   - { playerId, type: 'summoner', slot: 'F', x, y }  소환사 주문 (점멸 등)
+ *   - { playerId, type: 'summoner', slot: 'D' | 'F', x, y }  소환사 주문 (summoners.js)
  *   - { playerId, type: 'recall' }  귀환 (recall.js)
  *   - { playerId, type: 'surrender' }  항복: 상대 팀 승리로 경기를 끝낸다 (match.js, 끝나지 않은 경기만)
  *   - { playerId, type: 'levelSkill', skill }  스킬 포인트로 스킬 올리기 (leveling.js)

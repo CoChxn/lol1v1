@@ -14,12 +14,12 @@ import {
 } from '@lol1v1/shared';
 
 // 크기 (배율 1 기준). y는 HUD 아래 끝에서 위로 잰 높이
-export const HUD_W = 806;
+export const HUD_W = 864;
 export const HUD_H = 134;
 const STATS = { x: 0, w: 160, h: 104 };
 const PORT = { cx: 186, r: 57, up: 58 }; // 초상화 가운데와 바깥 반지름
-const MID = { x: 230, w: 424, h: HUD_H, pad: 24 };
-const RIGHT = { x: 652, w: 154, h: 126, slot: 40, gap: 4 };
+const MID = { x: 230, w: 482, h: HUD_H, pad: 24 };
+const RIGHT = { x: 710, w: 154, h: 126, slot: 40, gap: 4 };
 const GOAL = { x: RIGHT.x + RIGHT.w - 38, y: -30, size: 28 }; // 목표 아이템 (골드 오른쪽)
 const SKILL = 58;
 const PASSIVE = 40;

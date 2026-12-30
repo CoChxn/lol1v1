@@ -267,11 +267,11 @@ export function setupInput(
     if (e.key === 'Alt') e.preventDefault(); // 브라우저 메뉴 막대로 포커스가 가지 않게
     const key = e.key.toLowerCase();
     const digit = Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code ?? '')?.[1] ?? 0);
-    if (key === 'f') {
-      // 점멸: 즉시 커서 위치로. 스킬 조준 중이어도 조준은 그대로 둔다
+    if (key === 'd' || key === 'f') {
+      // 소환사 주문: 즉시 커서 위치로. 스킬 조준 중이어도 조준은 그대로 둔다
       if (lastMouse) {
         const { x, y } = screenToWorld(lastMouse.x, lastMouse.y);
-        onInput({ type: 'summoner', slot: 'F', x, y });
+        onInput({ type: 'summoner', slot: key.toUpperCase(), x, y });
       }
     } else if (SKILL_KEYS.includes(key)) {
       pressSkill(key.toUpperCase());

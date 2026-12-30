@@ -8,6 +8,7 @@ import './check/growth.js';
 import './check/match.js';
 import './check/combat.js';
 import './check/items.js';
+import './check/summoners.js';
 import { checkItems } from './checkItems.js';
 import { fail, hasFailed } from './check/common.js';
 

@@ -100,10 +100,8 @@ export function submitCommand(players, player, cmd, map, ctx, units = players, b
     return;
   }
   if (cmd.type === 'summoner') {
-    // 소환사 주문(점멸 등)은 시전 시간이 없어 행동 불가 중에도 바로 쓴다 (진행 중인 스킬 시전은 끊지 않음)
-    const before = player.summoners?.[cmd.slot]?.cooldown;
-    orderSummoner(player, bodies, cmd.slot, cmd.x, cmd.y, map, ctx);
-    if (player.summoners?.[cmd.slot]?.cooldown !== before) cancelRecall(player, ctx); // 실제로 썼으면 귀환 끊김
+    // 소환사 주문은 시전 시간이 없어 행동 불가 중에도 바로 쓴다 (진행 중인 스킬 시전은 끊지 않음)
+    if (orderSummoner(player, bodies, cmd.slot, cmd.x, cmd.y, map, ctx)) cancelRecall(player, ctx); // 실제로 썼으면 귀환 끊김
     return;
   }
   if (cmd.type === 'useItem') {
